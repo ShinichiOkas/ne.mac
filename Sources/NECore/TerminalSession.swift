@@ -111,20 +111,26 @@ public final class TerminalSession {
         }
         // 新しく履歴に入った行と、いまの画面
         var text = ""
+        var ids: [UInt32] = []
+        let table = StyleTable.shared
+        func add(_ t: (text: String, styles: [CellStyle], colToChar: [Int]), newline: Bool) {
+            text += t.text
+            ids += t.styles.map(table.id)
+            if newline { text += "\n"; ids.append(0) }
+        }
         let sb = e.scrollback
         if projectedScrollback < sb.count {
-            for l in sb[projectedScrollback...] { text += TerminalEmulator.text(of: l).text + "\n" }
+            for l in sb[projectedScrollback...] { add(TerminalEmulator.text(of: l), newline: true) }
         }
         var cursorLineText: (text: String, styles: [CellStyle], colToChar: [Int])?
         for (r, l) in e.screen.enumerated() {
             let t = TerminalEmulator.text(of: l, minCols: r == e.cursorRow ? e.cursorCol : 0)
             if r == e.cursorRow { cursorLineText = t }
-            text += t.text
-            if r < e.rows - 1 { text += "\n" }
+            add(t, newline: r < e.rows - 1)
         }
         let from = projectedScrollback == 0 ? 0 : b.lineStart(projectedScrollback)
         b.delete(from..<b.count)
-        b.insert(text, at: from)
+        b.insert(text, at: from, styles: ids)
         projectedScrollback = sb.count
         screenStartLine = sb.count
 

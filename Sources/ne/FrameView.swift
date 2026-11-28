@@ -118,7 +118,8 @@ final class FrameView: NSView, NSTextInputClient {
             let rect = drawLine(text, origin: CGPoint(x: r.minX + 4, y: y),
                                 cursor: isCursorLine && !hideCursor ? w.point.position - ls : nil,
                                 cursorStyle: selected ? .block : .hollow,
-                                highlights: hl, withMarked: selected && isCursorLine)
+                                highlights: hl, styles: b.hasStyles ? Array(b.styles[ls..<le]) : nil,
+                                withMarked: selected && isCursorLine)
             if selected, isCursorLine, let rect { cursorRect = rect }
         }
         NSGraphicsContext.restoreGraphicsState()
@@ -181,7 +182,7 @@ final class FrameView: NSView, NSTextInputClient {
 
     /// 1 行を描く。カーソルの矩形を返す。
     private func drawLine(_ text: String, origin: CGPoint, cursor: Int?, cursorStyle: CursorStyle,
-                          highlights: [(Range<Int>, NSColor)], promptLength: Int = 0,
+                          highlights: [(Range<Int>, NSColor)], styles: [UInt32]? = nil, promptLength: Int = 0,
                           withMarked: Bool) -> CGRect? {
         let base: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: fg, .paragraphStyle: paragraph]
         let s = NSMutableAttributedString(string: text, attributes: base)
@@ -189,7 +190,40 @@ final class FrameView: NSView, NSTextInputClient {
         if promptLength > 0 {
             s.addAttribute(.foregroundColor, value: NSColor.systemBlue, range: NSRange(location: 0, length: u16(promptLength)))
         }
-        var bgRanges: [(NSRange, NSColor)] = highlights.map { r, c in
+        // text properties（端末の色など）
+        var styleBg: [(NSRange, NSColor)] = []
+        if let styles, !styles.isEmpty {
+            var i = 0
+            var u = 0
+            let chars = Array(text)
+            while i < min(chars.count, styles.count) {
+                let id = styles[i]
+                var j = i, len = 0
+                while j < min(chars.count, styles.count) && styles[j] == id { len += chars[j].utf16.count; j += 1 }
+                if id != 0 {
+                    let st = StyleTable.shared.style(id)
+                    let range = NSRange(location: u, length: len)
+                    var fgc = st.fg == .default ? fg : termColor(st.fg, bold: st.bold)
+                    var bgc: NSColor? = st.bg == .default ? nil : termColor(st.bg, bold: false)
+                    if st.inverse { let f = fgc; fgc = bgc ?? bg; bgc = f }
+                    if st.dim { fgc = fgc.withAlphaComponent(0.6) }
+                    s.addAttribute(.foregroundColor, value: fgc, range: range)
+                    if let bgc { styleBg.append((range, bgc)) }
+                    if st.bold || st.italic {
+                        var traits: NSFontDescriptor.SymbolicTraits = []
+                        if st.bold { traits.insert(.bold) }
+                        if st.italic { traits.insert(.italic) }
+                        let d = font.fontDescriptor.withSymbolicTraits(traits)
+                        if let f2 = NSFont(descriptor: d, size: font.pointSize) { s.addAttribute(.font, value: f2, range: range) }
+                    }
+                    if st.underline { s.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
+                    if st.strike { s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
+                }
+                u += len
+                i = j
+            }
+        }
+        var bgRanges: [(NSRange, NSColor)] = styleBg + highlights.map { r, c in
             let lo = u16(r.lowerBound)
             return (NSRange(location: lo, length: u16(r.upperBound) - lo), c)
         }
@@ -256,6 +290,44 @@ final class FrameView: NSView, NSTextInputClient {
         CTLineDraw(line, ctx)
         ctx.restoreGState()
         return cursorRect
+    }
+
+    // MARK: - 端末の色
+
+    /// xterm の 16 色（明暗の外観に合わせて少し調整）
+    private static let ansi16: [(CGFloat, CGFloat, CGFloat)] = [
+        (0.0, 0.0, 0.0), (0.80, 0.19, 0.19), (0.05, 0.62, 0.20), (0.75, 0.60, 0.0),
+        (0.14, 0.38, 0.85), (0.70, 0.22, 0.72), (0.0, 0.62, 0.68), (0.80, 0.80, 0.80),
+        (0.40, 0.40, 0.40), (0.95, 0.30, 0.30), (0.20, 0.80, 0.30), (0.93, 0.80, 0.20),
+        (0.36, 0.56, 1.0), (0.90, 0.40, 0.92), (0.20, 0.82, 0.86), (1.0, 1.0, 1.0),
+    ]
+
+    func termColor(_ c: TermColor, bold: Bool) -> NSColor {
+        switch c {
+        case .default: return fg
+        case .rgb(let r, let g, let b):
+            return NSColor(srgbRed: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: 1)
+        case .indexed(var i):
+            if bold && i < 8 { i += 8 }
+            if i < 16 {
+                // 黒と白は外観に合わせる（暗い外観で黒文字が消えないように）
+                if i == 0 || i == 7 || i == 15 {
+                    let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                    if i == 0 { return dark ? NSColor(white: 0.35, alpha: 1) : .black }
+                    if i == 7 { return dark ? NSColor(white: 0.80, alpha: 1) : NSColor(white: 0.45, alpha: 1) }
+                    return dark ? .white : NSColor(white: 0.25, alpha: 1)
+                }
+                let (r, g, b) = FrameView.ansi16[Int(i)]
+                return NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
+            }
+            if i < 232 {
+                let v = Int(i) - 16
+                func l(_ x: Int) -> CGFloat { x == 0 ? 0 : CGFloat(55 + x * 40) / 255 }
+                return NSColor(srgbRed: l(v / 36), green: l((v / 6) % 6), blue: l(v % 6), alpha: 1)
+            }
+            let g = CGFloat(8 + (Int(i) - 232) * 10) / 255
+            return NSColor(srgbRed: g, green: g, blue: g, alpha: 1)
+        }
     }
 
     // MARK: - キー入力

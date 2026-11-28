@@ -21,6 +21,23 @@ public struct CellStyle: Hashable {
     public static let plain = CellStyle()
 }
 
+/// 見た目の表（番号 ↔ CellStyle）。バッファの text properties はこの番号を持つ
+public final class StyleTable {
+    public static let shared = StyleTable()
+    private var ids: [CellStyle: UInt32] = [.plain: 0]
+    public private(set) var styles: [CellStyle] = [.plain]
+
+    public func id(_ s: CellStyle) -> UInt32 {
+        if let i = ids[s] { return i }
+        let i = UInt32(styles.count)
+        styles.append(s)
+        ids[s] = i
+        return i
+    }
+
+    public func style(_ id: UInt32) -> CellStyle { Int(id) < styles.count ? styles[Int(id)] : .plain }
+}
+
 struct Cell {
     var ch: Character = " "
     /// 1: 普通、2: 全角の左半分、0: 全角の右半分（続き）

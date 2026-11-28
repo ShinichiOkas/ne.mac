@@ -39,6 +39,9 @@ public final class Buffer {
     public let point = Marker(0)
 
     public private(set) var chars: [Character] = []
+    /// 文字ごとの見た目（StyleTable の番号。0 は既定）。一度も色を付けていなければ空（text properties）
+    public private(set) var styles: [UInt32] = []
+    public var hasStyles: Bool { !styles.isEmpty }
     private var lineStartsCache: [Int]?
     private var markers: [WeakMarker] = []
     var undoList: [UndoRecord] = []
@@ -87,11 +90,22 @@ public final class Buffer {
 
     /// pos に s を挿入する。挿入した文字数を返す。
     @discardableResult
-    public func insert(_ s: String, at pos: Int) -> Int {
+    public func insert(_ s: String, at pos: Int) -> Int { insert(s, at: pos, styles: nil) }
+
+    /// 見た目つきで挿入する（styles は文字ごと。nil なら既定）
+    @discardableResult
+    public func insert(_ s: String, at pos: Int, styles st: [UInt32]?) -> Int {
         let p = clamp(pos)
         let new = Array(s)
         guard !new.isEmpty else { return 0 }
         chars.insert(contentsOf: new, at: p)
+        if let st, st.contains(where: { $0 != 0 }) || hasStyles {
+            if styles.isEmpty { styles = Array(repeating: 0, count: chars.count - new.count) }
+            let fitted = st.count == new.count ? st : Array((st + Array(repeating: 0, count: new.count)).prefix(new.count))
+            styles.insert(contentsOf: fitted, at: p)
+        } else if hasStyles {
+            styles.insert(contentsOf: Array(repeating: 0, count: new.count), at: p)
+        }
         lineStartsCache = nil
         modified = true
         for w in markers {
@@ -111,6 +125,7 @@ public final class Buffer {
         guard !r.isEmpty else { return "" }
         let removed = String(chars[r])
         chars.removeSubrange(r)
+        if hasStyles { styles.removeSubrange(r) }
         lineStartsCache = nil
         modified = true
         for w in markers {
@@ -128,6 +143,7 @@ public final class Buffer {
     /// 中身をすべて置き換える（取り消しの記録は捨てる）
     public func setText(_ s: String) {
         chars = Array(s)
+        styles = []
         lineStartsCache = nil
         undoList.removeAll()
         for w in markers { w.marker?.position = 0 }
