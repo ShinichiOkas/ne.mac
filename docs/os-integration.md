@@ -40,6 +40,10 @@
 | Quick Look | ファイルの下見 | QLPreviewPanel | ⬜ |
 | メニューの検索 | ヘルプ > 検索でコマンドを引く | 標準メニュー（全コマンドをメニューに載せる） | ⬜ |
 
+## MacMCP との関係（2026-11-28 検討）
+
+表の連携は ne 本体に作る。`../MacMCP` は別プロセスなので、ne のビュー内の連携や ne 名義の登録は代われない。ne を外から操作する口は、ne を MCP サーバーにする形で後で作る（`docs/architecture.md` AD-3）。
+
 ## コアとプラグインの分離（2026-11-28 師匠の決定）
 
 App Intents（Siri・ショートカット・Spotlight アクション）はビルド時に Xcode のツールチェーンが要る（`appintentsmetadataprocessor` は CommandLineTools に無い。2026-11-28 実測）。そこで次のように分ける。
