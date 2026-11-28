@@ -1,0 +1,21 @@
+{
+  "sprint_id": "S003",
+  "title": "バッファの中の端末と Coding agent（AD-4）",
+  "size": "M（親が実装・selftest と撮影で自己検証）",
+  "status": "closed",
+  "opened": "2026-11-28 22:29",
+  "closed": "2026-11-28",
+  "steps": {
+    "1": "M-x terminal でシェルが動く（自前エミュレータ・PTY・vterm 型の写し）",
+    "2": "バッファの text properties と端末の色",
+    "3": "Claude Code・Gemini CLI を実際に起動。Gemini の配色崩れ（OSC 11 未応答）を直した"
+  },
+  "results": { "selftest": "145 passed, 0 failed" },
+  "known_issues": [
+    "罫線（─）が点線のように隙間が出る",
+    "描画が CTLine 任せで、セルの格子に合わせていない。全角の字形の幅が 2 桁と違うと、右側の罫線がずれる可能性（未観測）",
+    "出力の多いときの性能は未測定（[Character] のバッファ・画面全体を毎回写し直す）",
+    "実キーボードでの操作・IME 入力は未確認（コマンド経由でのみ確認）",
+    "マウス・kitty キーボードプロトコル・Shift+Enter は未対応"
+  ]
+}

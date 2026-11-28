@@ -118,3 +118,14 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 1. **画面とバッファの関係: 端末の画面と履歴を、普通のバッファの文字列として映す**（vterm と同じ）。検索・領域・コピー・マクロ・LLM のツールが、そのまま端末の出力にも効く。そのためにバッファに色などの属性（text properties）を持たせる（構文の色付けにも使う）。端末の状態（セルの格子・カーソル・モード）は端末エミュレータが持ち、バッファはその写し
 2. **端末エミュレータ: 自前のネイティブ実装**（外部パッケージを入れない方針どおり）。Coding agent が使う範囲（カーソル移動・SGR の色・消去・スクロール領域・代替画面・bracketed paste・窓の大きさ・全角幅）から作り、Claude Code などを実際に動かして足りないものを足す
 3. **キーの行き先: ほぼ全部を端末へ**。エディタに残すのは C-x・M-x・⌘ だけ。C-c C-j でエディタ操作の状態（読み取り専用で移動・検索・コピー）に切り替え、C-c C-k で端末へ戻る（Emacs の term と同じ）
+
+### 実装（S003・2026-11-28）
+| 部品 | 場所 | 役 |
+|---|---|---|
+| `TerminalEmulator` | `NECore/TerminalEmulator.swift` | xterm 互換の解析と画面（CSI の移動・消去・挿入削除・スクロール領域、SGR 16/256/フルカラー、代替画面、bracketed paste、アプリカーソル、DSR・DA・OSC 10/11 への返事、全角幅、履歴 5000 行） |
+| `PTYProcess` | `NECore/PTYProcess.swift` | forkpty でログインシェル（または `シェル -c コマンド`）を起動。出力はメインスレッドへ |
+| `TerminalSession` | `NECore/TerminalSession.swift` | 画面と履歴を普通のバッファへ写す（文字＋ text properties）。カーソル＝ポイント。キー → バイト列 |
+| `Buffer.styles` | `NECore/Buffer.swift` | 文字ごとの見た目（`StyleTable` の番号）。構文の色付けにも使う |
+| コマンド | `NECore/TerminalCommands.swift` | `terminal {command}`・`terminal-send-key {key}`・`terminal-send-string {text}`・`terminal-paste`・`terminal-interrupt`（C-c C-c）・`terminal-copy-mode`（C-c C-j）・`terminal-char-mode`（C-c C-k）・`terminal-screen`（画面を読む） |
+
+確かめたこと（この Mac）: zsh（コマンド・日本語・色・`stty size`・終了）、Claude Code v2.1.332 の起動画面と日本語入力、Gemini CLI の信頼確認ダイアログ（OSC 11 に答えて明るい背景の配色になる）。

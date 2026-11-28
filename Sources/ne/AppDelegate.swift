@@ -38,6 +38,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         editor.quitHandler = { NSApp.terminate(nil) }
         Assistant.install(on: editor)
         editor.redisplayHandler = { [unowned self] in self.view.refresh() }
+        editor.terminalColors = { [unowned self] in
+            func rgb(_ c: NSColor) -> (UInt8, UInt8, UInt8) {
+                var out = (UInt8(0), UInt8(0), UInt8(0))
+                self.view.effectiveAppearance.performAsCurrentDrawingAppearance {
+                    let s = c.usingColorSpace(.sRGB) ?? c
+                    out = (UInt8(s.redComponent * 255), UInt8(s.greenComponent * 255), UInt8(s.blueComponent * 255))
+                }
+                return out
+            }
+            return (rgb(.textColor), rgb(.textBackgroundColor))
+        }
         editor.beepHandler = { [unowned self] in if !self.snapshotMode { NSSound.beep() } }
         editor.clipboardWrite = { s in
             NSPasteboard.general.clearContents()

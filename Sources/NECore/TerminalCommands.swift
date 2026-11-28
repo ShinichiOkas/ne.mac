@@ -15,6 +15,10 @@ extension Editor {
         let b = createBuffer(name)
         b.readOnly = true
         let t = TerminalSession(editor: self, buffer: b, rows: max(2, w.visibleLines), cols: max(10, w.visibleColumns))
+        if let colors = terminalColors?() {
+            t.emulator.defaultForegroundRGB = colors.fg
+            t.emulator.defaultBackgroundRGB = colors.bg
+        }
         b.terminal = t
         switchTo(b)
         do { try t.start(command: command, cwd: cwd) }

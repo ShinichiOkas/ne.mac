@@ -352,6 +352,12 @@ do {
     s2.respond = { reply += $0 }
     s2.feed("\u{1B}[6n")
     check(String(decoding: reply, as: UTF8.self) == "\u{1B}[3;2R", "DSR cursor report")
+    reply = []
+    s2.feed("\u{1B}]11;?\u{07}")
+    check(String(decoding: reply, as: UTF8.self) == "\u{1B}]11;rgb:ffff/ffff/ffff\u{07}", "OSC 11 background query")
+    reply = []
+    s2.feed("\u{1B}]10;?\u{1B}\\")
+    check(String(decoding: reply, as: UTF8.self) == "\u{1B}]10;rgb:0000/0000/0000\u{1B}\\", "OSC 10 with ST")
     s2.feed("\u{1B}[?2004h")
     check(s2.bracketedPaste, "bracketed paste mode")
     let s3 = TerminalEmulator(rows: 4, cols: 10)

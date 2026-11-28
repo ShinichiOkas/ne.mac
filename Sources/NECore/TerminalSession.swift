@@ -30,6 +30,9 @@ public final class TerminalSession {
         env["COLORTERM"] = "truecolor"
         env["TERM_PROGRAM"] = "ne"
         env["LANG"] = env0["LANG"] ?? "ja_JP.UTF-8"
+        // 背景の明暗の手がかり（前景;背景。15 は白、0 は黒）
+        let bgLight = emulator.defaultBackgroundRGB.0 > 128
+        env["COLORFGBG"] = bgLight ? "0;15" : "15;0"
         env.removeValue(forKey: "NE_SNAPSHOT"); env.removeValue(forKey: "NE_SCRIPT")
         let exe: String, argv: [String]
         if let command, let first = command.first {

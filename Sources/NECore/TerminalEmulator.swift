@@ -74,6 +74,11 @@ public final class TerminalEmulator {
     var insertMode = false
     public private(set) var title = ""
 
+    /// 既定の前景色・背景色（OSC 10・11 の問い合わせに答える。表示側が外観に合わせて設定する）
+    public var defaultForegroundRGB: (UInt8, UInt8, UInt8) = (0, 0, 0)
+    public var defaultBackgroundRGB: (UInt8, UInt8, UInt8) = (255, 255, 255)
+    var oscEndedWithBEL = true
+
     /// 端末から相手への返事（DSR・DA など）
     public var respond: (([UInt8]) -> Void)?
 
@@ -147,11 +152,11 @@ public final class TerminalEmulator {
                 state = .ground
             }
         case .osc:
-            if b == 0x07 { oscDone() }
+            if b == 0x07 { oscEndedWithBEL = true; oscDone() }
             else if b == 0x1B { state = .oscEscape }
             else if osc.count < 4096 { osc.append(b) }
         case .oscEscape:
-            if b == 0x5C { oscDone() } else { state = .osc; osc.append(0x1B); osc.append(b) }
+            if b == 0x5C { oscEndedWithBEL = false; oscDone() } else { state = .osc; osc.append(0x1B); osc.append(b) }
         case .dcs:
             if b == 0x1B { state = .dcsEscape } else if b == 0x07 { state = .ground }
         case .dcsEscape:
@@ -204,7 +209,15 @@ public final class TerminalEmulator {
         let s = String(decoding: osc, as: UTF8.self)
         if let semi = s.firstIndex(of: ";") {
             let code = s[..<semi]
-            if code == "0" || code == "2" { title = String(s[s.index(after: semi)...]) }
+            let arg = s[s.index(after: semi)...]
+            if code == "0" || code == "2" { title = String(arg) }
+            if (code == "10" || code == "11") && arg == "?" {
+                // 色の問い合わせ: rgb:rrrr/gggg/bbbb で答える（相手はこれで明暗の配色を選ぶ）
+                let (r, g, b) = code == "10" ? defaultForegroundRGB : defaultBackgroundRGB
+                func h(_ v: UInt8) -> String { String(format: "%02x%02x", v, v) }
+                let end = oscEndedWithBEL ? "\u{07}" : "\u{1B}\\"
+                respond?(Array("\u{1B}]\(code);rgb:\(h(r))/\(h(g))/\(h(b))\(end)".utf8))
+            }
         }
     }
 

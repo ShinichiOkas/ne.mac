@@ -27,6 +27,7 @@ ne file.txt             # 開く
 | 窓 | C-x 2 C-x 3 C-x o C-x 0 C-x 1 |
 | 検索 | C-s C-r（インクリメンタル。小文字だけなら大小無視） |
 | AI | 領域を選んで M-x llm → 選んだ LLM の応答で置き換え（M-x siri は端末内の Apple Intelligence 固定）。C-/ で戻せる |
+| 端末 | M-x terminal（ログインシェル）。`ne.call("terminal", {command: "claude"})` で Coding agent を直接。C-x・M-x・C-c 以外のキーは端末へ。C-c C-c で C-c を送る、C-c C-j でエディタ操作（移動・検索・コピー）、C-c C-k で戻る。⌘V は端末へ貼り付け |
 | 前置引数 | C-u（4）・C-u C-u（16）・C-u 数字・M-0〜M-9・M--。M-g g（goto-line） |
 | 調べる | M-x describe-command：引数・戻り値・ツール定義を *Help* に出す |
 | その他 | M-x M-: （JS を評価） C-g、ESC を Meta の前置きに使える |

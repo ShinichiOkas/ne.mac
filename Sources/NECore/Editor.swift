@@ -62,6 +62,8 @@ public final class Editor {
     public var assistantHandler: ((String?, String, @escaping (Result<String, Error>) -> Void) -> Void)?
     /// 表示用: 提供元の名前（nil なら選ばれているもの）→ "anthropic:claude-opus-5-5" など
     public var assistantLabel: ((String?) -> String)?
+    /// 端末の既定の前景色・背景色（表示側が外観から答える）
+    public var terminalColors: (() -> (fg: (UInt8, UInt8, UInt8), bg: (UInt8, UInt8, UInt8)))?
     /// 非同期の処理が終わったときに再描画を頼む口
     public var redisplayHandler: (() -> Void)?
 
