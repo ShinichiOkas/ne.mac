@@ -11,7 +11,7 @@ public enum LLMProvider: String, CaseIterable {
     public var defaultModel: String {
         switch self {
         case .apple: return "system"
-        case .ollama: return ""          // 空なら、手元にある最初のモデル
+        case .ollama: return "gemma4:31b-cloud"   // 師匠の指定（2026-11-28）
         case .anthropic: return "claude-opus-5-5"
         case .openai: return "gpt-5"
         case .gemini: return "gemini-2.5-pro"

@@ -40,7 +40,7 @@ Option キーが Meta。⌘ のメニュー（⌘S・⌘O・⌘Z・⌘C/⌘V な
 | 提供元 | 既定のモデル | API キー |
 |---|---|---|
 | apple | 端末内（Apple Intelligence） | 不要 |
-| ollama | 手元の最初のモデル（`$OLLAMA_HOST` か localhost:11434） | 不要 |
+| ollama | gemma4:31b-cloud（`$OLLAMA_HOST` か localhost:11434） | 不要 |
 | anthropic | claude-opus-5-5 | キーチェーン or `ANTHROPIC_API_KEY` |
 | openai | gpt-5 | キーチェーン or `OPENAI_API_KEY` |
 | gemini | gemini-2.5-pro | キーチェーン or `GEMINI_API_KEY` |

@@ -271,6 +271,18 @@ do {
     }
 }
 
+// Ollama の既定モデル（師匠の指定）で実際に応答する
+check(LLMProvider.ollama.defaultModel == "gemma4:31b-cloud", "ollama default model")
+if ollamaChatModel != nil {
+    var r: Result<String, Error>?
+    LLMClient.complete(provider: .ollama, model: LLMProvider.ollama.defaultModel,
+                       system: "Answer with only the number.", prompt: "3+4=") { r = $0 }
+    wait { r != nil }
+    let out: String = { switch r { case .success(let s)?: return s; case .failure(let e)?: return "ERR \(e)"; default: return "timeout" } }()
+    print("  ollama 既定 gemma4:31b-cloud \"3+4=\" → \"\(out.prefix(80))\"")
+    check(out.contains("7"), "ollama default model responds")
+}
+
 // エディタ経由で提供元を選んで M-x llm（ollama）
 if let chatModel = ollamaChatModel {
     let e = fresh()
