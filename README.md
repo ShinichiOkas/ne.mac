@@ -27,6 +27,8 @@ ne file.txt             # 開く
 | 窓 | C-x 2 C-x 3 C-x o C-x 0 C-x 1 |
 | 検索 | C-s C-r（インクリメンタル。小文字だけなら大小無視） |
 | AI | 領域を選んで M-x llm → 選んだ LLM の応答で置き換え（M-x siri は端末内の Apple Intelligence 固定）。C-/ で戻せる |
+| 前置引数 | C-u（4）・C-u C-u（16）・C-u 数字・M-0〜M-9・M--。M-g g（goto-line） |
+| 調べる | M-x describe-command：引数・戻り値・ツール定義を *Help* に出す |
 | その他 | M-x M-: （JS を評価） C-g、ESC を Meta の前置きに使える |
 
 Option キーが Meta。⌘ のメニュー（⌘S・⌘O・⌘Z・⌘C/⌘V など）は Mac の作法どおりに動く。
@@ -58,7 +60,12 @@ ne.defineCommand("insert-date", () => ne.insert(new Date().toISOString()));
 ne.bindKey("C-c d", "insert-date");
 ```
 
-`ne.message / insert / point / gotoChar / bufferString / bufferName / runCommand / keys / bindKey / findFile / defineCommand`
+`ne.call(name, args)`（コマンドを構造化して呼び、戻り値を返す。誤りは例外）・`ne.commands()`（全コマンドのツール定義）・`ne.message / insert / point / gotoChar / bufferString / bufferName / runCommand / keys / bindKey / findFile / defineCommand`
+
+```js
+ne.call("search-forward", {string: "TODO", count: 2})   // → 移った位置
+ne.call("buffer-info")                                  // → {name, file, point, line, ...}
+```
 
 ## 構成
 

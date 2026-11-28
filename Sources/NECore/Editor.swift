@@ -1,12 +1,5 @@
 import Foundation
 
-public struct Command {
-    public let name: String
-    public let doc: String
-    public let implemented: Bool
-    public let run: (Editor) -> Void
-}
-
 /// コマンドの中で起きた利用者向けの誤り（"Beginning of buffer" など）
 public struct EditorError: Error {
     public let message: String
@@ -37,6 +30,12 @@ public final class Editor {
     public internal(set) var commands: [String: Command] = [:]
 
     var pendingKeys: [String] = []
+    /// 直前に受けたキー（digit-argument が数字を知るため）
+    public internal(set) var lastKey: String = ""
+    var prefixState: PrefixState?
+    var recordableDepth = 0
+    /// 対話で実行されたコマンド呼び出しを受け取る口（キーボードマクロの記録に使う。AD-2）
+    public var invocationObserver: ((Invocation) -> Void)?
     public internal(set) var lastCommand: String?
     public internal(set) var thisCommand: String?
     /// self-insert-command が挿入する文字列
@@ -217,44 +216,6 @@ public final class Editor {
         beepHandler?()
     }
 
-    // MARK: - コマンド
-
-    public func defineCommand(_ name: String, doc: String = "", implemented: Bool = true,
-                              _ run: @escaping (Editor) -> Void) {
-        commands[name] = Command(name: name, doc: doc, implemented: implemented, run: run)
-    }
-
-    /// 骨格だけ用意して「未実装」と答えるコマンド
-    func defineUnimplemented(_ name: String, doc: String = "") {
-        defineCommand(name, doc: doc, implemented: false) { $0.notImplemented(name) }
-    }
-
-    /// 名前でコマンドを実行する
-    public func run(_ name: String) {
-        guard let c = commands[name] else {
-            message("\(name) は定義されていません")
-            beepHandler?()
-            return
-        }
-        thisCommand = name
-        let b = currentBuffer
-        // 連続する文字入力・削除は 1 つの取り消し単位にまとめる（Emacs の amalgamating）
-        let amalgamating = ["self-insert-command", "delete-char", "delete-backward-char"]
-        if !(amalgamating.contains(name) && lastCommand == name) {
-            b.undoBoundary()
-        }
-        c.run(self)
-        // 編集したら領域の強調をやめる（transient-mark-mode）
-        if ["self-insert-command", "newline", "delete-char", "delete-backward-char", "yank",
-            "kill-line", "kill-word", "backward-kill-word", "undo", "open-line"].contains(name) {
-            b.markActive = false
-        }
-        if name != "keyboard-quit" && name != "universal-argument" {
-            lastCommand = name
-        }
-        thisCommand = nil
-    }
-
     /// コマンドの中から誤りを報告する
     public func signal(_ e: EditorError) {
         message(e.message)
@@ -266,11 +227,12 @@ public final class Editor {
     /// 修飾つきのキー・特殊キー（"C-f", "RET" など）を 1 つ処理する
     public func handleKey(_ rawKey: String) {
         var key = rawKey
-        if pendingKeys.isEmpty && !minibufferActive { echo = "" }
+        if pendingKeys.isEmpty && !minibufferActive && !prefixPending { echo = "" }
 
         if isearch != nil {
             if isearchHandle(key) { return }
         }
+        if pendingKeys.isEmpty && prefixHandleDigit(key) { return }
 
         // ESC は Meta の前置き
         if key == "ESC" && pendingKeys.last != "ESC" {
@@ -283,6 +245,7 @@ public final class Editor {
             key = "M-" + key
         }
         pendingKeys.append(key)
+        lastKey = key
 
         let inMinibuffer = minibufferActive && selectedWindow === minibufferWindow
         let binding = (inMinibuffer ? minibufferMap.lookup(sequence: pendingKeys) : nil)
@@ -290,7 +253,7 @@ public final class Editor {
 
         switch binding {
         case .prefix?:
-            echo = pendingKeys.joined(separator: " ") + "-"
+            echo = (prefixPending ? prefixEcho.dropLast() + " " : "") + pendingKeys.joined(separator: " ") + "-"
         case .command(let name)?:
             pendingKeys.removeAll()
             if !minibufferActive || inMinibuffer { if echo.hasSuffix("-") { echo = "" } }
@@ -299,7 +262,7 @@ public final class Editor {
             let seq = pendingKeys.joined(separator: " ")
             pendingKeys.removeAll()
             if seq.count == 1 {
-                insertText(seq)
+                insertText(seq, fromKey: true)
             } else if seq == "C-g" {
                 run("keyboard-quit")
             } else {
@@ -310,17 +273,19 @@ public final class Editor {
     }
 
     /// IME・通常の文字入力
-    public func insertText(_ s: String) {
-        if !pendingKeys.isEmpty {
-            // 前置きの途中に文字が来たらキーとして扱う
-            if s.count == 1 { handleKey(s); return }
-            pendingKeys.removeAll()
+    public func insertText(_ s: String) { insertText(s, fromKey: false) }
+
+    func insertText(_ s: String, fromKey: Bool) {
+        if !fromKey && (!pendingKeys.isEmpty || prefixPending) && s.count == 1 {
+            // 前置き・前置引数の途中に文字が来たらキーとして扱う（C-x b、C-u 4 など）
+            handleKey(s); return
         }
+        if !pendingKeys.isEmpty { pendingKeys.removeAll() }
         if isearch != nil {
             isearchAppend(s)
             return
         }
-        if !minibufferActive { echo = "" }
+        if !minibufferActive && !prefixPending { echo = "" }
         pendingInsert = s
         run("self-insert-command")
         pendingInsert = ""

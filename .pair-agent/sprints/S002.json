@@ -1,0 +1,15 @@
+{
+  "sprint_id": "S002",
+  "title": "コマンド呼び出しの構造化（AD-1・AD-2 の土台）",
+  "size": "M（親が実装・selftest と撮影で自己検証）",
+  "status": "closed",
+  "opened": "2026-11-28",
+  "closed": "2026-11-28",
+  "results": {
+    "selftest": "113 passed, 0 failed",
+    "commands": "実装済み 69 件すべてに doc・引数の宣言",
+    "replay": "対話で操作した 15 呼び出しを別エディタで call 再生し、3 バッファの中身・カレント・ポイント・保存ファイルが一致",
+    "snapshot": "Tests/ui/describe.js"
+  },
+  "not_done": ["キーボードマクロの UI（C-x ( C-x ) C-x e）", "AppleScript・URL の口", "LLM のツールコール"]
+}

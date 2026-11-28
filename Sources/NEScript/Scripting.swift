@@ -10,7 +10,9 @@ import NECore
 ///   ne.bufferString() / ne.bufferName()
 ///   ne.defineCommand("name", fn)     コマンドを定義（M-x で呼べる）
 ///   ne.bindKey("C-c h", "name")      キーに割り当て
-///   ne.runCommand("name")            コマンドを実行
+///   ne.call("name", {arg: 1})        コマンドを構造化して呼び、戻り値を返す（誤りは例外）
+///   ne.commands()                    全コマンドのツール定義（name・description・input_schema）
+///   ne.runCommand("name")            コマンドを対話で実行（足りない引数はミニバッファで尋ねる）
 ///   ne.keys("C-x 2")                 キー列を流す（台本・テスト用）
 ///   ne.findFile(path)                ファイルを開く
 public final class Scripting {
@@ -63,6 +65,26 @@ public final class Scripting {
         fn("gotoChar", { (n: Int) in e.point = n } as @convention(block) (Int) -> Void)
         fn("bufferString", { e.currentBuffer.string } as @convention(block) () -> String)
         fn("bufferName", { e.currentBuffer.name } as @convention(block) () -> String)
+        let ctx = context
+        fn("call", { (n: String, a: JSValue) -> JSValue in
+            var args: [String: Value] = [:]
+            if !a.isUndefined && !a.isNull {
+                guard let v = Value(any: a.toObject()), case .object(let o) = v else {
+                    ctx.exception = JSValue(newErrorFromMessage: "\(n): 引数はオブジェクトで渡す", in: ctx)
+                    return JSValue(undefinedIn: ctx)
+                }
+                args = o
+            }
+            do {
+                return JSValue(object: try e.call(n, args).any, in: ctx)
+            } catch let err as EditorError {
+                ctx.exception = JSValue(newErrorFromMessage: err.message, in: ctx)
+            } catch {
+                ctx.exception = JSValue(newErrorFromMessage: "\(error)", in: ctx)
+            }
+            return JSValue(undefinedIn: ctx)
+        } as @convention(block) (String, JSValue) -> JSValue)
+        fn("commands", { JSValue(object: e.commandSchemas().any, in: ctx) } as @convention(block) () -> JSValue)
         fn("runCommand", { (n: String) in e.run(n) } as @convention(block) (String) -> Void)
         fn("keys", { (k: String) in e.feedKeys(k) } as @convention(block) (String) -> Void)
         fn("bindKey", { (k: String, c: String) in e.globalMap.bind(k, c) } as @convention(block) (String, String) -> Void)

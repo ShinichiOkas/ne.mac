@@ -198,13 +198,131 @@ if let why = Assistant.availability() {
     Assistant.install(on: e)
     e.insertText("1+1=")
     e.feedKeys("C-x h")
-    e.run("siri")
+    e.run("siri")  // 対話で実行
     let deadline = Date().addingTimeInterval(30)
     while e.echo.contains("問い合わせ中") && Date() < deadline {
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
     }
     print("  Apple Intelligence: \"1+1=\" → \"\(e.currentBuffer.string)\"")
     check(e.echo.contains("置き換えました") && e.currentBuffer.string.contains("2"), "real Apple Intelligence replaces")
+}
+
+// MARK: コマンド呼び出しの構造化（AD-1・AD-2）
+func throwsMsg(_ f: () throws -> Value) -> String {
+    do { _ = try f(); return "" } catch let e as EditorError { return e.message } catch { return "\(error)" }
+}
+do {
+    let e = fresh()
+    check((try? e.call("insert", ["text": "hello world"])) == .int(11), "call insert returns point")
+    check((try? e.call("buffer-string")) == .string("hello world"), "buffer-string")
+    check((try? e.call("goto-char", ["position": 6])) == .int(6), "goto-char")
+    check((try? e.call("buffer-substring", ["start": 0, "end": 5])) == .string("hello"), "buffer-substring")
+    _ = try? e.call("forward-char", ["count": 3])
+    check(e.point == 9, "forward-char count")
+    _ = try? e.call("backward-char")
+    check(e.point == 8, "default count 1")
+    check(throwsMsg { try e.call("forward-char", ["cnt": 1]) }.contains("知らない引数"), "unknown arg rejected")
+    check(throwsMsg { try e.call("forward-char", ["count": "x"]) }.contains("integer"), "type checked")
+    check(throwsMsg { try e.call("insert") }.contains("引数 text が要ります"), "required arg")
+    check(throwsMsg { try e.call("forward-char", ["count": 100]) } == "End of buffer", "error thrown, not just shown")
+    check(throwsMsg { try e.call("query-replace") }.hasPrefix("未実装"), "unimplemented throws")
+    check(throwsMsg { try e.call("no-such") }.contains("定義されていません"), "unknown command")
+    if case .object(let info)? = try? e.call("buffer-info") {
+        check(info["point"] == .int(11) && info["line"] == .int(1) && info["name"] == "*scratch*", "buffer-info")
+    } else { check(false, "buffer-info") }
+    _ = try? e.call("set-mark", ["position": 0])
+    if case .object(let r)? = try? e.call("region") { check(r["text"] == "hello world", "region") } else { check(false, "region") }
+    check((try? e.call("delete-region", ["start": 5, "end": 11])) == .string(" world"), "delete-region")
+    check(throwsMsg { try e.call("delete-region", ["start": 0, "end": 99]) }.contains("範囲"), "range checked")
+}
+
+// 前置引数（C-u）
+do {
+    let e = fresh()
+    e.insertText(String(repeating: "x", count: 40))
+    e.feedKeys("M-< C-u C-f"); check(e.point == 4, "C-u = 4")
+    e.feedKeys("M-< C-u C-u C-f"); check(e.point == 16, "C-u C-u = 16")
+    e.feedKeys("M-< C-u 1 2 C-f"); check(e.point == 12, "C-u 12")
+    e.feedKeys("M-< M-3 C-f"); check(e.point == 3, "M-3")
+    e.feedKeys("M-- C-f"); check(e.point == 2, "M-- = -1")
+    e.feedKeys("C-u"); check(e.echo == "C-u-", "echo C-u- (\(e.echo))")
+    e.insertText("3"); check(e.echo == "C-u 3-", "echo C-u 3-")
+    e.insertText("a")
+    check(e.currentBuffer.text(2..<5) == "aaa", "C-u 3 a inserts 3 (\(e.currentBuffer.text(0..<6)))")
+    e.feedKeys("C-u 2 C-f C-f")
+    check(e.point == 8, "prefix consumed once (\(e.point))")
+    let g = fresh()
+    g.insertText("l1\nl2\nl3\nl4")
+    g.feedKeys("C-u 3 M-g g"); check(g.point == 6, "C-u 3 M-g g")
+    g.feedKeys("M-g g"); g.insertText("2"); g.feedKeys("RET"); check(g.point == 3, "goto-line via minibuffer")
+}
+
+// 記録と再生: 対話で操作した結果を {name, args} の列として受け取り、別のエディタで再生して同じになる
+do {
+    let a = fresh()
+    var log: [Invocation] = []
+    a.invocationObserver = { log.append($0) }
+    let path = NSTemporaryDirectory() + "ne-macro-\(getpid()).txt"
+    try? FileManager.default.removeItem(atPath: path)
+    a.insertText("abc def abc"); a.feedKeys("RET"); a.insertText("あいう")
+    a.feedKeys("M-< C-s"); a.insertText("abc"); a.feedKeys("C-s RET")
+    a.insertText("!")
+    a.feedKeys("C-u 2 C-b C-k")
+    a.feedKeys("C-x b"); a.insertText("other"); a.feedKeys("RET")
+    a.insertText("zz")
+    a.feedKeys("M-x"); a.insertText("forward-word"); a.feedKeys("RET")
+    a.feedKeys("C-x C-f"); a.currentBuffer.setText(""); a.insertText(path); a.feedKeys("RET")
+    a.insertText("saved")
+    a.feedKeys("C-x C-s")
+    a.feedKeys("C-x b RET")
+    print("  記録: " + log.map(\.description).joined(separator: " / "))
+    let names = log.map(\.name)
+    check(!names.contains("isearch-forward") && !names.contains("exit-minibuffer") && !names.contains("execute-extended-command"),
+          "interactive scaffolding not recorded")
+    check(log.contains(Invocation("search-forward", ["string": "abc", "count": 2])), "isearch recorded as search-forward")
+    check(log.contains(Invocation("switch-to-buffer", ["name": "other"])), "minibuffer arg resolved")
+    check(log.contains(Invocation("backward-char", ["count": 2])), "prefix recorded as count")
+    check(log.contains(Invocation("find-file", ["path": .string(path)])), "find-file path recorded")
+    check(log.filter { $0.name == "self-insert-command" }.allSatisfy { $0.args["text"] != nil }, "self-insert has text")
+    check(!log.contains { $0.args["text"] == .string("other") }, "minibuffer typing not recorded")
+
+    try? FileManager.default.removeItem(atPath: path)
+    let b = fresh()
+    var replayErr = ""
+    for inv in log { do { _ = try b.call(inv) } catch let err as EditorError { replayErr += "\(inv.name): \(err.message); " } catch {} }
+    check(replayErr.isEmpty, "replay without errors \(replayErr)")
+    for n in ["*scratch*", "other", (path as NSString).lastPathComponent] {
+        check(a.buffer(named: n)?.string == b.buffer(named: n)?.string, "replay same buffer \(n)")
+    }
+    check(a.currentBuffer.name == b.currentBuffer.name && a.point == b.point, "replay same current buffer & point")
+    check((try? String(contentsOfFile: path, encoding: .utf8)) == "saved", "replay saved file")
+    try? FileManager.default.removeItem(atPath: path)
+}
+
+// ツール定義（LLM にそのまま渡せる形）
+do {
+    let e = fresh()
+    guard case .list(let all) = e.commandSchemas() else { fatalError() }
+    let fc = all.first { if case .object(let o) = $0 { return o["name"] == "forward-char" }; return false }
+    if case .object(let o)? = fc, case .object(let schema)? = o["input_schema"], case .object(let props)? = schema["properties"],
+       case .object(let cnt)? = props["count"] {
+        check(cnt["type"] == "integer" && cnt["default"] == .int(1) && schema["required"] == .list([]), "schema of forward-char")
+    } else { check(false, "schema of forward-char") }
+    let undocumented = e.commands.values.filter { $0.implemented && $0.doc.isEmpty }.map(\.name)
+    check(undocumented.isEmpty, "every command has doc \(undocumented)")
+    print("  ツール定義: \(all.count) 件（実装済みコマンド）")
+    e.feedKeys("M-x"); e.insertText("describe-command"); e.feedKeys("RET"); e.insertText("forward-char"); e.feedKeys("RET")
+    check(e.buffer(named: "*Help*")?.string.contains("count (integer") == true, "describe-command")
+}
+
+// JS からの構造化呼び出し
+do {
+    let e = fresh()
+    let js = Scripting(editor: e)
+    check(js.evaluate("ne.call('insert', {text: 'abc'})") == "3", "JS ne.call returns value")
+    check(js.evaluate("ne.call('buffer-info').size") == "3", "JS object return")
+    check(js.evaluate("ne.call('forward-char', {count: 'x'})").hasPrefix("JS error"), "JS ne.call throws")
+    check(Int(js.evaluate("ne.commands().length")) ?? 0 > 50, "JS ne.commands")
 }
 
 // LLM（各社）。非同期を待つ補助

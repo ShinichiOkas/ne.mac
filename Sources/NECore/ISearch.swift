@@ -6,6 +6,8 @@ public struct ISearchState {
     public var origin: Int
     public var match: Range<Int>?
     public var failing: Bool
+    /// C-s / C-r で次の一致へ進んだ回数（記録では search-forward の count になる）
+    public var steps = 0
 }
 
 extension Editor {
@@ -70,6 +72,12 @@ extension Editor {
     }
 
     func isearchExit() {
+        // 記録の口へは、対話の途中経過ではなく結果を search-forward / search-backward として流す（AD-2）
+        if let s = isearch, !s.query.isEmpty, s.match != nil, !s.failing {
+            var args: [String: Value] = ["string": .string(s.query)]
+            if s.steps > 0 { args["count"] = .int(s.steps + 1) }
+            emit(Invocation(s.forward ? "search-forward" : "search-backward", args))
+        }
         if let s = isearch, s.origin != point {
             currentBuffer.mark = currentBuffer.makeMarker(s.origin)
             message("Mark saved where search started")
@@ -89,6 +97,7 @@ extension Editor {
             if s.query.isEmpty { s.query = lastSearch }
             let dirChanged = fwd != s.forward
             s.forward = fwd
+            if s.match != nil && !dirChanged { s.steps += 1 }
             isearch = s
             if dirChanged, let m = s.match {
                 isearchSearch(from: fwd ? m.lowerBound : m.upperBound)
@@ -104,6 +113,7 @@ extension Editor {
         case "DEL":
             if !s.query.isEmpty { s.query.removeLast() }
             s.match = nil
+            s.steps = 0
             isearch = s
             isearchSearch(from: s.origin)
             return true

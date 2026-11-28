@@ -1,0 +1,472 @@
+import Foundation
+
+/// ミニバッファで 1 つの文字列を尋ねて引数にする対話
+func ask(_ param: String, _ prompt: @escaping (Editor) -> String, initial: @escaping (Editor) -> String = { _ in "" },
+         secret: Bool = false, _ convert: @escaping (Editor, String) -> Value? = { _, s in .string(s) }) -> Interactive {
+    { e, _, proceed in
+        e.readString(prompt(e), initial: initial(e), secret: secret) { s in
+            guard let v = convert(e, s) else { e.signal(EditorError("値が読めません: \(s)")); return }
+            proceed([param: v])
+        }
+    }
+}
+
+/// 前置引数があればそれを、無ければ尋ねる（goto-line など）
+func prefixOrAsk(_ param: String, _ prompt: String) -> Interactive {
+    { e, prefix, proceed in
+        if let p = prefix { proceed([param: .int(p)]); return }
+        e.readString(prompt) { s in
+            guard let n = Int(s.trimmingCharacters(in: .whitespaces)) else { e.signal(EditorError("数ではありません: \(s)")); return }
+            proceed([param: .int(n)])
+        }
+    }
+}
+
+extension Editor {
+    func defaultDirectory() -> String {
+        let dir = currentBuffer.fileURL?.deletingLastPathComponent().path
+            ?? (minibufferReturnWindow?.buffer.fileURL?.deletingLastPathComponent().path)
+            ?? FileManager.default.homeDirectoryForCurrentUser.path
+        return (dir as NSString).abbreviatingWithTildeInPath + "/"
+    }
+
+    /// n 文字動く。端で止まったら誤り
+    func moveChars(_ n: Int) throws {
+        let target = point + n
+        point = target
+        if target < 0 { throw EditorError("Beginning of buffer") }
+        if target > currentBuffer.count { throw EditorError("End of buffer") }
+    }
+
+    func checkedRange(_ a: Args) throws -> Range<Int> {
+        let s = a.int("start"), t = a.int("end")
+        let n = currentBuffer.count
+        guard s >= 0, t >= 0, s <= n, t <= n else { throw EditorError("範囲がバッファの外です: \(s)..\(t)（長さ \(n)）") }
+        return min(s, t)..<max(s, t)
+    }
+
+    func search(_ q: String, forward: Bool, count: Int) throws -> Int {
+        guard !q.isEmpty else { throw EditorError("検索する文字列が空です") }
+        var p = point
+        for _ in 0..<max(1, count) {
+            guard let r = Editor.find(Array(q), in: currentBuffer.chars, from: p, forward: forward) else {
+                throw EditorError("Search failed: \"\(q)\"")
+            }
+            p = forward ? r.upperBound : r.lowerBound
+        }
+        currentBuffer.mark = currentBuffer.makeMarker(point)
+        point = p
+        return p
+    }
+
+    func showInOtherWindow(_ b: Buffer) {
+        if layout.windows.count == 1 { splitWindow(sideBySide: false) }
+        let target = layout.windows.first { $0 !== selectedWindow } ?? selectedWindow
+        target.show(b)
+    }
+
+    func bufferValue(_ b: Buffer) -> Value {
+        .object(["name": .string(b.name), "file": b.fileURL.map { .string($0.path) } ?? .null,
+                 "modified": .bool(b.modified), "size": .int(b.count)])
+    }
+
+    // MARK: - 組み込みコマンド
+
+    func registerBuiltinCommands() {
+        let count = Param.count
+        let start = Param("start", .int, "範囲の始め（0 始まりの文字位置）")
+        let end = Param("end", .int, "範囲の終わり（この位置の手前まで）")
+
+        // MARK: 移動
+        define("forward-char", doc: "ポイントを count 文字進める", params: [count]) { e, a in
+            try e.moveChars(a.count); return .null
+        }
+        define("backward-char", doc: "ポイントを count 文字戻す", params: [count]) { e, a in
+            try e.moveChars(-a.count); return .null
+        }
+        define("next-line", doc: "count 行下へ（桁を保つ）", params: [count]) { e, a in
+            try e.moveVertically(a.count); return .null
+        }
+        define("previous-line", doc: "count 行上へ（桁を保つ）", params: [count]) { e, a in
+            try e.moveVertically(-a.count); return .null
+        }
+        define("move-beginning-of-line", doc: "行頭へ") { e, _ in
+            e.point = e.currentBuffer.lineStart(e.currentBuffer.line(of: e.point)); return .null
+        }
+        define("move-end-of-line", doc: "行末へ") { e, _ in
+            e.point = e.currentBuffer.lineEnd(e.currentBuffer.line(of: e.point)); return .null
+        }
+        define("beginning-of-buffer", doc: "バッファの先頭へ（元の位置にマークを置く）") { e, _ in
+            e.currentBuffer.mark = e.currentBuffer.makeMarker(e.point)
+            e.point = 0; return .null
+        }
+        define("end-of-buffer", doc: "バッファの末尾へ（元の位置にマークを置く）") { e, _ in
+            e.currentBuffer.mark = e.currentBuffer.makeMarker(e.point)
+            e.point = e.currentBuffer.count; return .null
+        }
+        define("forward-word", doc: "count 語進める", params: [count]) { e, a in
+            for _ in 0..<abs(a.count) { e.point = a.count > 0 ? e.forwardWord(e.point) : e.backwardWord(e.point) }
+            return .null
+        }
+        define("backward-word", doc: "count 語戻す", params: [count]) { e, a in
+            for _ in 0..<abs(a.count) { e.point = a.count > 0 ? e.backwardWord(e.point) : e.forwardWord(e.point) }
+            return .null
+        }
+        let lines = Param("lines", .int, "スクロールする行数（省略で 1 画面）", default: .null)
+        define("scroll-up-command", doc: "下へスクロールする（C-v）", params: [lines]) { e, a in
+            let w = e.selectedWindow
+            w.scroll(byLines: a["lines"]?.intValue ?? max(1, w.visibleLines - 2)); return .null
+        }
+        define("scroll-down-command", doc: "上へスクロールする（M-v）", params: [lines]) { e, a in
+            let w = e.selectedWindow
+            w.scroll(byLines: -(a["lines"]?.intValue ?? max(1, w.visibleLines - 2))); return .null
+        }
+        define("recenter-top-bottom", doc: "ポイントの行を窓の中央に") { e, _ in
+            e.selectedWindow.recenterRequested = true; return .null
+        }
+        define("goto-char", doc: "位置 position へ移る", params: [Param("position", .int, "0 始まりの文字位置")],
+               interactive: prefixOrAsk("position", "Goto char: ")) { e, a in
+            e.point = a.int("position"); return .int(e.point)
+        }
+        define("goto-line", doc: "line 行目（1 始まり）の行頭へ移る", params: [Param("line", .int, "1 始まりの行番号")],
+               interactive: prefixOrAsk("line", "Goto line: ")) { e, a in
+            let b = e.currentBuffer
+            e.point = b.lineStart(max(0, min(b.lineCount - 1, a.int("line") - 1))); return .int(e.point)
+        }
+
+        // MARK: 挿入・削除
+        define("self-insert-command", doc: "打った文字 text を count 回挿入する",
+               params: [Param("text", .string, "挿入する文字列"), count]) { e, a in
+            e.insertAtPoint(String(repeating: a.string("text"), count: max(0, a.count))); return .null
+        }
+        define("insert", doc: "ポイントに text を挿入し、ポイントをその後ろへ", params: [Param("text", .string, "挿入する文字列")],
+               interactive: ask("text", { _ in "Insert: " })) { e, a in
+            e.insertAtPoint(a.string("text")); return .int(e.point)
+        }
+        define("newline", doc: "改行を count 個挿入する", params: [count]) { e, a in
+            e.insertAtPoint(String(repeating: "\n", count: max(0, a.count))); return .null
+        }
+        define("open-line", doc: "ポイントの後ろに改行を count 個入れる（ポイントは動かない）", params: [count]) { e, a in
+            let p = e.point
+            e.currentBuffer.insert(String(repeating: "\n", count: max(0, a.count)), at: p)
+            e.point = p; return .null
+        }
+        define("indent-for-tab-command", doc: "タブを挿入する") { e, _ in e.insertAtPoint("\t"); return .null }
+        define("delete-char", doc: "ポイントの後ろの count 文字を消す（負なら前）", params: [count]) { e, a in
+            let p = e.point, n = a.count
+            let r = n >= 0 ? p..<(p + n) : (p + n)..<p
+            if r.lowerBound < 0 { throw EditorError("Beginning of buffer") }
+            if r.upperBound > e.currentBuffer.count { throw EditorError("End of buffer") }
+            e.currentBuffer.delete(r); return .null
+        }
+        define("delete-backward-char", doc: "ポイントの前の count 文字を消す", params: [count]) { e, a in
+            let p = e.point, n = a.count
+            let r = n >= 0 ? (p - n)..<p : p..<(p - n)
+            if r.lowerBound < 0 { throw EditorError("Beginning of buffer") }
+            if r.upperBound > e.currentBuffer.count { throw EditorError("End of buffer") }
+            e.currentBuffer.delete(r); return .null
+        }
+        define("delete-region", doc: "start から end までを消す（kill ring には入れない）", params: [start, end],
+               returns: "消した文字列", recordable: true) { e, a in
+            .string(e.currentBuffer.delete(try e.checkedRange(a)))
+        }
+        define("kill-line", doc: "行末まで切り取る（行末なら改行を）。count を与えると count 行を改行ごと",
+               params: [Param("count", .int, "切り取る行数（省略で行末まで）", default: .null)]) { e, a in
+            let b = e.currentBuffer
+            let p = e.point
+            if p >= b.count { throw EditorError("End of buffer") }
+            let r: Range<Int>
+            if let n = a["count"]?.intValue {
+                let l = b.line(of: p)
+                r = n >= 0 ? p..<(l + n < b.lineCount ? b.lineStart(l + n) : b.count)
+                           : b.lineStart(max(0, l + n))..<p
+            } else {
+                let le = b.lineEnd(b.line(of: p))
+                r = p == le ? p..<(p + 1) : p..<le
+            }
+            e.kill(b.delete(r)); return .null
+        }
+        define("kill-word", doc: "count 語を切り取る", params: [count]) { e, a in
+            var q = e.point
+            for _ in 0..<max(1, a.count) { q = e.forwardWord(q) }
+            e.kill(e.currentBuffer.delete(e.point..<q)); return .null
+        }
+        define("backward-kill-word", doc: "前の count 語を切り取る", params: [count]) { e, a in
+            var q = e.point
+            for _ in 0..<max(1, a.count) { q = e.backwardWord(q) }
+            e.kill(e.currentBuffer.delete(q..<e.point), prepend: true); return .null
+        }
+
+        // MARK: マークと領域
+        define("set-mark-command", doc: "ポイントにマークを置き、領域を有効にする") { e, _ in
+            e.currentBuffer.mark = e.currentBuffer.makeMarker(e.point)
+            e.currentBuffer.markActive = true
+            e.message("Mark set"); return .null
+        }
+        define("set-mark", doc: "位置 position にマークを置き、領域を有効にする", params: [Param("position", .int, "0 始まりの文字位置")]) { e, a in
+            e.currentBuffer.mark = e.currentBuffer.makeMarker(a.int("position"))
+            e.currentBuffer.markActive = true; return .null
+        }
+        define("exchange-point-and-mark", doc: "ポイントとマークを入れ替える") { e, _ in
+            guard let m = e.currentBuffer.mark else { throw EditorError("No mark set in this buffer") }
+            let p = e.point
+            e.point = m.position
+            m.position = p
+            e.currentBuffer.markActive = true; return .null
+        }
+        define("mark-whole-buffer", doc: "バッファ全体を領域にする") { e, _ in
+            e.currentBuffer.mark = e.currentBuffer.makeMarker(e.currentBuffer.count)
+            e.currentBuffer.markActive = true
+            e.point = 0; return .null
+        }
+        define("kill-region", doc: "領域を切り取る") { e, _ in
+            guard let r = e.regionRange() else { throw EditorError("The mark is not set now, so there is no region") }
+            e.kill(e.deleteRegion(r))
+            e.currentBuffer.markActive = false; return .null
+        }
+        define("kill-ring-save", doc: "領域をコピーする") { e, _ in
+            guard let r = e.regionRange() else { throw EditorError("The mark is not set now, so there is no region") }
+            e.kill(e.currentBuffer.text(r))
+            e.currentBuffer.markActive = false
+            e.message("Saved text from region"); return .null
+        }
+        define("yank", doc: "最後に切り取った（他のアプリでコピーした）文字列を貼る") { e, _ in
+            if let clip = e.clipboardRead?(), clip != e.lastClipboardRead, !clip.isEmpty {
+                e.killRing.append(clip)
+                e.lastClipboardRead = clip
+            }
+            guard let t = e.killRing.last else { throw EditorError("Kill ring is empty") }
+            e.currentBuffer.mark = e.currentBuffer.makeMarker(e.point)
+            e.insertAtPoint(t); return .null
+        }
+        define("undo", doc: "count 回取り消す", params: [count]) { e, a in
+            for _ in 0..<max(1, a.count) {
+                guard let p = e.currentBuffer.undoOnce() else { throw EditorError("No further undo information") }
+                e.point = p
+            }
+            e.message("Undo"); return .null
+        }
+        define("keyboard-quit", doc: "いまの操作をやめる", recordable: false) { e, _ in
+            e.pendingKeys.removeAll()
+            e.prefixState = nil
+            e.currentBuffer.markActive = false
+            if e.minibufferActive && e.selectedWindow === e.minibufferWindow {
+                e.exitMinibuffer(abort: true)
+            } else {
+                e.message("Quit")
+            }
+            e.beepHandler?(); return .null
+        }
+
+        // MARK: 状態を読む（AD-1: ツールが見るための操作）
+        define("point", doc: "ポイントの位置を返す", returns: "0 始まりの文字位置", recordable: false) { e, _ in .int(e.point) }
+        define("buffer-string", doc: "バッファの全文を返す", returns: "全文", recordable: false) { e, _ in .string(e.currentBuffer.string) }
+        define("buffer-substring", doc: "start から end までの文字列を返す", params: [start, end], returns: "文字列",
+               recordable: false) { e, a in .string(e.currentBuffer.text(try e.checkedRange(a))) }
+        define("buffer-name", doc: "いまのバッファの名前を返す", returns: "名前", recordable: false) { e, _ in .string(e.currentBuffer.name) }
+        define("buffer-info", doc: "いまのバッファの状態を返す",
+               returns: "{name, file, modified, size, point, mark, line, column, lines}", recordable: false) { e, _ in
+            let b = e.currentBuffer
+            guard case .object(var o) = e.bufferValue(b) else { return .null }
+            o["point"] = .int(e.point)
+            o["mark"] = b.mark.map { .int($0.position) } ?? .null
+            o["line"] = .int(b.line(of: e.point) + 1)
+            o["column"] = .int(b.column(of: e.point))
+            o["lines"] = .int(b.lineCount)
+            return .object(o)
+        }
+        define("buffer-list", doc: "開いているバッファの一覧を返す", returns: "[{name, file, modified, size}]",
+               recordable: false) { e, _ in .list(e.buffers.map(e.bufferValue)) }
+        define("region", doc: "領域を返す（マークが無ければ null）", returns: "{start, end, text} か null",
+               recordable: false) { e, _ in
+            guard let r = e.regionRange() else { return .null }
+            return .object(["start": .int(r.lowerBound), "end": .int(r.upperBound), "text": .string(e.currentBuffer.text(r))])
+        }
+        define("window-list", doc: "窓の一覧を返す", returns: "[{index, buffer, point, selected}]", recordable: false) { e, _ in
+            .list(e.layout.windows.enumerated().map { i, w in
+                .object(["index": .int(i), "buffer": .string(w.buffer.name), "point": .int(w.point.position),
+                         "selected": .bool(w === e.selectedWindow)])
+            })
+        }
+        define("current-message", doc: "エコー領域の文言を返す", returns: "文言", recordable: false) { e, _ in .string(e.echo) }
+
+        // MARK: ファイル
+        let path = Param("path", .string, "ファイルのパス（~ 可）")
+        define("find-file", doc: "ファイルを開いて表示する（無ければ新しいバッファ）", params: [path], returns: "バッファ名",
+               interactive: ask("path", { _ in "Find file: " }, initial: { $0.defaultDirectory() })) { e, a in
+            let b = try e.findFile(a.string("path"))
+            e.switchTo(b); return .string(b.name)
+        }
+        define("save-buffer", doc: "バッファを保存する。ファイルが無ければ path に",
+               params: [Param("path", .string, "保存先（ファイルの無いバッファだけ）", default: .null)],
+               interactive: { e, _, proceed in
+                   if e.currentBuffer.fileURL != nil { proceed([:]); return }
+                   ask("path", { _ in "File to save in: " }, initial: { $0.defaultDirectory() })(e, nil, proceed)
+               }) { e, a in
+            let b = e.currentBuffer
+            if let p = a["path"]?.stringValue {
+                let url = URL(fileURLWithPath: (p as NSString).expandingTildeInPath).standardizedFileURL
+                b.fileURL = url
+                b.name = e.uniqueBufferName(url.lastPathComponent)
+            } else if b.fileURL == nil {
+                throw EditorError("Buffer has no file（path を与える）")
+            } else if !b.modified {
+                e.message("(No changes need to be saved)"); return .null
+            }
+            try e.save(b); return .null
+        }
+        define("write-file", doc: "バッファを path に保存し、以後そのファイルにする", params: [path],
+               interactive: ask("path", { _ in "Write file: " }, initial: { $0.defaultDirectory() })) { e, a in
+            let b = e.currentBuffer
+            let url = URL(fileURLWithPath: (a.string("path") as NSString).expandingTildeInPath).standardizedFileURL
+            b.fileURL = url
+            b.name = e.uniqueBufferName(url.lastPathComponent)
+            try e.save(b); return .null
+        }
+        define("save-buffers-kill-terminal", doc: "終了する（未保存があれば確かめる）", recordable: false) { e, _ in
+            let dirty = e.buffers.filter { $0.modified && $0.fileURL != nil }
+            if dirty.isEmpty { e.quitHandler?(); return .null }
+            e.readString("Modified buffers exist (\(dirty.map(\.name).joined(separator: ", "))); exit anyway? (yes or no) ") { ans in
+                if ans.lowercased().hasPrefix("y") { e.quitHandler?() } else { e.message("") }
+            }
+            return .null
+        }
+
+        // MARK: バッファ
+        define("switch-to-buffer", doc: "名前 name のバッファへ切り替える（無ければ作る）",
+               params: [Param("name", .string, "バッファ名")], returns: "バッファ名",
+               interactive: { e, _, proceed in
+                   let def = e.otherBuffer()?.name ?? "*scratch*"
+                   e.readString("Switch to buffer (default \(def)): ") { n in proceed(["name": .string(n.isEmpty ? def : n)]) }
+               }) { e, a in
+            let n = a.string("name")
+            let b = e.buffer(named: n) ?? e.createBuffer(n)
+            e.switchTo(b); return .string(b.name)
+        }
+        define("kill-buffer", doc: "バッファを閉じる（省略でいまのバッファ）",
+               params: [Param("name", .string, "バッファ名", default: .null)],
+               interactive: { e, _, proceed in
+                   let cur = e.currentBuffer.name
+                   e.readString("Kill buffer (default \(cur)): ") { n in proceed(["name": .string(n.isEmpty ? cur : n)]) }
+               }) { e, a in
+            let n = a["name"]?.stringValue ?? e.currentBuffer.name
+            guard let b = e.buffer(named: n) else { throw EditorError("No such buffer: \(n)") }
+            e.killBuffer(b); return .null
+        }
+        define("list-buffers", doc: "バッファの一覧を *Buffer List* に出す") { e, _ in
+            var lines = [" MR Buffer                Size  File", " -- ------                ----  ----"]
+            for b in e.buffers {
+                let flag = (b === e.currentBuffer ? "." : " ") + (b.modified ? "*" : " ")
+                let name = b.name.padding(toLength: 20, withPad: " ", startingAt: 0)
+                lines.append(" \(flag) \(name) \(String(b.count).leftPadded(6))  \(b.fileURL?.path ?? "")")
+            }
+            let list = e.buffer(named: "*Buffer List*") ?? e.createBuffer("*Buffer List*")
+            list.setText(lines.joined(separator: "\n") + "\n")
+            list.modified = false
+            e.showInOtherWindow(list); return .null
+        }
+
+        // MARK: 窓
+        define("split-window-below", doc: "窓を上下に分ける") { e, _ in e.splitWindow(sideBySide: false); return .null }
+        define("split-window-right", doc: "窓を左右に分ける") { e, _ in e.splitWindow(sideBySide: true); return .null }
+        define("other-window", doc: "count 個先の窓を選ぶ", params: [count]) { e, a in e.otherWindow(a.count); return .null }
+        define("delete-window", doc: "いまの窓を閉じる") { e, _ in try e.deleteWindow(e.selectedWindow); return .null }
+        define("delete-other-windows", doc: "いまの窓だけにする") { e, _ in e.deleteOtherWindows(); return .null }
+
+        // MARK: 検索
+        let str = Param("string", .string, "探す文字列（小文字だけなら大小を区別しない）")
+        define("search-forward", doc: "ポイントから後ろへ string を探し、count 個目の一致の後ろへ移る", params: [str, count],
+               returns: "移った位置", interactive: ask("string", { _ in "Search: " })) { e, a in
+            .int(try e.search(a.string("string"), forward: true, count: a.count))
+        }
+        define("search-backward", doc: "ポイントから前へ string を探し、count 個目の一致の頭へ移る", params: [str, count],
+               returns: "移った位置", interactive: ask("string", { _ in "Search backward: " })) { e, a in
+            .int(try e.search(a.string("string"), forward: false, count: a.count))
+        }
+        define("isearch-forward", doc: "インクリメンタル検索（前方）。記録では search-forward になる", recordable: false) { e, _ in
+            e.isearchStart(forward: true); return .null
+        }
+        define("isearch-backward", doc: "インクリメンタル検索（後方）。記録では search-backward になる", recordable: false) { e, _ in
+            e.isearchStart(forward: false); return .null
+        }
+
+        // MARK: ミニバッファ・コマンド
+        define("exit-minibuffer", doc: "ミニバッファの入力を確定する", recordable: false) { e, _ in
+            e.exitMinibuffer(abort: false); return .null
+        }
+        define("execute-extended-command", doc: "名前でコマンドを実行する（M-x）",
+               params: [Param("command", .string, "コマンド名"), Param("prefix", .int, "前置引数", default: .null)],
+               recordable: false,
+               interactive: { e, prefix, proceed in
+                   e.readString(prefix.map { "\($0) M-x " } ?? "M-x ") { n in
+                       var a: [String: Value] = ["command": .string(n.trimmingCharacters(in: .whitespaces))]
+                       if let p = prefix { a["prefix"] = .int(p) }
+                       proceed(a)
+                   }
+               }) { e, a in
+            let n = a.string("command")
+            if !n.isEmpty { e.run(n, prefix: a["prefix"]?.intValue) }
+            return .null
+        }
+        define("eval-expression", doc: "JavaScript の式 code を評価する", params: [Param("code", .string, "JavaScript の式")],
+               returns: "結果の文字列", interactive: ask("code", { _ in "Eval (JS): " })) { e, a in
+            guard let h = e.evalHandler else { throw EditorError("未実装: eval-expression") }
+            let r = h(a.string("code"))
+            e.message(r); return .string(r)
+        }
+        define("describe-command", doc: "コマンドの説明・引数・キーを *Help* に出す",
+               params: [Param("name", .string, "コマンド名")], recordable: false,
+               interactive: ask("name", { _ in "Describe command: " })) { e, a in
+            let n = a.string("name")
+            guard let c = e.commands[n] else { throw EditorError("\(n) は定義されていません") }
+            var t = "\(c.name)\(c.implemented ? "" : "（未実装）")\n\n\(c.doc)\n"
+            if let k = e.globalMap.whereIs(n) { t += "\nキー: \(k)\n" }
+            if !c.params.isEmpty {
+                t += "\n引数:\n" + c.params.map { p in
+                    "  \(p.name) (\(p.type.rawValue)\(p.required ? "" : ", 省略可\(p.defaultValue.flatMap { $0 == .null ? nil : " 既定 \($0.jsonString)" } ?? "")")) — \(p.doc)"
+                }.joined(separator: "\n") + "\n"
+            }
+            if !c.returns.isEmpty { t += "\n戻り値: \(c.returns)\n" }
+            t += "\nマクロに記録: \(c.recordable ? "する" : "しない")\n\nツール定義:\n\(e.schema(c).jsonString)\n"
+            let h = e.buffer(named: "*Help*") ?? e.createBuffer("*Help*")
+            h.setText(t)
+            h.modified = false
+            e.showInOtherWindow(h); return .null
+        }
+
+        // MARK: 前置引数
+        define("universal-argument", doc: "前置引数を始める（C-u: 4、C-u C-u: 16、C-u 数字）", recordable: false) { e, _ in
+            if var s = e.prefixState, s.digits.isEmpty { s.universal += 1; e.prefixState = s }
+            else { e.prefixState = PrefixState() }
+            e.echo = e.prefixEcho; return .null
+        }
+        define("digit-argument", doc: "前置引数の数字（M-0〜M-9）", recordable: false) { e, _ in
+            let d = String(e.lastKey.last ?? "0")
+            var s = e.prefixState ?? PrefixState(universal: 0, digits: "")
+            s.digits += d
+            e.prefixState = s
+            e.echo = e.prefixEcho; return .null
+        }
+        define("negative-argument", doc: "前置引数を負にする（M--）", recordable: false) { e, _ in
+            var s = e.prefixState ?? PrefixState(universal: 0, digits: "")
+            s.digits = s.digits.isEmpty ? "-" : (s.digits.hasPrefix("-") ? String(s.digits.dropFirst()) : "-" + s.digits)
+            e.prefixState = s
+            e.echo = e.prefixEcho; return .null
+        }
+
+        // MARK: AI（疎通確認まで。AD-1 により後でツールコールの側を作る）
+        define("siri", doc: "領域を Apple Intelligence（端末内モデル）に渡し、応答で置き換える") { e, _ in
+            try e.replaceRegionWithAssistant(provider: "apple"); return .null
+        }
+        define("llm", doc: "領域を選んだ LLM に渡し、応答で置き換える") { e, _ in
+            try e.replaceRegionWithAssistant(provider: nil); return .null
+        }
+
+        // まだ口だけのもの（UI ファースト: 呼ぶと「未実装」と答える）
+        defineUnimplemented("minibuffer-complete", doc: "ミニバッファの補完（未実装）")
+        for name in ["query-replace", "transpose-chars", "capitalize-word", "upcase-word", "downcase-word",
+                     "fill-paragraph", "yank-pop", "redo", "dired", "shell", "describe-key-briefly"] {
+            defineUnimplemented(name)
+        }
+    }
+}

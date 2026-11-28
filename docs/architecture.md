@@ -29,7 +29,7 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 
 ### いまの状態
 - AI（`M-x llm`・`M-x siri`・6 つの提供元）は疎通まで確認済み（2026-11-28）。**これ以上は後回し**
-- コマンドの登録簿（`Editor.defineCommand`・`commands`）はある。引数の宣言と戻り値はまだ無い（2. は未着手）
+- **コマンド呼び出しの構造化は入った（2026-11-28 S002）**。仕組みは下の「実装」を見る
 
 ## AD-2 キーボードマクロと AI のツールは同じ操作の集合（2026-11-28 師匠）
 
@@ -57,4 +57,25 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 6. **マクロの記録・再生のコマンドそのもの**（`kmacro-start` など）は記録しない
 
 ### 状態
-未着手。マクロの実装の前に「コマンド呼び出しの構造化（引数の宣言・戻り値）」を入れる。
+土台は入った（S002）。記録の口 `invocationObserver` が `{name, args}` を流し、`call` で再生すると同じ結果になることを selftest で確かめている。キーボードマクロの UI（C-x ( 、C-x )、C-x e）は未着手。
+
+## 実装（S002・2026-11-28）
+
+| 部品 | 場所 | 役 |
+|---|---|---|
+| `Value` | `NECore/Value.swift` | 引数・戻り値の値。JSON と同じ形（null・bool・int・string・list・object） |
+| `Param` | 同上 | 引数の宣言（名前・型・説明・省略時の値。省略時の値が無ければ必須） |
+| `Invocation` | 同上 | 1 回の呼び出し `{name, args}`。マクロの記録とツールコールの単位 |
+| `Command` | `NECore/CommandSystem.swift` | doc・params・returns・recordable・interactive・body |
+| `Editor.define` | 同上 | コマンドを定義する。body は `(Editor, Args) throws -> Value` |
+| `Editor.call(name, args)` | 同上 | **構造化した呼び出し**（ツール・マクロ再生・JS の `ne.call`）。型を確かめ、誤りは投げる。対話しない |
+| `Editor.run(name)` | 同上 | **対話の呼び出し**（キー・M-x）。C-u を count に入れ、足りない引数は `interactive` がミニバッファで集め、同じ body を実行する |
+| `invocationObserver` | 同上 | 対話で実行された、記録してよいコマンドの、いちばん外側の呼び出しを `{name, 解決済み args}` で流す |
+| `commandSchemas()` | 同上 | 全コマンドのツール定義（`name`・`description`・`input_schema`）。Anthropic のツール定義の形 |
+| `Builtins.swift` | `NECore/` | 組み込みコマンド 69 件（実装済み）。読む操作（point・buffer-string・buffer-info・region・window-list など）を含む |
+
+記録の規則:
+- ミニバッファの中での操作（文字入力・RET）は記録しない。ミニバッファで集めた値は、そのコマンドの引数として記録する
+- `M-x 名前` は、`execute-extended-command` ではなく、実行されたコマンドとして記録する
+- インクリメンタル検索は `search-forward {string, count}` として記録する（count は C-s で進んだ回数＋1）
+- 記録しないもの（recordable: false）: 状態を読むだけの操作、ミニバッファ・前置引数・C-g・M-x・isearch の入口・終了
