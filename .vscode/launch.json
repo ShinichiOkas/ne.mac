@@ -1,0 +1,44 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ne.mac}",
+            "name": "Debug ne",
+            "target": "ne",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug ne"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ne.mac}",
+            "name": "Release ne",
+            "target": "ne",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release ne"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ne.mac}",
+            "name": "Debug ne-selftest",
+            "target": "ne-selftest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug ne-selftest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ne.mac}",
+            "name": "Release ne-selftest",
+            "target": "ne-selftest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release ne-selftest"
+        }
+    ]
+}

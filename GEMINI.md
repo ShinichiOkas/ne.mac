@@ -13,6 +13,7 @@ macOS 専用・ネイティブの Emacs 系エディタ。方針（2026-11-28 �
 - 変更したら `swift run ne-selftest` を通す。画面に関わる変更は `scripts/snapshot.sh` で撮って確かめる
 - 環境は `./install.sh`（Mac 版の install.bat）。CommandLineTools だけでビルド・テストが通ること（Xcode のライセンスや XCTest に依存しない）
 - `CLAUDE.md` と `GEMINI.md` は同じ内容に保つ
+- 区切りごとに commit して `origin`（GitHub `ne.mac`）へ push する。作業の前に pull（2026-11-28 師匠: リモート決定）
 
 ## スプリントの現在地は作業ツリーごと
 
