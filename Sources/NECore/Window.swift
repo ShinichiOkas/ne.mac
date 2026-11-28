@@ -11,6 +11,13 @@ public final class Window {
     public private(set) var start: Marker
     /// 直近の描画で見えた行数（表示側が書き込む。スクロール計算に使う）
     public var visibleLines: Int = 20
+    /// 直近の描画で見えた桁数（端末の大きさに使う）
+    public var visibleColumns: Int = 80
+    /// 先頭行の番号
+    var startLine: Int {
+        get { buffer.line(of: start.position) }
+        set { start.position = buffer.lineStart(max(0, newValue)) }
+    }
     /// 上下移動で保つ桁（goal column）
     public var goalColumn: Int?
     /// 次の描画で再中央化する

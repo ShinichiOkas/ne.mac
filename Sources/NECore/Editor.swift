@@ -27,6 +27,8 @@ public final class Editor {
 
     public let globalMap = Keymap()
     public let minibufferMap = Keymap()
+    /// 端末のバッファで、全体の割り当てより先に引く割り当て（C-c C-j など）
+    public let terminalMap = Keymap()
     public internal(set) var commands: [String: Command] = [:]
 
     var pendingKeys: [String] = []
@@ -120,6 +122,8 @@ public final class Editor {
     }
 
     public func killBuffer(_ b: Buffer) {
+        b.terminal?.terminate()
+        b.terminal = nil
         buffers.removeAll { $0 === b }
         if buffers.isEmpty { buffers.append(createBufferDetached("*scratch*")) }
         for w in layout.windows where w.buffer === b {
@@ -234,6 +238,13 @@ public final class Editor {
         }
         if pendingKeys.isEmpty && prefixHandleDigit(key) { return }
 
+        // 端末のバッファ（char モード）: C-x・M-x・C-c 以外はすべて端末へ送る（AD-4）
+        if let t = currentBuffer.terminal, t.charMode, selectedWindow !== minibufferWindow,
+           pendingKeys.isEmpty, !prefixPending, !["C-x", "M-x", "C-c"].contains(key) {
+            run("terminal-send-key", args: ["key": .string(key)])
+            return
+        }
+
         // ESC は Meta の前置き
         if key == "ESC" && pendingKeys.last != "ESC" {
             pendingKeys.append("ESC")
@@ -248,7 +259,9 @@ public final class Editor {
         lastKey = key
 
         let inMinibuffer = minibufferActive && selectedWindow === minibufferWindow
+        let inTerminal = !inMinibuffer && currentBuffer.terminal != nil
         let binding = (inMinibuffer ? minibufferMap.lookup(sequence: pendingKeys) : nil)
+            ?? (inTerminal ? terminalMap.lookup(sequence: pendingKeys) : nil)
             ?? globalMap.lookup(sequence: pendingKeys)
 
         switch binding {
@@ -283,6 +296,10 @@ public final class Editor {
         if !pendingKeys.isEmpty { pendingKeys.removeAll() }
         if isearch != nil {
             isearchAppend(s)
+            return
+        }
+        if let t = currentBuffer.terminal, t.charMode, selectedWindow !== minibufferWindow {
+            run("terminal-send-string", args: ["text": .string(s)])
             return
         }
         if !minibufferActive && !prefixPending { echo = "" }

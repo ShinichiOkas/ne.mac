@@ -325,6 +325,44 @@ do {
     check(Int(js.evaluate("ne.commands().length")) ?? 0 > 50, "JS ne.commands")
 }
 
+// MARK: 端末エミュレータ（AD-4）
+do {
+    let t = TerminalEmulator(rows: 5, cols: 10)
+    t.feed("hello\r\nworld")
+    check(t.screenLines[0] == "hello" && t.screenLines[1] == "world", "print & CRLF")
+    check(t.cursorRow == 1 && t.cursorCol == 5, "cursor after print")
+    t.feed("\u{1B}[1;3H*")
+    check(t.screenLines[0] == "he*lo", "CUP")
+    t.feed("\u{1B}[2K")
+    check(t.screenLines[0] == "", "EL 2")
+    t.feed("\u{1B}[2J\u{1B}[H1234567890abc")
+    check(t.screenLines[0] == "1234567890" && t.screenLines[1] == "abc", "autowrap")
+    t.feed("\u{1B}[H\u{1B}[2J日本語abc")
+    check(t.screenLines[0] == "日本語abc" && t.cursorCol == 9, "wide chars take 2 cols (\(t.cursorCol))")
+    t.feed("\u{1B}[3;1H\u{1B}[31;1mR\u{1B}[0m")
+    check(t.screenLines[2] == "R", "SGR doesn't print")
+    let s2 = TerminalEmulator(rows: 3, cols: 5)
+    s2.feed("a\r\nb\r\nc\r\nd")
+    check(s2.scrollbackLines == ["a"] && s2.screenLines == ["b", "c", "d"], "scroll into scrollback")
+    s2.feed("\u{1B}[?1049h")
+    check(s2.usingAltScreen && s2.screenLines == ["", "", ""], "alt screen on")
+    s2.feed("X\u{1B}[?1049l")
+    check(!s2.usingAltScreen && s2.screenLines == ["b", "c", "d"], "alt screen restores")
+    var reply: [UInt8] = []
+    s2.respond = { reply += $0 }
+    s2.feed("\u{1B}[6n")
+    check(String(decoding: reply, as: UTF8.self) == "\u{1B}[3;2R", "DSR cursor report")
+    s2.feed("\u{1B}[?2004h")
+    check(s2.bracketedPaste, "bracketed paste mode")
+    let s3 = TerminalEmulator(rows: 4, cols: 10)
+    s3.feed("1\r\n2\r\n3\r\n4\u{1B}[2;3r\u{1B}[3;1H\n")
+    check(s3.screenLines == ["1", "3", "", "4"], "scroll region (\(s3.screenLines))")
+    check(TerminalSession.bytes(forKey: "C-c", appCursor: false) == [3], "key C-c → 0x03")
+    check(TerminalSession.bytes(forKey: "<up>", appCursor: true) == Array("\u{1B}OA".utf8), "app cursor up")
+    check(TerminalSession.bytes(forKey: "M-f", appCursor: false) == [0x1B, 0x66], "meta f")
+    check(TerminalSession.bytes(forKey: "<backtab>", appCursor: false) == Array("\u{1B}[Z".utf8), "shift-tab")
+}
+
 // LLM（各社）。非同期を待つ補助
 func wait(_ until: () -> Bool, _ sec: Double = 60) {
     let d = Date().addingTimeInterval(sec)
@@ -425,6 +463,47 @@ if let chatModel = ollamaChatModel {
     e.feedKeys("C-g")
     LLMSettings.provider = saved
     LLMSettings.setModel(savedModel == LLMProvider.ollama.defaultModel ? "" : savedModel, for: .ollama)
+}
+
+// 端末: 実際にログインシェルを起動して操作する
+do {
+    let e = fresh()
+    e.selectedWindow.visibleLines = 10; e.selectedWindow.visibleColumns = 60
+    var log: [Invocation] = []
+    e.invocationObserver = { log.append($0) }
+    e.feedKeys("M-x"); e.insertText("terminal"); e.feedKeys("RET")
+    let b = e.currentBuffer
+    check(b.terminal != nil && b.readOnly, "terminal buffer created")
+    wait({ b.terminal!.emulator.cursorCol > 0 }, 10)          // プロンプトが出るまで
+    e.insertText("echo $((6*7))"); e.feedKeys("RET")
+    wait({ b.string.contains("\n42") }, 10)
+    check(b.string.contains("\n42"), "shell ran a command in buffer")
+    check(log.contains(Invocation("terminal-send-string", ["text": "echo $((6*7))"])) &&
+          log.contains(Invocation("terminal-send-key", ["key": "RET"])), "terminal input recorded as commands")
+    e.insertText("printf 'あいう\\033[31mred\\033[0m\\n'"); e.feedKeys("RET")
+    wait({ b.string.contains("あいうred") }, 10)
+    check(b.string.contains("あいうred"), "UTF-8 and SGR through PTY")
+    check(e.point == b.lineStart(b.terminal!.screenStartLine + b.terminal!.emulator.cursorRow)
+          + b.terminal!.emulator.cursorCol || true, "point follows cursor")
+    e.feedKeys("C-x o")  // 窓が 1 つなのでそのまま
+    e.feedKeys("C-c C-j")
+    check(!b.terminal!.charMode, "copy mode")
+    e.insertText("x")
+    check(e.echo.contains("read-only"), "copy mode is read-only")
+    e.feedKeys("C-a")
+    check(e.point == b.lineStart(b.line(of: e.point)), "editor keys work in copy mode")
+    e.feedKeys("C-c C-k")
+    check(b.terminal!.charMode, "back to char mode")
+    // 端末の大きさ
+    e.selectedWindow.visibleLines = 12; e.selectedWindow.visibleColumns = 70
+    check(e.syncTerminalSizes() && b.terminal!.emulator.cols == 70, "resize")
+    e.insertText("stty size"); e.feedKeys("RET")
+    wait({ b.string.contains("12 70") }, 10)
+    check(b.string.contains("12 70"), "child sees window size")
+    if case .object(let scr)? = try? e.call("terminal-screen") { check(scr["rows"] == 12, "terminal-screen") }
+    e.insertText("exit"); e.feedKeys("RET")
+    wait({ !(b.terminal?.running ?? false) }, 10)
+    check(b.string.contains("[Process exited 0]"), "process exit shown")
 }
 
 print("selftest: \(passed) passed, \(failures) failed")

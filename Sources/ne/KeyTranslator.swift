@@ -18,6 +18,7 @@ enum KeyTranslator {
 
         if let s = special[e.keyCode] {
             if s == "ESC" { return "ESC" }
+            if s == "TAB" && f.contains(.shift) && !ctrl && !meta { return "<backtab>" }
             return prefix + s
         }
         guard ctrl || meta else { return nil }

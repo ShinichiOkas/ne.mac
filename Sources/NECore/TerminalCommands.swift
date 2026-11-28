@@ -1,0 +1,102 @@
+import Foundation
+
+extension Editor {
+    func requireTerminal() throws -> TerminalSession {
+        guard let t = currentBuffer.terminal else { throw EditorError("端末のバッファではありません: \(currentBuffer.name)") }
+        return t
+    }
+
+    /// 端末を開く（command が nil ならログインシェル）
+    @discardableResult
+    public func openTerminal(command: [String]? = nil, name: String = "*terminal*") throws -> Buffer {
+        let w = selectedWindow === minibufferWindow ? (minibufferReturnWindow ?? layout.windows[0]) : selectedWindow
+        let cwd = currentBuffer.fileURL?.deletingLastPathComponent().path
+            ?? FileManager.default.homeDirectoryForCurrentUser.path
+        let b = createBuffer(name)
+        b.readOnly = true
+        let t = TerminalSession(editor: self, buffer: b, rows: max(2, w.visibleLines), cols: max(10, w.visibleColumns))
+        b.terminal = t
+        switchTo(b)
+        do { try t.start(command: command, cwd: cwd) }
+        catch { killBuffer(b); throw error }
+        return b
+    }
+
+    /// 端末を表示している窓の大きさに、端末の大きさを合わせる（描画のたびに呼ぶ）。合わせ直したら true
+    @discardableResult
+    public func syncTerminalSizes() -> Bool {
+        var changed = false
+        var seen = Set<ObjectIdentifier>()
+        let ws = [selectedWindow] + layout.windows
+        for w in ws where w !== minibufferWindow {
+            guard let t = w.buffer.terminal, t.running, !seen.contains(ObjectIdentifier(t)) else { continue }
+            seen.insert(ObjectIdentifier(t))
+            if t.emulator.rows != w.visibleLines || t.emulator.cols != w.visibleColumns {
+                t.resize(rows: w.visibleLines, cols: w.visibleColumns)
+                changed = true
+            }
+        }
+        return changed
+    }
+
+    func registerTerminalCommands() {
+        define("terminal", doc: "バッファの中で端末を開く（command を省くとログインシェル）",
+               params: [Param("command", .string, "実行するコマンド（例: claude）", default: .null)],
+               returns: "バッファ名", interactive: { _, _, proceed in proceed([:]) }) { e, a in
+            let cmd = a["command"]?.stringValue.map { [$0] }
+            let b = try e.openTerminal(command: cmd, name: cmd.map { "*\($0[0])*" } ?? "*terminal*")
+            return .string(b.name)
+        }
+        define("terminal-send-key", doc: "端末へキーを送る（Emacs の表記: RET、C-c、<up>、M-f など）",
+               params: [Param("key", .string, "キー")]) { e, a in
+            let t = try e.requireTerminal()
+            guard let bytes = TerminalSession.bytes(forKey: a.string("key"), appCursor: t.emulator.appCursorKeys) else {
+                throw EditorError("端末へ送れないキー: \(a.string("key"))")
+            }
+            t.send(bytes); return .null
+        }
+        define("terminal-send-string", doc: "端末へ文字列をそのまま送る（打鍵と同じ）",
+               params: [Param("text", .string, "送る文字列")]) { e, a in
+            try e.requireTerminal().send(a.string("text")); return .null
+        }
+        define("terminal-paste", doc: "端末へ貼り付ける（相手が対応していれば bracketed paste で囲む）",
+               params: [Param("text", .string, "貼る文字列（省略でクリップボード）", default: .null)]) { e, a in
+            let t = try e.requireTerminal()
+            guard let s = a["text"]?.stringValue ?? e.clipboardRead?() ?? e.killRing.last else {
+                throw EditorError("貼る文字列がありません")
+            }
+            t.paste(s); return .null
+        }
+        define("terminal-interrupt", doc: "端末へ C-c を送る（C-c C-c）") { e, _ in
+            try e.requireTerminal().send([0x03]); return .null
+        }
+        define("terminal-copy-mode", doc: "エディタ操作の状態にする（読み取り専用で移動・検索・コピー。C-c C-k で戻る）") { e, _ in
+            let t = try e.requireTerminal()
+            t.charMode = false
+            e.message("端末: エディタ操作（C-c C-k で端末へ戻る）"); return .null
+        }
+        define("terminal-char-mode", doc: "キーを端末へ送る状態に戻す") { e, _ in
+            let t = try e.requireTerminal()
+            guard t.running else { throw EditorError("プロセスは終了しています") }
+            t.charMode = true
+            e.currentBuffer.markActive = false
+            t.project()
+            e.message(""); return .null
+        }
+        define("terminal-screen", doc: "端末の画面を読む",
+               returns: "{lines, cursor: {row, col}, rows, cols, title, alt_screen, running}", recordable: false) { e, _ in
+            let t = try e.requireTerminal()
+            let em = t.emulator
+            return .object([
+                "lines": .list(em.screenLines.map { .string($0) }),
+                "cursor": .object(["row": .int(em.cursorRow), "col": .int(em.cursorCol)]),
+                "rows": .int(em.rows), "cols": .int(em.cols),
+                "title": .string(em.title), "alt_screen": .bool(em.usingAltScreen), "running": .bool(t.running),
+            ])
+        }
+
+        terminalMap.bind("C-c C-c", "terminal-interrupt")
+        terminalMap.bind("C-c C-j", "terminal-copy-mode")
+        terminalMap.bind("C-c C-k", "terminal-char-mode")
+    }
+}

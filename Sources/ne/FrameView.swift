@@ -76,6 +76,10 @@ final class FrameView: NSView, NSTextInputClient {
             }
         }
         drawMinibuffer(in: CGRect(x: 0, y: area.maxY, width: bounds.width, height: minibufferHeight))
+        // 窓の大きさが端末の大きさと違えば合わせ、描き直す
+        if editor.syncTerminalSizes() {
+            DispatchQueue.main.async { [weak self] in self?.needsDisplay = true }
+        }
     }
 
     private func drawWindow(_ w: Window, in r: CGRect) {
@@ -84,6 +88,7 @@ final class FrameView: NSView, NSTextInputClient {
         let modeH = lineHeight + 4
         let visible = max(1, Int((r.height - modeH) / lineHeight))
         w.visibleLines = visible
+        w.visibleColumns = max(1, Int((r.width - 8) / charWidth))
         let firstLine = w.ensurePointVisible()
         let pointLine = b.line(of: w.point.position)
 
@@ -109,8 +114,9 @@ final class FrameView: NSView, NSTextInputClient {
             }
             let isCursorLine = line == pointLine
             let y = r.minY + CGFloat(i) * lineHeight
+            let hideCursor = b.terminal.map { $0.charMode && !$0.emulator.cursorVisible } ?? false
             let rect = drawLine(text, origin: CGPoint(x: r.minX + 4, y: y),
-                                cursor: isCursorLine ? w.point.position - ls : nil,
+                                cursor: isCursorLine && !hideCursor ? w.point.position - ls : nil,
                                 cursorStyle: selected ? .block : .hollow,
                                 highlights: hl, withMarked: selected && isCursorLine)
             if selected, isCursorLine, let rect { cursorRect = rect }
@@ -138,6 +144,10 @@ final class FrameView: NSView, NSTextInputClient {
     }
 
     private func modeName(_ b: Buffer) -> String {
+        if let t = b.terminal {
+            if !t.running { return "Term:exited" }
+            return t.charMode ? "Term:char" : "Term:copy"
+        }
         switch b.fileURL?.pathExtension.lowercased() {
         case "swift": return "Swift"
         case "js", "mjs": return "JavaScript"

@@ -31,6 +31,10 @@ public final class Buffer {
     public var modified = false
     public var mark: Marker?
     public var markActive = false
+    /// 編集コマンドを受け付けない（端末のバッファなど）
+    public var readOnly = false
+    /// このバッファで動いている端末（AD-4）
+    public internal(set) var terminal: TerminalSession?
     /// 表示されていないときのポイント（Emacs の buffer の point）
     public let point = Marker(0)
 

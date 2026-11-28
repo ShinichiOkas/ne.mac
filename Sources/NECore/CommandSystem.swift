@@ -60,6 +60,14 @@ extension Editor {
         run(name, prefix: prefix)
     }
 
+    /// 引数を決めて対話の経路で実行する（記録の口を通る。端末へのキーなど）
+    public func run(_ name: String, args: [String: Value]) {
+        guard let c = commands[name] else { signal(EditorError("\(name) は定義されていません")); return }
+        do { _ = try execute(c, validate(c, args), interactive: true) }
+        catch let e as EditorError { signal(e) }
+        catch { signal(EditorError("\(error)")) }
+    }
+
     public func run(_ name: String, prefix: Int?) {
         guard let c = commands[name] else {
             signal(EditorError("\(name) は定義されていません")); return
@@ -108,6 +116,9 @@ extension Editor {
     func execute(_ c: Command, _ args: Args, interactive: Bool) throws -> Value {
         if !c.implemented { throw EditorError("未実装: \(c.name)") }
         let b = currentBuffer
+        if b.readOnly && Editor.modifyingCommands.contains(c.name) {
+            throw EditorError("Buffer is read-only: \(b.name)")
+        }
         // 連続する文字入力・削除は 1 つの取り消し単位にまとめる（Emacs の amalgamating）
         let amalgamating = ["self-insert-command", "delete-char", "delete-backward-char"]
         if !(amalgamating.contains(c.name) && lastCommand == c.name) {
@@ -203,6 +214,15 @@ extension Editor {
             ]),
         ])
     }
+}
+
+extension Editor {
+    /// バッファを書き換えるコマンド（読み取り専用のバッファでは拒む）
+    static let modifyingCommands: Set<String> = [
+        "self-insert-command", "insert", "newline", "open-line", "indent-for-tab-command", "delete-char",
+        "delete-backward-char", "delete-region", "kill-line", "kill-word", "backward-kill-word", "kill-region",
+        "undo", "siri", "llm",
+    ]
 }
 
 struct PrefixState {

@@ -230,7 +230,11 @@ extension Editor {
             e.currentBuffer.markActive = false
             e.message("Saved text from region"); return .null
         }
-        define("yank", doc: "最後に切り取った（他のアプリでコピーした）文字列を貼る") { e, _ in
+        define("yank", doc: "最後に切り取った（他のアプリでコピーした）文字列を貼る（端末では端末へ貼る）") { e, _ in
+            if let t = e.currentBuffer.terminal, t.charMode {
+                return try e.call("terminal-paste")
+            }
+            if e.currentBuffer.readOnly { throw EditorError("Buffer is read-only: \(e.currentBuffer.name)") }
             if let clip = e.clipboardRead?(), clip != e.lastClipboardRead, !clip.isEmpty {
                 e.killRing.append(clip)
                 e.lastClipboardRead = clip
@@ -461,6 +465,8 @@ extension Editor {
         define("llm", doc: "領域を選んだ LLM に渡し、応答で置き換える") { e, _ in
             try e.replaceRegionWithAssistant(provider: nil); return .null
         }
+
+        registerTerminalCommands()
 
         // まだ口だけのもの（UI ファースト: 呼ぶと「未実装」と答える）
         defineUnimplemented("minibuffer-complete", doc: "ミニバッファの補完（未実装）")
