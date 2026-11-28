@@ -23,6 +23,7 @@
 | URL スキーム | `ne://open?path=...&line=`（プラグインの土台でもある） | CFBundleURLTypes | ⬜ 優先 |
 | Handoff | 他の Mac・iPhone と作業の受け渡し | NSUserActivity | ⬜ |
 | 音声入力 | fn fn の音声入力 | NSTextInputClient（IME と同じ口） | 🟡 未検証 |
+| Apple Intelligence（M-x siri） | 領域をモデルに渡し、応答で置き換える | FoundationModels（端末内。CLT でビルド可） | ✅ コア |
 | 作文ツール（Apple Intelligence） | 書き直し・校正・要約 | NSServicesMenuRequestor・Writing Tools API | ⬜ |
 | スペルチェック・辞書引き | 右クリック・3 本指タップで辞書 | NSSpellChecker・showDefinition | ⬜ |
 | テキスト置換・絵文字 | システムのユーザ辞書・⌃⌘Space | NSTextInputClient | 🟡 未検証 |
@@ -55,6 +56,9 @@ ne.app/                          ← コア: CommandLineTools だけでビルド
 - プラグインが無くても、コアは完全に動く。ショートカット.app からは「AppleScript を実行」「URL を開く」でコアの口を直接呼べる
 - プラグインは別プロセスなので、エディタの状態に直接触れない。口を呼ぶ
 - 組み込みの流れ: プラグインをビルド → `ne.app/Contents/PlugIns/` へコピー → `ne.app` を署名し直す → `pluginkit` で登録
+
+### メモ: Siri そのものについて
+アプリから Siri に文章を渡して答えを受け取る公開 API は無い（SiriKit・App Intents は Siri からアプリを呼ぶ向き）。M-x siri は Siri と同じ Apple Intelligence の端末内モデルを FoundationModels で直接呼ぶ（2026-11-28 実測: CLT でビルド・応答 約 2 秒）。
 
 ### 未検証（Xcode のライセンス同意後に探針で確かめる）
 - ad-hoc 署名のコアに、後から入れた `.appex` を OS が拡張として認識するか（署名・登録の条件）

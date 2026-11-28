@@ -1,6 +1,7 @@
 import Foundation
 import NECore
 import NEScript
+import NEAssist
 
 // 中核の単体テスト。`swift run ne-selftest` で走る。失敗があれば終了コード 1。
 var failures = 0
@@ -164,6 +165,46 @@ do {
     e.feedKeys("C-c h")
     check(e.currentBuffer.string == "hi", "JS command via key")
     check(js.evaluate("throw new Error('x')").hasPrefix("JS error"), "JS error reported")
+}
+
+// M-x siri（偽の応答で置き換えの流れを確かめる）
+do {
+    let e = fresh()
+    e.insertText("before QUESTION after")
+    var pending: ((Result<String, Error>) -> Void)?
+    var asked = ""
+    e.assistantHandler = { p, done in asked = p; pending = done }
+    e.point = 7
+    e.feedKeys("C-SPC")
+    e.point = 15
+    e.feedKeys("M-x"); e.insertText("siri"); e.feedKeys("RET")
+    check(asked == "QUESTION", "siri passes region")
+    e.feedKeys("C-a"); e.insertText(">> ")   // 待つ間の編集
+    pending?(.success("ANSWER"))
+    check(e.currentBuffer.string == ">> before ANSWER after", "siri replaces region (\(e.currentBuffer.string))")
+    e.feedKeys("C-/")
+    check(e.currentBuffer.string == ">> before QUESTION after", "siri undo")
+    e.currentBuffer.markActive = false
+    e.feedKeys("C-x h"); e.currentBuffer.mark = nil
+    e.feedKeys("M-x"); e.insertText("siri"); e.feedKeys("RET")
+    check(e.echo.contains("no region"), "siri without region")
+}
+
+// 実機の Apple Intelligence（使えない機械では飛ばす）
+if let why = Assistant.availability() {
+    print("SKIP Apple Intelligence: \(why)")
+} else {
+    let e = fresh()
+    Assistant.install(on: e)
+    e.insertText("1+1=")
+    e.feedKeys("C-x h")
+    e.run("siri")
+    let deadline = Date().addingTimeInterval(30)
+    while e.echo.hasPrefix("Siri に問い合わせ中") && Date() < deadline {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    }
+    print("  Apple Intelligence: \"1+1=\" → \"\(e.currentBuffer.string)\"")
+    check(e.echo.hasPrefix("Siri: 置き換えました") && e.currentBuffer.string.contains("2"), "real Apple Intelligence replaces")
 }
 
 print("selftest: \(passed) passed, \(failures) failed")

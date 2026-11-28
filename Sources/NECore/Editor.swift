@@ -53,6 +53,11 @@ public final class Editor {
     public var clipboardRead: (() -> String?)?
     /// 拡張言語の式を評価して結果の文字列を返す（M-:）
     public var evalHandler: ((String) -> String)?
+    /// 文章を AI（Apple Intelligence の端末内モデル）に渡し、応答を返す（M-x siri）。
+    /// 完了は main スレッドで呼ぶこと。
+    public var assistantHandler: ((String, @escaping (Result<String, Error>) -> Void) -> Void)?
+    /// 非同期の処理が終わったときに再描画を頼む口
+    public var redisplayHandler: (() -> Void)?
 
     public init() {
         let scratch = Buffer(name: "*scratch*",

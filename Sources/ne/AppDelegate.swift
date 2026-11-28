@@ -1,6 +1,7 @@
 import AppKit
 import NECore
 import NEScript
+import NEAssist
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let editor = Editor()
@@ -35,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         view.onChange = { [unowned self] in self.updateTitle() }
 
         editor.quitHandler = { NSApp.terminate(nil) }
+        Assistant.install(on: editor)
+        editor.redisplayHandler = { [unowned self] in self.view.refresh() }
         editor.beepHandler = { [unowned self] in if !self.snapshotMode { NSSound.beep() } }
         editor.clipboardWrite = { s in
             NSPasteboard.general.clearContents()
@@ -99,7 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         view.refresh()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + (Double(env["NE_WAIT"] ?? "") ?? 0.3)) { [self] in
             view.display()
             guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(2) }
             view.cacheDisplay(in: view.bounds, to: rep)

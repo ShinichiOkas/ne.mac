@@ -13,10 +13,13 @@ let package = Package(
         // 拡張言語 JavaScript（JavaScriptCore）
         .target(name: "NEScript", dependencies: ["NECore"],
                 linkerSettings: [.linkedFramework("JavaScriptCore")]),
+        // Apple Intelligence（端末内モデル。FoundationModels は CLT の SDK に含まれる）
+        .target(name: "NEAssist", dependencies: ["NECore"],
+                linkerSettings: [.linkedFramework("FoundationModels")]),
         // AppKit のアプリ本体
-        .executableTarget(name: "ne", dependencies: ["NECore", "NEScript"],
+        .executableTarget(name: "ne", dependencies: ["NECore", "NEScript", "NEAssist"],
                           linkerSettings: [.linkedFramework("AppKit")]),
         // 単体テスト（CommandLineTools には XCTest/Testing が無いので自前の実行形式で回す）
-        .executableTarget(name: "ne-selftest", dependencies: ["NECore", "NEScript"]),
+        .executableTarget(name: "ne-selftest", dependencies: ["NECore", "NEScript", "NEAssist"]),
     ]
 )

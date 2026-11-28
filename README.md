@@ -26,6 +26,7 @@ ne file.txt             # 開く
 | バッファ | C-x b C-x k C-x C-b |
 | 窓 | C-x 2 C-x 3 C-x o C-x 0 C-x 1 |
 | 検索 | C-s C-r（インクリメンタル。小文字だけなら大小無視） |
+| AI | C-SPC で領域を選んで M-x siri → Apple Intelligence（端末内モデル）の応答で置き換え。C-/ で戻せる |
 | その他 | M-x M-: （JS を評価） C-g、ESC を Meta の前置きに使える |
 
 Option キーが Meta。⌘ のメニュー（⌘S・⌘O・⌘Z・⌘C/⌘V など）は Mac の作法どおりに動く。
