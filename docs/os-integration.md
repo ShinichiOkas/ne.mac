@@ -16,11 +16,11 @@
 | サービス | 選択範囲を他アプリのサービスへ／他アプリから ne へ | NSServices・validRequestor | ⬜ |
 | 共有 | 共有メニュー | NSSharingServicePicker | ⬜ |
 | Spotlight（検索） | ne で書いたファイルのテキストが引ける | 通常のテキストは OS が索引。独自形式なら Spotlight importer | ⬜ 調査 |
-| Spotlight（アクション） | Spotlight から ne のコマンドを実行 | App Intents | ⬜ ※Xcode 要 |
-| Siri | 「ne でメモを開いて」など | App Intents ＋ App Shortcuts | ⬜ ※Xcode 要 |
-| ショートカット.app | ne の操作をショートカットに組む | App Intents | ⬜ ※Xcode 要 |
-| AppleScript | `tell application "ne"` | sdef（スクリプト辞書） | ⬜ |
-| URL スキーム | `ne://open?path=...&line=` | CFBundleURLTypes | ⬜ |
+| Spotlight（アクション） | Spotlight から ne のコマンドを実行 | App Intents（プラグイン） | ⬜ プラグイン |
+| Siri | 「ne でメモを開いて」など | App Intents ＋ App Shortcuts（プラグイン） | ⬜ プラグイン |
+| ショートカット.app | ne の操作をショートカットに組む | コア: AppleScript・URL ／ プラグイン: App Intents | ⬜ |
+| AppleScript | `tell application "ne"`（プラグインの土台でもある） | sdef（スクリプト辞書） | ⬜ 優先 |
+| URL スキーム | `ne://open?path=...&line=`（プラグインの土台でもある） | CFBundleURLTypes | ⬜ 優先 |
 | Handoff | 他の Mac・iPhone と作業の受け渡し | NSUserActivity | ⬜ |
 | 音声入力 | fn fn の音声入力 | NSTextInputClient（IME と同じ口） | 🟡 未検証 |
 | 作文ツール（Apple Intelligence） | 書き直し・校正・要約 | NSServicesMenuRequestor・Writing Tools API | ⬜ |
@@ -39,6 +39,23 @@
 | Quick Look | ファイルの下見 | QLPreviewPanel | ⬜ |
 | メニューの検索 | ヘルプ > 検索でコマンドを引く | 標準メニュー（全コマンドをメニューに載せる） | ⬜ |
 
-## 未決
+## コアとプラグインの分離（2026-11-28 師匠の決定）
 
-- **App Intents（Siri・ショートカット・Spotlight アクション）にはビルド時に Xcode のツールチェーンが要る**（`appintentsmetadataprocessor` は CommandLineTools に無い。2026-11-28 実測）。CLAUDE.md の「CommandLineTools だけでビルド」と衝突する
+App Intents（Siri・ショートカット・Spotlight アクション）はビルド時に Xcode のツールチェーンが要る（`appintentsmetadataprocessor` は CommandLineTools に無い。2026-11-28 実測）。そこで次のように分ける。
+
+```
+ne.app/                          ← コア: CommandLineTools だけでビルド
+  Contents/MacOS/ne                 機能の本体はすべてここ
+  Contents/Resources/ne.sdef        外部操作の口 ①AppleScript（Apple Events）
+  Info.plist: CFBundleURLTypes      外部操作の口 ②URL スキーム ne://
+  Contents/PlugIns/                ← プラグイン: Xcode でビルドして後から入れる（任意）
+    neIntents.appex                 App Intents。①②を呼ぶだけの薄いつなぎ
+```
+
+- プラグインが無くても、コアは完全に動く。ショートカット.app からは「AppleScript を実行」「URL を開く」でコアの口を直接呼べる
+- プラグインは別プロセスなので、エディタの状態に直接触れない。口を呼ぶ
+- 組み込みの流れ: プラグインをビルド → `ne.app/Contents/PlugIns/` へコピー → `ne.app` を署名し直す → `pluginkit` で登録
+
+### 未検証（Xcode のライセンス同意後に探針で確かめる）
+- ad-hoc 署名のコアに、後から入れた `.appex` を OS が拡張として認識するか（署名・登録の条件）
+- App Intents Extension から Apple Events を送る権限（`com.apple.security.automation.apple-events` と同意の流れ）
