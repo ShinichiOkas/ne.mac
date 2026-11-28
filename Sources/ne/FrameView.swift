@@ -119,7 +119,7 @@ final class FrameView: NSView, NSTextInputClient {
                                 cursor: isCursorLine && !hideCursor ? w.point.position - ls : nil,
                                 cursorStyle: selected ? .block : .hollow,
                                 highlights: hl, styles: b.hasStyles ? Array(b.styles[ls..<le]) : nil,
-                                withMarked: selected && isCursorLine)
+                                withMarked: selected && isCursorLine, grid: b.terminal != nil)
             if selected, isCursorLine, let rect { cursorRect = rect }
         }
         NSGraphicsContext.restoreGraphicsState()
@@ -183,7 +183,7 @@ final class FrameView: NSView, NSTextInputClient {
     /// 1 行を描く。カーソルの矩形を返す。
     private func drawLine(_ text: String, origin: CGPoint, cursor: Int?, cursorStyle: CursorStyle,
                           highlights: [(Range<Int>, NSColor)], styles: [UInt32]? = nil, promptLength: Int = 0,
-                          withMarked: Bool) -> CGRect? {
+                          withMarked: Bool, grid: Bool = false) -> CGRect? {
         let base: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: fg, .paragraphStyle: paragraph]
         let s = NSMutableAttributedString(string: text, attributes: base)
         func u16(_ chars: Int) -> Int { String(text.prefix(chars)).utf16.count }
@@ -250,7 +250,22 @@ final class FrameView: NSView, NSTextInputClient {
         }
 
         let line = CTLineCreateWithAttributedString(s)
-        func x(_ i: Int) -> CGFloat { CTLineGetOffsetForStringIndex(line, i, nil) }
+        // マス目（端末）: UTF-16 の位置 → 桁。全角は 2 桁
+        var colAt: [Int] = []
+        if grid {
+            colAt.reserveCapacity(ns.length + 1)
+            var col = 0
+            for ch in s.string {
+                let w = ch.unicodeScalars.first.map { TerminalEmulator.width(of: $0) } ?? 1
+                for _ in 0..<ch.utf16.count { colAt.append(col) }
+                col += w
+            }
+            colAt.append(col)
+        }
+        func x(_ i: Int) -> CGFloat {
+            if grid { return CGFloat(colAt[max(0, min(i, colAt.count - 1))]) * charWidth }
+            return CTLineGetOffsetForStringIndex(line, i, nil)
+        }
 
         for (r, c) in bgRanges where r.length > 0 {
             c.setFill()
@@ -284,12 +299,162 @@ final class FrameView: NSView, NSTextInputClient {
         }
 
         guard let ctx = NSGraphicsContext.current?.cgContext else { return cursorRect }
+        if grid {
+            drawGrid(line, attributed: s, colAt: colAt, origin: origin, ctx: ctx)
+            return cursorRect
+        }
         ctx.saveGState()
         ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         ctx.textPosition = CGPoint(x: origin.x, y: origin.y + ascent + 1)
         CTLineDraw(line, ctx)
         ctx.restoreGState()
         return cursorRect
+    }
+
+    /// 字形をマス目の位置に置いて描く。罫線は線として引く
+    private func drawGrid(_ line: CTLine, attributed s: NSAttributedString, colAt: [Int], origin: CGPoint, ctx: CGContext) {
+        let ns = s.string as NSString
+        let baseline = origin.y + ascent + 1
+        ctx.saveGState()
+        ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+            let n = CTRunGetGlyphCount(run)
+            if n == 0 { continue }
+            let attrs = CTRunGetAttributes(run) as! [NSAttributedString.Key: Any]
+            let runFont = (attrs[.font] as? NSFont) ?? font
+            let color = (attrs[.foregroundColor] as? NSColor) ?? fg
+            var glyphs = [CGGlyph](repeating: 0, count: n)
+            var idx = [CFIndex](repeating: 0, count: n)
+            var adv = [CGSize](repeating: .zero, count: n)
+            CTRunGetGlyphs(run, CFRange(location: 0, length: n), &glyphs)
+            CTRunGetStringIndices(run, CFRange(location: 0, length: n), &idx)
+            CTRunGetAdvances(run, CFRange(location: 0, length: n), &adv)
+            var outGlyphs: [CGGlyph] = []
+            var pos: [CGPoint] = []
+            for k in 0..<n {
+                let si = idx[k]
+                let col = colAt[min(si, colAt.count - 1)]
+                let nextCol = colAt[min(ns.rangeOfComposedCharacterSequence(at: si).upperBound, colAt.count - 1)]
+                let cellW = CGFloat(max(1, nextCol - col)) * charWidth
+                let cx = origin.x + CGFloat(col) * charWidth
+                let ch = ns.character(at: si)
+                if (0x2500...0x257F).contains(ch), drawBox(ch, x: cx, y: origin.y, w: cellW, color: color, ctx: ctx) { continue }
+                // 字形の幅がマスと違うとき（全角の字形・代わりのフォント）はマスの中央に置く
+                let dx = (cellW - adv[k].width) / 2
+                outGlyphs.append(glyphs[k])
+                pos.append(CGPoint(x: cx + max(0, dx), y: 0))
+            }
+            if !outGlyphs.isEmpty {
+                // 上下反転のビュー: 基線へ移して y を反転してから描く
+                ctx.saveGState()
+                ctx.textMatrix = .identity
+                ctx.translateBy(x: 0, y: baseline)
+                ctx.scaleBy(x: 1, y: -1)
+                ctx.setFillColor(color.cgColor)
+                CTFontDrawGlyphs(runFont as CTFont, outGlyphs, pos, outGlyphs.count, ctx)
+                ctx.restoreGState()
+            }
+            // 下線・取り消し線（字形を直接描くので自分で引く）
+            let r = CTRunGetStringRange(run)
+            let x0 = origin.x + CGFloat(colAt[min(r.location, colAt.count - 1)]) * charWidth
+            let x1 = origin.x + CGFloat(colAt[min(r.location + r.length, colAt.count - 1)]) * charWidth
+            ctx.setFillColor(color.cgColor)
+            if attrs[.underlineStyle] != nil { ctx.fill(CGRect(x: x0, y: baseline + 2, width: x1 - x0, height: 1)) }
+            if attrs[.strikethroughStyle] != nil { ctx.fill(CGRect(x: x0, y: origin.y + lineHeight / 2, width: x1 - x0, height: 1)) }
+        }
+        ctx.restoreGState()
+    }
+
+    /// 罫線（U+2500〜）を線で引く。描けたら true
+    private func drawBox(_ ch: unichar, x: CGFloat, y: CGFloat, w: CGFloat, color: NSColor, ctx: CGContext) -> Bool {
+        // 上・右・下・左の太さ（0: 無し 1: 細 2: 太 3: 二重）と、角を丸めるか
+        let t: (Int, Int, Int, Int, Bool)
+        switch ch {
+        case 0x2500, 0x2504, 0x2508, 0x254C: t = (0, 1, 0, 1, false)   // ─ ┄ ┈ ╌
+        case 0x2501, 0x2505, 0x2509, 0x254D: t = (0, 2, 0, 2, false)   // ━
+        case 0x2502, 0x2506, 0x250A, 0x254E: t = (1, 0, 1, 0, false)   // │
+        case 0x2503, 0x2507, 0x250B, 0x254F: t = (2, 0, 2, 0, false)   // ┃
+        case 0x250C: t = (0, 1, 1, 0, false)   // ┌
+        case 0x2510: t = (0, 0, 1, 1, false)   // ┐
+        case 0x2514: t = (1, 1, 0, 0, false)   // └
+        case 0x2518: t = (1, 0, 0, 1, false)   // ┘
+        case 0x250F: t = (0, 2, 2, 0, false)   // ┏
+        case 0x2513: t = (0, 0, 2, 2, false)   // ┓
+        case 0x2517: t = (2, 2, 0, 0, false)   // ┗
+        case 0x251B: t = (2, 0, 0, 2, false)   // ┛
+        case 0x251C: t = (1, 1, 1, 0, false)   // ├
+        case 0x2524: t = (1, 0, 1, 1, false)   // ┤
+        case 0x252C: t = (0, 1, 1, 1, false)   // ┬
+        case 0x2534: t = (1, 1, 0, 1, false)   // ┴
+        case 0x253C: t = (1, 1, 1, 1, false)   // ┼
+        case 0x2550: t = (0, 3, 0, 3, false)   // ═
+        case 0x2551: t = (3, 0, 3, 0, false)   // ║
+        case 0x2554: t = (0, 3, 3, 0, false)   // ╔
+        case 0x2557: t = (0, 0, 3, 3, false)   // ╗
+        case 0x255A: t = (3, 3, 0, 0, false)   // ╚
+        case 0x255D: t = (3, 0, 0, 3, false)   // ╝
+        case 0x256D: t = (0, 1, 1, 0, true)    // ╭
+        case 0x256E: t = (0, 0, 1, 1, true)    // ╮
+        case 0x256F: t = (1, 0, 0, 1, true)    // ╯
+        case 0x2570: t = (1, 1, 0, 0, true)    // ╰
+        case 0x2574: t = (0, 0, 0, 1, false)   // ╴
+        case 0x2575: t = (1, 0, 0, 0, false)   // ╵
+        case 0x2576: t = (0, 1, 0, 0, false)   // ╶
+        case 0x2577: t = (0, 0, 1, 0, false)   // ╷
+        default: return false
+        }
+        let h = lineHeight
+        let mx = (x + w / 2).rounded(.down) + 0.5, my = (y + h / 2).rounded(.down) + 0.5
+        let light = max(1, (charWidth / 8).rounded())
+        ctx.saveGState()
+        ctx.setStrokeColor(color.cgColor)
+        ctx.setLineCap(.butt)
+        func seg(_ weight: Int, _ from: CGPoint, _ to: CGPoint) {
+            guard weight > 0 else { return }
+            if weight == 3 {
+                // 二重線: 線に直交する向きに 2 本
+                let horizontal = from.y == to.y
+                let o = light * 1.5
+                ctx.setLineWidth(light)
+                for d in [-o, o] {
+                    ctx.move(to: horizontal ? CGPoint(x: from.x, y: from.y + d) : CGPoint(x: from.x + d, y: from.y))
+                    ctx.addLine(to: horizontal ? CGPoint(x: to.x, y: to.y + d) : CGPoint(x: to.x + d, y: to.y))
+                }
+                ctx.strokePath()
+                return
+            }
+            ctx.setLineWidth(weight == 2 ? light * 2 : light)
+            ctx.move(to: from); ctx.addLine(to: to); ctx.strokePath()
+        }
+        let (up, right, down, left, round) = t
+        if round {
+            ctx.setLineWidth(light)
+            let r = min(w, h) / 2
+            let a = CGPoint(x: up > 0 ? mx : (right > 0 ? x + w : x), y: up > 0 ? y : (down > 0 ? y + h : my))
+            let b = CGPoint(x: right > 0 ? x + w : (left > 0 ? x : mx), y: (right > 0 || left > 0) ? my : y + h)
+            // 縦の端 → 中央の手前 → 曲がって横の端
+            let vEnd = CGPoint(x: mx, y: up > 0 ? y : y + h)
+            let hEnd = CGPoint(x: right > 0 ? x + w : x, y: my)
+            _ = (a, b)
+            ctx.move(to: vEnd)
+            ctx.addLine(to: CGPoint(x: mx, y: my + (up > 0 ? -r : r)))
+            ctx.addQuadCurve(to: CGPoint(x: mx + (right > 0 ? r : -r), y: my), control: CGPoint(x: mx, y: my))
+            ctx.addLine(to: hEnd)
+            ctx.strokePath()
+        } else {
+            seg(up, CGPoint(x: mx, y: y), CGPoint(x: mx, y: my))
+            seg(down, CGPoint(x: mx, y: my), CGPoint(x: mx, y: y + h))
+            seg(left, CGPoint(x: x, y: my), CGPoint(x: mx, y: my))
+            seg(right, CGPoint(x: mx, y: my), CGPoint(x: x + w, y: my))
+            // 縦横の線を中央で隙間なくつなぐ
+            if (up > 0 || down > 0) && (left > 0 || right > 0) {
+                let wd = max(up, down, left, right) >= 2 ? light * 2 : light
+                ctx.setFillColor(color.cgColor)
+                ctx.fill(CGRect(x: mx - wd / 2, y: my - wd / 2, width: wd, height: wd))
+            }
+        }
+        ctx.restoreGState()
+        return true
     }
 
     // MARK: - 端末の色
