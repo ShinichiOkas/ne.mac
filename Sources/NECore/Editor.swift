@@ -23,6 +23,8 @@ public final class Editor {
     public let minibufferBuffer = Buffer(name: " *Minibuf*")
     public let minibufferWindow: Window
     public internal(set) var minibufferPrompt: String?
+    /// 入力を伏せ字で表示する（API キーなど）
+    public internal(set) var minibufferSecret = false
     var minibufferCallback: ((String) -> Void)?
     var minibufferReturnWindow: Window?
     public var minibufferActive: Bool { minibufferPrompt != nil }
@@ -53,9 +55,12 @@ public final class Editor {
     public var clipboardRead: (() -> String?)?
     /// 拡張言語の式を評価して結果の文字列を返す（M-:）
     public var evalHandler: ((String) -> String)?
-    /// 文章を AI（Apple Intelligence の端末内モデル）に渡し、応答を返す（M-x siri）。
-    /// 完了は main スレッドで呼ぶこと。
-    public var assistantHandler: ((String, @escaping (Result<String, Error>) -> Void) -> Void)?
+    /// 文章を LLM に渡し、応答を返す（M-x llm・M-x siri）。
+    /// 第 1 引数は提供元の名前（nil なら利用者が選んだもの。"apple" は端末内モデル）。
+    /// 第 3 引数は表示用の提供元名を返す。完了は main スレッドで呼ぶこと。
+    public var assistantHandler: ((String?, String, @escaping (Result<String, Error>) -> Void) -> Void)?
+    /// 表示用: 提供元の名前（nil なら選ばれているもの）→ "anthropic:claude-opus-5-5" など
+    public var assistantLabel: ((String?) -> String)?
     /// 非同期の処理が終わったときに再描画を頼む口
     public var redisplayHandler: (() -> Void)?
 
@@ -328,7 +333,8 @@ public final class Editor {
 
     // MARK: - ミニバッファ
 
-    public func readString(_ prompt: String, initial: String = "", _ done: @escaping (String) -> Void) {
+    public func readString(_ prompt: String, initial: String = "", secret: Bool = false,
+                           _ done: @escaping (String) -> Void) {
         guard !minibufferActive else {
             signal(EditorError("Command attempted to use minibuffer while in minibuffer"))
             return
@@ -336,6 +342,7 @@ public final class Editor {
         minibufferBuffer.setText(initial)
         minibufferBuffer.modified = false
         minibufferPrompt = prompt
+        minibufferSecret = secret
         minibufferCallback = done
         minibufferReturnWindow = selectedWindow
         selectedWindow = minibufferWindow
@@ -348,6 +355,7 @@ public final class Editor {
         let text = minibufferBuffer.string
         let cb = minibufferCallback
         minibufferPrompt = nil
+        minibufferSecret = false
         minibufferCallback = nil
         let ret = minibufferReturnWindow ?? layout.windows[0]
         selectedWindow = layout.contains(ret) ? ret : layout.windows[0]

@@ -6,6 +6,7 @@ macOS 専用・ネイティブの Emacs 系エディタ。方針（2026-11-28 �
 - **拡張言語は JavaScript（JavaScriptCore）**。Elisp との互換は狙わない
 - **コア機能はすべてネイティブ（Swift）で実装する**。本家 Emacs と違い、JS でコア機能を書かない。JS はあくまで利用者の拡張用（2026-11-28 師匠の宣言・confirmed）
 - **macOS ネイティブとして、OS とアプリの連携機能（Spotlight・Siri など）にはすべて対応する**（2026-11-28 師匠の宣言・confirmed。一覧と状態は `docs/os-integration.md`）
+- **LLM API にはネイティブ対応する**: Ollama・Anthropic・OpenAI・Gemini・Grok（＋端末内の Apple Intelligence）。外部 SDK は使わず URLSession で直接呼ぶ。API キーはキーチェーン（2026-11-28 師匠の宣言・confirmed）
 - 軽快・軽量・快速が第一。依存を増やさない（SwiftPM の外部パッケージは入れない）
 
 ## 作業の約束

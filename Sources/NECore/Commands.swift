@@ -63,6 +63,40 @@ extension Editor {
         point = p + n
     }
 
+    /// 領域を LLM に渡し、応答で置き換える（M-x siri・M-x llm の本体）
+    public func replaceRegionWithAssistant(provider: String?) {
+        guard let h = assistantHandler else { notImplemented(provider == "apple" ? "siri" : "llm"); return }
+        guard let r = regionRange(), !r.isEmpty else {
+            signal(EditorError("The mark is not set now, so there is no region")); return
+        }
+        let b = currentBuffer
+        let prompt = b.text(r)
+        let label = assistantLabel?(provider) ?? (provider ?? "LLM")
+        // 応答を待つ間に編集されても追従するよう、範囲を目印で持つ
+        let start = b.makeMarker(r.lowerBound)
+        let end = b.makeMarker(r.upperBound, advancesOnInsert: true)
+        b.markActive = false
+        message("\(label) に問い合わせ中…")
+        h(provider, prompt) { [weak self] result in
+            guard let e = self else { return }
+            switch result {
+            case .success(let text):
+                b.undoBoundary()
+                b.delete(start.position..<end.position)
+                let n = b.insert(text, at: start.position)
+                b.undoBoundary()
+                for w in e.layout.windows where w.buffer === b && w.point.position >= start.position
+                    && w.point.position <= start.position + n {
+                    w.goto(start.position + n)
+                }
+                e.message("\(label): 置き換えました（C-/ で元に戻す）")
+            case .failure(let err):
+                e.signal(EditorError("\(label): \(err)"))
+            }
+            e.redisplayHandler?()
+        }
+    }
+
     // MARK: - 組み込みコマンド
 
     func registerBuiltinCommands() {
@@ -295,36 +329,11 @@ extension Editor {
                 e.message(h(src))
             }
         }
-        defineCommand("siri", doc: "領域を Apple Intelligence に渡し、応答で置き換える") { e in
-            guard let h = e.assistantHandler else { e.notImplemented("siri"); return }
-            guard let r = e.regionRange(), !r.isEmpty else {
-                e.signal(EditorError("The mark is not set now, so there is no region")); return
-            }
-            let b = e.currentBuffer
-            let prompt = b.text(r)
-            // 応答を待つ間に編集されても追従するよう、範囲を目印で持つ
-            let start = b.makeMarker(r.lowerBound)
-            let end = b.makeMarker(r.upperBound, advancesOnInsert: true)
-            b.markActive = false
-            e.message("Siri に問い合わせ中…")
-            h(prompt) { [weak e] result in
-                guard let e else { return }
-                switch result {
-                case .success(let text):
-                    b.undoBoundary()
-                    b.delete(start.position..<end.position)
-                    let n = b.insert(text, at: start.position)
-                    b.undoBoundary()
-                    for w in e.layout.windows where w.buffer === b && w.point.position >= start.position
-                        && w.point.position <= start.position + n {
-                        w.goto(start.position + n)
-                    }
-                    e.message("Siri: 置き換えました（C-/ で元に戻す）")
-                case .failure(let err):
-                    e.signal(EditorError("Siri: \(err)"))
-                }
-                e.redisplayHandler?()
-            }
+        defineCommand("siri", doc: "領域を Apple Intelligence（端末内モデル）に渡し、応答で置き換える") { e in
+            e.replaceRegionWithAssistant(provider: "apple")
+        }
+        defineCommand("llm", doc: "領域を選んだ LLM に渡し、応答で置き換える") { e in
+            e.replaceRegionWithAssistant(provider: nil)
         }
         defineCommand("describe-key-briefly") { e in e.notImplemented("describe-key-briefly") }
 

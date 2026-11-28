@@ -26,7 +26,7 @@ ne file.txt             # 開く
 | バッファ | C-x b C-x k C-x C-b |
 | 窓 | C-x 2 C-x 3 C-x o C-x 0 C-x 1 |
 | 検索 | C-s C-r（インクリメンタル。小文字だけなら大小無視） |
-| AI | C-SPC で領域を選んで M-x siri → Apple Intelligence（端末内モデル）の応答で置き換え。C-/ で戻せる |
+| AI | 領域を選んで M-x llm → 選んだ LLM の応答で置き換え（M-x siri は端末内の Apple Intelligence 固定）。C-/ で戻せる |
 | その他 | M-x M-: （JS を評価） C-g、ESC を Meta の前置きに使える |
 
 Option キーが Meta。⌘ のメニュー（⌘S・⌘O・⌘Z・⌘C/⌘V など）は Mac の作法どおりに動く。
@@ -34,6 +34,21 @@ Option キーが Meta。⌘ のメニュー（⌘S・⌘O・⌘Z・⌘C/⌘V な
 キーは割り当て済みで、中身がまだ無いコマンドは「未実装: 〜」と答える（query-replace、universal-argument、yank-pop、goto-line、補完など）。
 
 ⚠ macOS の既定では C-SPC が入力ソースの切り替えに取られている。マークは C-@（Ctrl+2）でも置ける。
+
+## LLM
+
+| 提供元 | 既定のモデル | API キー |
+|---|---|---|
+| apple | 端末内（Apple Intelligence） | 不要 |
+| ollama | 手元の最初のモデル（`$OLLAMA_HOST` か localhost:11434） | 不要 |
+| anthropic | claude-opus-5-5 | キーチェーン or `ANTHROPIC_API_KEY` |
+| openai | gpt-5 | キーチェーン or `OPENAI_API_KEY` |
+| gemini | gemini-2.5-pro | キーチェーン or `GEMINI_API_KEY` |
+| grok | grok-4 | キーチェーン or `XAI_API_KEY` |
+
+- `M-x llm-select-provider` で選ぶ／`M-x llm-set-model`／`M-x llm-list-models`（実際に出ているモデルを一覧）
+- `M-x llm-set-api-key` でキーチェーンに保存（入力は伏せ字）。Finder から起動したアプリはシェルの環境変数を引き継がないので、キーチェーンを推奨
+- ⚠ openai・gemini・grok の既定モデル名は実キーで確かめていない。`M-x llm-list-models` で確かめて `M-x llm-set-model` で選ぶ
 
 ## 拡張（JavaScript）
 

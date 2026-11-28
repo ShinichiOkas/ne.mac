@@ -4,7 +4,7 @@ import NECore
 import FoundationModels
 #endif
 
-/// M-x siri の中身。Siri には文章を渡して答えを受け取る公開 API が無いため、
+/// M-x siri の中身（提供元 apple）。Siri には文章を渡して答えを受け取る公開 API が無いため、
 /// Siri と同じ Apple Intelligence の端末内モデル（FoundationModels）を使う。
 public enum Assistant {
     public struct Unavailable: Error, CustomStringConvertible {
@@ -50,9 +50,5 @@ public enum Assistant {
             }
         }
         #endif
-    }
-
-    public static func install(on editor: Editor) {
-        editor.assistantHandler = { prompt, done in respond(prompt, done) }
     }
 }

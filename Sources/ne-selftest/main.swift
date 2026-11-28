@@ -173,7 +173,7 @@ do {
     e.insertText("before QUESTION after")
     var pending: ((Result<String, Error>) -> Void)?
     var asked = ""
-    e.assistantHandler = { p, done in asked = p; pending = done }
+    e.assistantHandler = { _, p, done in asked = p; pending = done }
     e.point = 7
     e.feedKeys("C-SPC")
     e.point = 15
@@ -200,11 +200,101 @@ if let why = Assistant.availability() {
     e.feedKeys("C-x h")
     e.run("siri")
     let deadline = Date().addingTimeInterval(30)
-    while e.echo.hasPrefix("Siri に問い合わせ中") && Date() < deadline {
+    while e.echo.contains("問い合わせ中") && Date() < deadline {
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
     }
     print("  Apple Intelligence: \"1+1=\" → \"\(e.currentBuffer.string)\"")
-    check(e.echo.hasPrefix("Siri: 置き換えました") && e.currentBuffer.string.contains("2"), "real Apple Intelligence replaces")
+    check(e.echo.contains("置き換えました") && e.currentBuffer.string.contains("2"), "real Apple Intelligence replaces")
+}
+
+// LLM（各社）。非同期を待つ補助
+func wait(_ until: () -> Bool, _ sec: Double = 60) {
+    let d = Date().addingTimeInterval(sec)
+    while !until() && Date() < d { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+}
+
+// 応答の読み取り（各社の形）
+do {
+    func t(_ p: LLMProvider, _ json: String) -> String? {
+        let j = try! JSONSerialization.jsonObject(with: Data(json.utf8)) as! [String: Any]
+        return try? LLMClient.parse(p, j)
+    }
+    check(t(.anthropic, #"{"stop_reason":"end_turn","content":[{"type":"thinking","thinking":""},{"type":"text","text":"A"}]}"#) == "A", "parse anthropic")
+    check(t(.anthropic, #"{"stop_reason":"refusal","content":[]}"#) == nil, "parse anthropic refusal")
+    check(t(.openai, #"{"choices":[{"message":{"content":"B"}}]}"#) == "B", "parse openai")
+    check(t(.grok, #"{"choices":[{"message":{"content":"C"}}]}"#) == "C", "parse grok")
+    check(t(.gemini, #"{"candidates":[{"content":{"parts":[{"text":"D"},{"text":"E"}]}}]}"#) == "DE", "parse gemini")
+    check(t(.ollama, #"{"message":{"content":" F\n"}}"#) == "F", "parse ollama")
+}
+
+// クラウド 4 社: キー無し → 未設定の案内、偽のキー → 各社の認証エラーが返る（宛先・ヘッダの確かめ）
+for p in [LLMProvider.anthropic, .openai, .gemini, .grok] {
+    for k in p.envKeys { unsetenv(k) }
+    if LLMSettings.apiKey(for: p) == nil {
+        var r1: Result<String, Error>?
+        LLMClient.complete(provider: p, system: "s", prompt: "hi") { r1 = $0 }
+        wait { r1 != nil }
+        check("\(r1.map { if case .failure(let e) = $0 { return "\(e)" } else { return "" } } ?? "")".contains("API キーが未設定"), "\(p) without key")
+        setenv(p.envKeys[0], "ne-selftest-invalid-key", 1)
+        var r2: Result<String, Error>?
+        LLMClient.complete(provider: p, system: "s", prompt: "hi") { r2 = $0 }
+        wait { r2 != nil }
+        let msg: String = { if case .failure(let e)? = r2 { return "\(e)" } else { return "success?" } }()
+        print("  \(p) invalid key → \(msg.prefix(110))")
+        check(msg.hasPrefix("HTTP 401") || msg.hasPrefix("HTTP 400") || msg.hasPrefix("HTTP 403"), "\(p) reaches API and reports auth error")
+        unsetenv(p.envKeys[0])
+    } else {
+        print("  SKIP \(p): 実キーがあるので偽キーの検査は飛ばす")
+    }
+}
+
+// Ollama（手元で動いていれば実際に応答させる）
+var ollamaChatModel: String?
+do {
+    var models: [String]?
+    LLMClient.listModels(.ollama) { if case .success(let m) = $0 { models = m } else { models = [] } }
+    wait({ models != nil }, 5)
+    if let ms = models, !ms.isEmpty {
+        // 会話に対応したモデルが見つかるまで順に試す（手元のものを先に）
+        var ok = false
+        for m in ms.sorted(by: { !$0.contains("cloud") && $1.contains("cloud") }) {
+            var r: Result<String, Error>?
+            LLMClient.complete(provider: .ollama, model: m, system: "Answer with only the number.", prompt: "2+3=") { r = $0 }
+            wait { r != nil }
+            let out: String = { switch r { case .success(let s)?: return s; case .failure(let e)?: return "ERR \(e)"; default: return "timeout" } }()
+            print("  ollama:\(m) \"2+3=\" → \"\(out.prefix(80))\"")
+            if !out.hasPrefix("ERR") && out != "timeout" { ok = true; ollamaChatModel = m; break }
+        }
+        check(ok, "ollama responds")
+    } else {
+        print("  SKIP ollama: 動いていない")
+    }
+}
+
+// エディタ経由で提供元を選んで M-x llm（ollama）
+if let chatModel = ollamaChatModel {
+    let e = fresh()
+    Assistant.install(on: e)
+    let saved = LLMSettings.provider
+    LLMSettings.provider = .ollama
+    let savedModel = LLMSettings.model(for: .ollama)
+    LLMSettings.setModel(chatModel, for: .ollama)
+    check(e.assistantLabel?(nil) == "ollama:\(chatModel)", "label")
+    e.insertText("Say OK.")
+    e.feedKeys("C-x h")
+    e.feedKeys("M-x"); e.insertText("llm"); e.feedKeys("RET")
+    wait { !e.echo.contains("問い合わせ中") }
+    print("  M-x llm (ollama) → \"\(e.currentBuffer.string.prefix(60))\" / \(e.echo)")
+    check(e.echo.contains("置き換えました") && !e.currentBuffer.string.contains("Say OK."), "M-x llm via editor")
+    e.feedKeys("M-x"); e.insertText("llm-set-api-key"); e.feedKeys("RET")
+    e.insertText("ollama"); e.feedKeys("RET")
+    check(e.echo.contains("要りません"), "ollama needs no key")
+    e.feedKeys("M-x"); e.insertText("llm-set-api-key"); e.feedKeys("RET")
+    e.insertText("grok"); e.feedKeys("RET")
+    check(e.minibufferActive && e.minibufferSecret, "api key prompt is secret")
+    e.feedKeys("C-g")
+    LLMSettings.provider = saved
+    LLMSettings.setModel(savedModel == LLMProvider.ollama.defaultModel ? "" : savedModel, for: .ollama)
 }
 
 print("selftest: \(passed) passed, \(failures) failed")
