@@ -128,4 +128,4 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 | `Buffer.styles` | `NECore/Buffer.swift` | 文字ごとの見た目（`StyleTable` の番号）。構文の色付けにも使う |
 | コマンド | `NECore/TerminalCommands.swift` | `terminal {command}`・`terminal-send-key {key}`・`terminal-send-string {text}`・`terminal-paste`・`terminal-interrupt`（C-c C-c）・`terminal-copy-mode`（C-c C-j）・`terminal-char-mode`（C-c C-k）・`terminal-screen`（画面を読む） |
 
-確かめたこと（この Mac）: zsh（コマンド・日本語・色・`stty size`・終了）、Claude Code v2.1.332 の起動画面と日本語入力、Gemini CLI の信頼確認ダイアログ（OSC 11 に答えて明るい背景の配色になる）。
+確かめたこと（この Mac）: 師匠が実機のキーボードで Claude Code・agy を使い、色・レイアウト・日本語入力とも概ね問題なし（2026-11-28）。AI の自己検証: zsh（コマンド・日本語・色・`stty size`・終了）、Claude Code v2.1.332 の起動画面と日本語入力、Gemini CLI の信頼確認ダイアログ（OSC 11 に答えて明るい背景の配色になる）。

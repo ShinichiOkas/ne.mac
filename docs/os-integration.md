@@ -27,7 +27,7 @@
 | 作文ツール（Apple Intelligence） | 書き直し・校正・要約 | NSServicesMenuRequestor・Writing Tools API | ⬜ |
 | スペルチェック・辞書引き | 右クリック・3 本指タップで辞書 | NSSpellChecker・showDefinition | ⬜ |
 | テキスト置換・絵文字 | システムのユーザ辞書・⌃⌘Space | NSTextInputClient | 🟡 未検証 |
-| 日本語 IME | 変換・候補窓の位置 | NSTextInputClient | 🟡 未検証（実キーボード） |
+| 日本語 IME | 変換・候補窓の位置 | NSTextInputClient | ✅ 実機で入力できた（端末内の Claude Code・agy。2026-11-28 師匠） |
 | ダークモード・アクセントカラー | 外観の追従 | 動的な NSColor | ✅ |
 | フルスクリーン・タブ・Stage Manager | 窓の標準機能 | NSWindow tabbingMode | 🟡 フルスクリーンのみ |
 | 自動保存・バージョン | 版の履歴・クラッシュ後の復元 | NSDocument の autosave・NSFileVersion | ⬜ 方針要（Emacs の作法との兼ね合い） |

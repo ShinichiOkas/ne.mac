@@ -10,12 +10,18 @@
     "2": "バッファの text properties と端末の色",
     "3": "Claude Code・Gemini CLI を実際に起動。Gemini の配色崩れ（OSC 11 未応答）を直した"
   },
-  "results": { "selftest": "145 passed, 0 failed" },
+  "results": {
+    "selftest": "145 passed, 0 failed"
+  },
   "known_issues": [
     "罫線（─）が点線のように隙間が出る",
     "描画が CTLine 任せで、セルの格子に合わせていない。全角の字形の幅が 2 桁と違うと、右側の罫線がずれる可能性（未観測）",
     "出力の多いときの性能は未測定（[Character] のバッファ・画面全体を毎回写し直す）",
-    "実キーボードでの操作・IME 入力は未確認（コマンド経由でのみ確認）",
     "マウス・kitty キーボードプロトコル・Shift+Enter は未対応"
-  ]
+  ],
+  "user_check": {
+    "date": "2026-11-28",
+    "by": "師匠",
+    "text": "かなりまともに動作した。色もレイアウトも概ね問題ない。日本語入力もできたclaude, agyでためした"
+  }
 }
