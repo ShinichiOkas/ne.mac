@@ -1,0 +1,60 @@
+import Foundation
+
+/// キーの割り当て。キーは Emacs の表記（"C-x", "M-<", "RET", "<up>" など）。
+public final class Keymap {
+    public enum Binding {
+        case command(String)
+        case prefix(Keymap)
+    }
+
+    public private(set) var table: [String: Binding] = [:]
+    public init() {}
+
+    /// "C-x C-f" のような列に名前を割り当てる
+    public func bind(_ sequence: String, _ command: String) {
+        let keys = Keymap.parse(sequence)
+        guard !keys.isEmpty else { return }
+        var map = self
+        for k in keys.dropLast() {
+            if case .prefix(let sub)? = map.table[k] {
+                map = sub
+            } else {
+                let sub = Keymap()
+                map.table[k] = .prefix(sub)
+                map = sub
+            }
+        }
+        map.table[keys.last!] = .command(command)
+    }
+
+    public func lookup(_ key: String) -> Binding? { table[key] }
+
+    /// 列を引く（途中が prefix なら prefix を返す）
+    public func lookup(sequence keys: [String]) -> Binding? {
+        var map = self
+        for (i, k) in keys.enumerated() {
+            guard let b = map.table[k] else { return nil }
+            if i == keys.count - 1 { return b }
+            guard case .prefix(let sub) = b else { return nil }
+            map = sub
+        }
+        return nil
+    }
+
+    /// command に割り当てられた最初の列（表示用）
+    public func whereIs(_ command: String) -> String? {
+        for (k, b) in table.sorted(by: { $0.key < $1.key }) {
+            switch b {
+            case .command(let c) where c == command: return k
+            case .prefix(let sub):
+                if let rest = sub.whereIs(command) { return "\(k) \(rest)" }
+            default: break
+            }
+        }
+        return nil
+    }
+
+    public static func parse(_ s: String) -> [String] {
+        s.split(separator: " ").map(String.init)
+    }
+}

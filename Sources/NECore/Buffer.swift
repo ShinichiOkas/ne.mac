@@ -1,0 +1,204 @@
+import Foundation
+
+/// バッファ内の位置を指し、編集に追従する目印（Emacs の marker）。
+public final class Marker {
+    public var position: Int
+    /// true なら、ちょうどこの位置への挿入で後ろへ押される（insertion-type）
+    public var advancesOnInsert: Bool
+    public init(_ position: Int, advancesOnInsert: Bool = false) {
+        self.position = position
+        self.advancesOnInsert = advancesOnInsert
+    }
+}
+
+private final class WeakMarker {
+    weak var marker: Marker?
+    init(_ m: Marker) { marker = m }
+}
+
+/// 取り消しの記録の 1 件
+enum UndoRecord {
+    case inserted(at: Int, text: String)
+    case deleted(at: Int, text: String)
+    case boundary
+}
+
+/// テキストを保持するバッファ。位置は書記素（Character）単位。
+/// 骨格段階では [Character] で持つ。性能はインタフェースを保ったまま後で差し替える。
+public final class Buffer {
+    public var name: String
+    public var fileURL: URL?
+    public var modified = false
+    public var mark: Marker?
+    public var markActive = false
+    /// 表示されていないときのポイント（Emacs の buffer の point）
+    public let point = Marker(0)
+
+    public private(set) var chars: [Character] = []
+    private var lineStartsCache: [Int]?
+    private var markers: [WeakMarker] = []
+    var undoList: [UndoRecord] = []
+    var undoEnabled = true
+
+    public init(name: String, text: String = "") {
+        self.name = name
+        self.chars = Array(text)
+        track(point)
+    }
+
+    public var count: Int { chars.count }
+    public var string: String { String(chars) }
+
+    public func text(_ range: Range<Int>) -> String {
+        let r = clamp(range)
+        return String(chars[r])
+    }
+
+    public func char(at pos: Int) -> Character? {
+        (pos >= 0 && pos < chars.count) ? chars[pos] : nil
+    }
+
+    func clamp(_ r: Range<Int>) -> Range<Int> {
+        let lo = max(0, min(r.lowerBound, chars.count))
+        let hi = max(lo, min(r.upperBound, chars.count))
+        return lo..<hi
+    }
+
+    public func clamp(_ pos: Int) -> Int { max(0, min(pos, chars.count)) }
+
+    // MARK: - 目印
+
+    public func makeMarker(_ pos: Int, advancesOnInsert: Bool = false) -> Marker {
+        let m = Marker(clamp(pos), advancesOnInsert: advancesOnInsert)
+        track(m)
+        return m
+    }
+
+    public func track(_ m: Marker) {
+        markers.removeAll { $0.marker == nil }
+        markers.append(WeakMarker(m))
+    }
+
+    // MARK: - 編集
+
+    /// pos に s を挿入する。挿入した文字数を返す。
+    @discardableResult
+    public func insert(_ s: String, at pos: Int) -> Int {
+        let p = clamp(pos)
+        let new = Array(s)
+        guard !new.isEmpty else { return 0 }
+        chars.insert(contentsOf: new, at: p)
+        lineStartsCache = nil
+        modified = true
+        for w in markers {
+            guard let m = w.marker else { continue }
+            if m.position > p || (m.position == p && m.advancesOnInsert) {
+                m.position += new.count
+            }
+        }
+        if undoEnabled { undoList.append(.inserted(at: p, text: s)) }
+        return new.count
+    }
+
+    /// range を削除し、削除した文字列を返す。
+    @discardableResult
+    public func delete(_ range: Range<Int>) -> String {
+        let r = clamp(range)
+        guard !r.isEmpty else { return "" }
+        let removed = String(chars[r])
+        chars.removeSubrange(r)
+        lineStartsCache = nil
+        modified = true
+        for w in markers {
+            guard let m = w.marker else { continue }
+            if m.position >= r.upperBound {
+                m.position -= r.count
+            } else if m.position > r.lowerBound {
+                m.position = r.lowerBound
+            }
+        }
+        if undoEnabled { undoList.append(.deleted(at: r.lowerBound, text: removed)) }
+        return removed
+    }
+
+    /// 中身をすべて置き換える（取り消しの記録は捨てる）
+    public func setText(_ s: String) {
+        chars = Array(s)
+        lineStartsCache = nil
+        undoList.removeAll()
+        for w in markers { w.marker?.position = 0 }
+    }
+
+    // MARK: - 取り消し
+
+    public func undoBoundary() {
+        if let last = undoList.last, case .boundary = last { return }
+        if undoList.isEmpty { return }
+        undoList.append(.boundary)
+    }
+
+    /// 直近の 1 コマンド分を取り消す。取り消した後のポイント候補を返す。
+    public func undoOnce() -> Int? {
+        while let last = undoList.last, case .boundary = last { undoList.removeLast() }
+        guard !undoList.isEmpty else { return nil }
+        undoEnabled = false
+        defer { undoEnabled = true }
+        var pos: Int?
+        while let rec = undoList.popLast() {
+            switch rec {
+            case .boundary:
+                return pos
+            case let .inserted(at, text):
+                delete(at..<(at + text.count))
+                pos = at
+            case let .deleted(at, text):
+                insert(text, at: at)
+                pos = at + text.count
+            }
+        }
+        return pos
+    }
+
+    // MARK: - 行
+
+    private var lineStarts: [Int] {
+        if let c = lineStartsCache { return c }
+        var starts = [0]
+        for (i, ch) in chars.enumerated() where ch == "\n" || ch == "\r\n" {
+            starts.append(i + 1)
+        }
+        lineStartsCache = starts
+        return starts
+    }
+
+    public var lineCount: Int { lineStarts.count }
+
+    /// pos を含む行の番号（0 始まり）
+    public func line(of pos: Int) -> Int {
+        let starts = lineStarts
+        var lo = 0, hi = starts.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if starts[mid] <= pos { lo = mid } else { hi = mid - 1 }
+        }
+        return lo
+    }
+
+    public func lineStart(_ line: Int) -> Int {
+        let starts = lineStarts
+        return starts[max(0, min(line, starts.count - 1))]
+    }
+
+    /// 行末（改行文字の手前）
+    public func lineEnd(_ line: Int) -> Int {
+        let starts = lineStarts
+        let l = max(0, min(line, starts.count - 1))
+        return l + 1 < starts.count ? starts[l + 1] - 1 : chars.count
+    }
+
+    public func lineText(_ line: Int) -> String {
+        text(lineStart(line)..<lineEnd(line))
+    }
+
+    public func column(of pos: Int) -> Int { pos - lineStart(line(of: pos)) }
+}

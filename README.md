@@ -1,0 +1,59 @@
+# ne — macOS ネイティブの Emacs 系エディタ
+
+Mac 専用に、ゼロから設計した軽量で速い Emacs 系エディタ。
+
+- **Swift + AppKit**。描画は CoreText で自前に行う。IME（日本語入力）は `NSTextInputClient` で受ける
+- **拡張言語は JavaScript**（OS 標準の JavaScriptCore）。`~/.ne/init.js` を起動時に読む
+- Emacs の作法（バッファ・窓・ポイント・マーク・kill ring・ミニバッファ・キーマップ）を保つ。Elisp との互換は狙わない
+
+## 使い方
+
+```sh
+./install.sh            # selftest → ne.app を組んで ~/Applications へ。`ne` コマンドを ~/.local/bin へ
+ne file.txt             # 開く
+```
+
+`swift run ne` でも起動できる（開発用）。
+
+## 実装済みのキー（v0.1 骨格）
+
+| 種類 | キー |
+|---|---|
+| 移動 | C-f C-b C-n C-p C-a C-e M-f M-b M-< M-> C-v M-v C-l、矢印・Home・End・PageUp/Down |
+| 編集 | C-d DEL C-k M-d M-DEL C-o RET TAB C-/ C-_ C-x u |
+| 領域 | C-SPC（C-@）C-w M-w C-y C-x h C-x C-x |
+| ファイル | C-x C-f C-x C-s C-x C-w C-x C-c |
+| バッファ | C-x b C-x k C-x C-b |
+| 窓 | C-x 2 C-x 3 C-x o C-x 0 C-x 1 |
+| 検索 | C-s C-r（インクリメンタル。小文字だけなら大小無視） |
+| その他 | M-x M-: （JS を評価） C-g、ESC を Meta の前置きに使える |
+
+Option キーが Meta。⌘ のメニュー（⌘S・⌘O・⌘Z・⌘C/⌘V など）は Mac の作法どおりに動く。
+
+キーは割り当て済みで、中身がまだ無いコマンドは「未実装: 〜」と答える（query-replace、universal-argument、yank-pop、goto-line、補完など）。
+
+⚠ macOS の既定では C-SPC が入力ソースの切り替えに取られている。マークは C-@（Ctrl+2）でも置ける。
+
+## 拡張（JavaScript）
+
+```js
+// ~/.ne/init.js
+ne.defineCommand("insert-date", () => ne.insert(new Date().toISOString()));
+ne.bindKey("C-c d", "insert-date");
+```
+
+`ne.message / insert / point / gotoChar / bufferString / bufferName / runCommand / keys / bindKey / findFile / defineCommand`
+
+## 構成
+
+| ターゲット | 役 |
+|---|---|
+| `NECore` | エディタの中核（Buffer・Marker・Window・Layout・Keymap・Editor・コマンド）。AppKit に依存しない |
+| `NEScript` | JavaScript の口 |
+| `ne` | AppKit のアプリ（`FrameView` が描画と IME） |
+| `ne-selftest` | 中核の単体テスト（`swift run ne-selftest`） |
+
+## 検証
+
+- 単体: `swift run ne-selftest`
+- 画面: `scripts/snapshot.sh Tests/ui/split.js out.png`。JS の台本でキーを流し、画面を PNG に書き出す（GUI の権限は要らない）

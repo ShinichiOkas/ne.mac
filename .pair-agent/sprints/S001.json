@@ -1,0 +1,15 @@
+{
+  "sprint_id": "S001",
+  "title": "骨格 — 窓分割・複数バッファまで",
+  "size": "M（親が実装・撮影で自己検証）",
+  "status": "closed",
+  "opened": "2026-11-28",
+  "closed": "2026-11-28",
+  "agreement": ".pair-agent/agreements/S001-skeleton.md",
+  "results": {
+    "selftest": "40 passed, 0 failed",
+    "snapshots": ["Tests/ui/split.js", "Tests/ui/minibuffer.js"],
+    "measured_on": "SideARM（Mac）release: 起動直後 physical footprint 40.9MB・実行ファイル 395KB"
+  },
+  "not_verified": ["実際のキーボードでの IME 変換（候補窓の位置）", "Finder からのファイルを開く", "大きいファイルの性能"]
+}

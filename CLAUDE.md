@@ -1,0 +1,19 @@
+# ne.mac — プロジェクトの指示
+
+macOS 専用・ネイティブの Emacs 系エディタ。方針（2026-11-28 師匠の決定）:
+
+- **Swift + AppKit**（描画は CoreText で自前。SwiftUI は使わない）
+- **拡張言語は JavaScript（JavaScriptCore）**。Elisp との互換は狙わない
+- 軽快・軽量・快速が第一。依存を増やさない（SwiftPM の外部パッケージは入れない）
+
+## 作業の約束
+
+- 作る順序は UI ファースト。キーやコマンドの口を先に作り、中身が無いものは `defineUnimplemented` で「未実装: 名前」と答えさせる
+- `NECore` は AppKit に依存させない（テストできる中核を保つ）
+- 変更したら `swift run ne-selftest` を通す。画面に関わる変更は `scripts/snapshot.sh` で撮って確かめる
+- 環境は `./install.sh`（Mac 版の install.bat）。CommandLineTools だけでビルド・テストが通ること（Xcode のライセンスや XCTest に依存しない）
+- `CLAUDE.md` と `GEMINI.md` は同じ内容に保つ
+
+## スプリントの現在地は作業ツリーごと
+
+`.pair-agent/current/<鍵>-*.json`。鍵は `ホスト名 + git rev-parse --show-toplevel` の SHA-1 先頭 8 桁。

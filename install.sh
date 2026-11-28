@@ -1,0 +1,48 @@
+#!/bin/zsh
+# ne の環境を整えてインストールする（Mac 専用。他プロジェクトの install.bat に当たる）
+#   ./install.sh [-InstallDir <dir>] [-AppDir <dir>]
+# 置き先: ne.app は -AppDir > 既定 ~/Applications
+#         起動用の `ne` コマンドは -InstallDir > $AGENT_INSTALL_DIR > 既定 ~/.local/bin
+set -euo pipefail
+cd "${0:A:h}"
+INSTALL_DIR=""
+APP_DIR="$HOME/Applications"
+while (( $# )); do
+  case "$1" in
+    -InstallDir) INSTALL_DIR="$2"; shift 2 ;;
+    -AppDir) APP_DIR="$2"; shift 2 ;;
+    *) echo "unknown option: $1" >&2; exit 1 ;;
+  esac
+done
+INSTALL_DIR=${INSTALL_DIR:-${AGENT_INSTALL_DIR:-$HOME/.local/bin}}
+
+echo "[1/5] toolchain"
+command -v swift >/dev/null || { echo "FATAL: swift が無い。xcode-select --install を実行してください" >&2; exit 1; }
+swift --version | head -1
+
+echo "[2/5] 稼働中の ne の確認"
+if pgrep -f "$APP_DIR/ne.app/Contents/MacOS/ne" >/dev/null; then
+  echo "FATAL: ne が起動中です。終了してから再実行してください（止めません）" >&2; exit 1
+fi
+
+echo "[3/5] selftest"
+swift run -c release ne-selftest || { echo "FATAL: selftest failed" >&2; exit 1; }
+
+echo "[4/5] build ne.app"
+scripts/build-app.sh release || exit 1
+
+echo "[5/5] install"
+mkdir -p "$APP_DIR" "$INSTALL_DIR"
+rm -rf "$APP_DIR/ne.app"
+cp -R build/ne.app "$APP_DIR/ne.app"
+cat > "$INSTALL_DIR/ne" <<LAUNCH
+#!/bin/zsh
+# ne でファイルを開く（起動中なら同じ窓で開く）
+args=()
+for f in "\$@"; do args+=("\${f:A}"); done
+if (( \${#args} )); then open -a "$APP_DIR/ne.app" "\${args[@]}"; else open -a "$APP_DIR/ne.app"; fi
+LAUNCH
+chmod +x "$INSTALL_DIR/ne"
+echo "OK: $APP_DIR/ne.app"
+echo "OK: $INSTALL_DIR/ne"
+case ":$PATH:" in *":$INSTALL_DIR:"*) ;; *) echo "WARN: $INSTALL_DIR が PATH にありません" ;; esac
