@@ -512,5 +512,68 @@ do {
     check(b.string.contains("[Process exited 0]"), "process exit shown")
 }
 
+// MARK: 補完（ミニバッファ）
+do {
+    let e = Editor()
+    // M-x: TAB で共通の頭まで、SPC で語の区切りまで
+    e.feedKeys("M-x"); e.insertText("forward-ch")
+    e.feedKeys("TAB")
+    check(e.minibufferBuffer.string == "forward-char", "M-x TAB completes sole")
+    e.feedKeys("C-g")
+    e.feedKeys("M-x"); e.insertText("swi"); e.insertText(" ")
+    check(e.minibufferBuffer.string == "switch-", "SPC completes a word")
+    e.insertText("t"); e.feedKeys("TAB")
+    check(e.minibufferBuffer.string == "switch-to-buffer", "TAB after SPC")
+    e.feedKeys("C-g")
+    // 伸ばせないときは *Completions* を出し、閉じると消える
+    e.feedKeys("M-x"); e.insertText("kill-"); e.feedKeys("TAB")
+    let shown = e.layout.windows.contains { $0.buffer.name == "*Completions*" }
+    check(shown, "ambiguous shows *Completions*")
+    check(e.buffer(named: "*Completions*")?.string.contains("kill-line") ?? false, "*Completions* lists candidates")
+    e.feedKeys("C-g")
+    check(e.layout.windows.count == 1 && e.buffer(named: "*Completions*") == nil, "*Completions* closed on exit")
+    // 一致しないとき
+    e.feedKeys("M-x"); e.insertText("zzz"); e.feedKeys("TAB")
+    check(e.minibufferNote == " [No match]", "no match note")
+    e.feedKeys("RET")
+    check(e.minibufferActive, "M-x requires match")
+    e.feedKeys("C-g")
+    // RET は唯一に決まれば補完して実行する
+    e.currentBuffer.setText("abc"); e.point = 0
+    e.feedKeys("M-x"); e.insertText("forward-cha"); e.feedKeys("RET")
+    check(!e.minibufferActive && e.point == 1, "RET completes and runs")
+    // ? は一覧
+    e.feedKeys("M-x"); e.insertText("undo"); e.insertText("?")
+    check(e.buffer(named: "*Completions*") != nil && e.minibufferBuffer.string == "undo", "? shows help")
+    e.feedKeys("C-g")
+    // バッファ名（SPC は空白のまま）
+    _ = e.createBuffer("notes-alpha")
+    e.feedKeys("C-x b"); e.insertText("notes"); e.feedKeys("TAB")
+    check(e.minibufferBuffer.string == "notes-alpha", "buffer name completion")
+    e.insertText(" ")
+    check(e.minibufferBuffer.string == "notes-alpha ", "SPC inserts in buffer prompt")
+    e.feedKeys("C-g")
+    // ファイル名
+    let dir = NSTemporaryDirectory() + "ne-comp-\(getpid())/"
+    try? FileManager.default.createDirectory(atPath: dir + "subdir", withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: dir + "Readme.md", contents: Data())
+    FileManager.default.createFile(atPath: dir + "report.txt", contents: Data())
+    FileManager.default.createFile(atPath: dir + ".hidden", contents: Data())
+    let t = CompletionTable.files
+    check(t.complete(dir + "su") == .extended(dir + "subdir/", sole: true), "file: directory gets /")
+    check(t.complete(dir + "R") == .extended(dir + "Re", sole: false) && t.complete(dir + "re") == .ambiguous([dir + "Readme.md", dir + "report.txt"]), "file: case-insensitive")
+    check(t.complete(dir + "rea") == .extended(dir + "Readme.md", sole: true), "file: case fixed by candidate")
+    check(!t.matches(dir).contains(dir + ".hidden") && t.matches(dir + ".").contains(dir + ".hidden"), "file: dotfiles")
+    e.feedKeys("C-x C-f"); e.minibufferBuffer.setText(dir + "rep"); e.minibufferWindow.goto(e.minibufferBuffer.count)
+    e.feedKeys("TAB")
+    check(e.minibufferBuffer.string == dir + "report.txt", "find-file TAB")
+    e.feedKeys("RET")
+    check(e.currentBuffer.name == "report.txt", "find-file opens completed")
+    if case .list(let l)? = try? e.call("completing-read-candidates", ["kind": "command", "input": "save-buf"]) {
+        check(l.contains(.string("save-buffer")), "completing-read-candidates")
+    } else { check(false, "completing-read-candidates") }
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

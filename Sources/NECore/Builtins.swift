@@ -2,9 +2,9 @@ import Foundation
 
 /// ミニバッファで 1 つの文字列を尋ねて引数にする対話
 func ask(_ param: String, _ prompt: @escaping (Editor) -> String, initial: @escaping (Editor) -> String = { _ in "" },
-         secret: Bool = false, _ convert: @escaping (Editor, String) -> Value? = { _, s in .string(s) }) -> Interactive {
+         secret: Bool = false, completion: ((Editor) -> CompletionTable)? = nil, _ convert: @escaping (Editor, String) -> Value? = { _, s in .string(s) }) -> Interactive {
     { e, _, proceed in
-        e.readString(prompt(e), initial: initial(e), secret: secret) { s in
+        e.readString(prompt(e), initial: initial(e), secret: secret, completion: completion?(e)) { s in
             guard let v = convert(e, s) else { e.signal(EditorError("値が読めません: \(s)")); return }
             proceed([param: v])
         }
@@ -297,7 +297,7 @@ extension Editor {
         // MARK: ファイル
         let path = Param("path", .string, "ファイルのパス（~ 可）")
         define("find-file", doc: "ファイルを開いて表示する（無ければ新しいバッファ）", params: [path], returns: "バッファ名",
-               interactive: ask("path", { _ in "Find file: " }, initial: { $0.defaultDirectory() })) { e, a in
+               interactive: ask("path", { _ in "Find file: " }, initial: { $0.defaultDirectory() }, completion: { _ in .files })) { e, a in
             let b = try e.findFile(a.string("path"))
             e.switchTo(b); return .string(b.name)
         }
@@ -305,7 +305,7 @@ extension Editor {
                params: [Param("path", .string, "保存先（ファイルの無いバッファだけ）", default: .null)],
                interactive: { e, _, proceed in
                    if e.currentBuffer.fileURL != nil { proceed([:]); return }
-                   ask("path", { _ in "File to save in: " }, initial: { $0.defaultDirectory() })(e, nil, proceed)
+                   ask("path", { _ in "File to save in: " }, initial: { $0.defaultDirectory() }, completion: { _ in .files })(e, nil, proceed)
                }) { e, a in
             let b = e.currentBuffer
             if let p = a["path"]?.stringValue {
@@ -320,7 +320,7 @@ extension Editor {
             try e.save(b); return .null
         }
         define("write-file", doc: "バッファを path に保存し、以後そのファイルにする", params: [path],
-               interactive: ask("path", { _ in "Write file: " }, initial: { $0.defaultDirectory() })) { e, a in
+               interactive: ask("path", { _ in "Write file: " }, initial: { $0.defaultDirectory() }, completion: { _ in .files })) { e, a in
             let b = e.currentBuffer
             let url = URL(fileURLWithPath: (a.string("path") as NSString).expandingTildeInPath).standardizedFileURL
             b.fileURL = url
@@ -341,7 +341,7 @@ extension Editor {
                params: [Param("name", .string, "バッファ名")], returns: "バッファ名",
                interactive: { e, _, proceed in
                    let def = e.otherBuffer()?.name ?? "*scratch*"
-                   e.readString("Switch to buffer (default \(def)): ") { n in proceed(["name": .string(n.isEmpty ? def : n)]) }
+                   e.readString("Switch to buffer (default \(def)): ", completion: .buffers(e)) { n in proceed(["name": .string(n.isEmpty ? def : n)]) }
                }) { e, a in
             let n = a.string("name")
             let b = e.buffer(named: n) ?? e.createBuffer(n)
@@ -351,7 +351,8 @@ extension Editor {
                params: [Param("name", .string, "バッファ名", default: .null)],
                interactive: { e, _, proceed in
                    let cur = e.currentBuffer.name
-                   e.readString("Kill buffer (default \(cur)): ") { n in proceed(["name": .string(n.isEmpty ? cur : n)]) }
+                   e.readString("Kill buffer (default \(cur)): ",
+                                completion: CompletionTable.buffers(e).with { $0.requireMatch = true }) { n in proceed(["name": .string(n.isEmpty ? cur : n)]) }
                }) { e, a in
             let n = a["name"]?.stringValue ?? e.currentBuffer.name
             guard let b = e.buffer(named: n) else { throw EditorError("No such buffer: \(n)") }
@@ -396,13 +397,13 @@ extension Editor {
 
         // MARK: ミニバッファ・コマンド
         define("exit-minibuffer", doc: "ミニバッファの入力を確定する", recordable: false) { e, _ in
-            e.exitMinibuffer(abort: false); return .null
+            e.minibufferCompleteAndExit(); return .null
         }
         define("execute-extended-command", doc: "名前でコマンドを実行する（M-x）",
                params: [Param("command", .string, "コマンド名"), Param("prefix", .int, "前置引数", default: .null)],
                recordable: false,
                interactive: { e, prefix, proceed in
-                   e.readString(prefix.map { "\($0) M-x " } ?? "M-x ") { n in
+                   e.readString(prefix.map { "\($0) M-x " } ?? "M-x ", completion: .commands(e)) { n in
                        var a: [String: Value] = ["command": .string(n.trimmingCharacters(in: .whitespaces))]
                        if let p = prefix { a["prefix"] = .int(p) }
                        proceed(a)
@@ -469,7 +470,7 @@ extension Editor {
         registerTerminalCommands()
 
         // まだ口だけのもの（UI ファースト: 呼ぶと「未実装」と答える）
-        defineUnimplemented("minibuffer-complete", doc: "ミニバッファの補完（未実装）")
+        registerCompletionCommands()
         for name in ["query-replace", "transpose-chars", "capitalize-word", "upcase-word", "downcase-word",
                      "fill-paragraph", "yank-pop", "redo", "dired", "shell", "describe-key-briefly"] {
             defineUnimplemented(name)

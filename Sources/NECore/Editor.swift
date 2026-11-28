@@ -21,6 +21,12 @@ public final class Editor {
     var minibufferCallback: ((String) -> Void)?
     var minibufferReturnWindow: Window?
     public var minibufferActive: Bool { minibufferPrompt != nil }
+    /// ミニバッファの補完の表（nil なら補完なし）
+    public internal(set) var minibufferCompletion: CompletionTable?
+    /// 入力の後ろに一時的に出す文言（" [No match]" など。次の入力で消える）
+    public internal(set) var minibufferNote = ""
+    var completionsShown = false
+    var completionsRestore: CompletionsRestore?
 
     /// エコー領域の文言
     public internal(set) var echo: String = ""
@@ -233,6 +239,7 @@ public final class Editor {
     /// 修飾つきのキー・特殊キー（"C-f", "RET" など）を 1 つ処理する
     public func handleKey(_ rawKey: String) {
         var key = rawKey
+        minibufferNote = ""
         if pendingKeys.isEmpty && !minibufferActive && !prefixPending { echo = "" }
 
         if isearch != nil {
@@ -296,6 +303,13 @@ public final class Editor {
             handleKey(s); return
         }
         if !pendingKeys.isEmpty { pendingKeys.removeAll() }
+        minibufferNote = ""
+        // 補完のあるミニバッファでは SPC・? を補完に使う（コマンド名など。ファイル名・バッファ名では文字のまま）
+        if minibufferActive && selectedWindow === minibufferWindow && isearch == nil,
+           let t = minibufferCompletion, t.spaceCompletes, s == " " || s == "?" {
+            run(s == " " ? "minibuffer-complete-word" : "minibuffer-completion-help")
+            return
+        }
         if isearch != nil {
             isearchAppend(s)
             return
@@ -318,6 +332,7 @@ public final class Editor {
     // MARK: - ミニバッファ
 
     public func readString(_ prompt: String, initial: String = "", secret: Bool = false,
+                           completion: CompletionTable? = nil,
                            _ done: @escaping (String) -> Void) {
         guard !minibufferActive else {
             signal(EditorError("Command attempted to use minibuffer while in minibuffer"))
@@ -327,6 +342,8 @@ public final class Editor {
         minibufferBuffer.modified = false
         minibufferPrompt = prompt
         minibufferSecret = secret
+        minibufferCompletion = completion
+        minibufferNote = ""
         minibufferCallback = done
         minibufferReturnWindow = selectedWindow
         selectedWindow = minibufferWindow
@@ -341,6 +358,9 @@ public final class Editor {
         minibufferPrompt = nil
         minibufferSecret = false
         minibufferCallback = nil
+        minibufferCompletion = nil
+        minibufferNote = ""
+        hideCompletions()
         let ret = minibufferReturnWindow ?? layout.windows[0]
         selectedWindow = layout.contains(ret) ? ret : layout.windows[0]
         minibufferReturnWindow = nil

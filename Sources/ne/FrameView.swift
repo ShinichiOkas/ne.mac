@@ -166,7 +166,7 @@ final class FrameView: NSView, NSTextInputClient {
         if let prompt = editor.minibufferPrompt {
             let mb = editor.minibufferBuffer
             let body = editor.minibufferSecret ? String(repeating: "•", count: mb.count) : mb.string
-            let text = prompt + body
+            let text = prompt + body + editor.minibufferNote
             let sel = editor.selectedWindow === editor.minibufferWindow
             let rect = drawLine(text, origin: origin,
                                 cursor: prompt.count + editor.minibufferWindow.point.position,
