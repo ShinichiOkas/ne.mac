@@ -21,10 +21,14 @@ final class CompilationRun {
     let process: Process
     let command: String
     let directory: String
+    /// 出力を出すバッファ（*compilation*・*grep*）と、知らせに使う名前（Compilation・Grep）
+    let bufferName: String
+    let label: String
     let started = Date()
     var pending = Data()
-    init(process: Process, command: String, directory: String) {
+    init(process: Process, command: String, directory: String, bufferName: String, label: String) {
         self.process = process; self.command = command; self.directory = directory
+        self.bufferName = bufferName; self.label = label
     }
 }
 
@@ -74,20 +78,28 @@ extension Editor {
     // MARK: - 走らせる
 
     public func compile(_ command: String, in directory: String) throws {
-        if let r = compilation, r.process.isRunning { r.process.terminate() }
         if compileCommands[directory] != command {
             compileCommands[directory] = command
             writeState(.object(compileCommands.mapValues { .string($0) }), to: compileCommandsFile)
         }
-        let b = buffer(named: Editor.compilationBufferName) ?? createBuffer(Editor.compilationBufferName)
+        try runInCompilationBuffer(command, in: directory, bufferName: Editor.compilationBufferName,
+                                   mode: "compilation-mode", label: "Compilation") { e in _ = try e.call("recompile") }
+    }
+
+    /// コマンドを裏で走らせ、出力を名前のバッファ（compilation-mode の仲間）に出す。結果の行から C-x ` で飛べる
+    func runInCompilationBuffer(_ command: String, in directory: String, bufferName: String, mode: String, label: String,
+                                revert: @escaping (Editor) throws -> Void) throws {
+        if let r = compilations[bufferName], r.process.isRunning { r.process.terminate() }
+        let b = buffer(named: bufferName) ?? createBuffer(bufferName)
         b.defaultDirectory = directory
-        b.revertHandler = { e in _ = try e.call("recompile") }   // g で再実行
-        if majorModes["compilation-mode"] != nil, b.majorMode != "compilation-mode" { try? setMajorMode(b, "compilation-mode") }
+        b.revertHandler = revert   // g で同じものをもう一度
+        if majorModes[mode] != nil, b.majorMode != mode { try? setMajorMode(b, mode) }
         b.readOnly = true
         let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        b.setText("-*- compilation; directory: \((directory as NSString).abbreviatingWithTildeInPath) -*-\nCompilation started at \(df.string(from: Date()))\n\n\(command)\n")
+        b.setText("-*- \(mode.replacingOccurrences(of: "-mode", with: "")); directory: \((directory as NSString).abbreviatingWithTildeInPath) -*-\n\(label) started at \(df.string(from: Date()))\n\n\(command)\n")
         b.modified = false
         compilationErrorLine = nil
+        errorBufferName = bufferName
         if !layout.windows.contains(where: { $0.buffer === b }) { showInOtherWindow(b) }
 
         let p = Process()
@@ -100,7 +112,7 @@ extension Editor {
         p.environment = env
         let pipe = Pipe()
         p.standardOutput = pipe; p.standardError = pipe; p.standardInput = FileHandle.nullDevice
-        let run = CompilationRun(process: p, command: command, directory: directory)
+        let run = CompilationRun(process: p, command: command, directory: directory, bufferName: bufferName, label: label)
         pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
             let d = h.availableData
             DispatchQueue.main.async { self?.compilationOutput(run, d) }
@@ -114,13 +126,13 @@ extension Editor {
             }
         }
         do { try p.run() } catch { throw EditorError("シェルを起動できません: \(error.localizedDescription)") }
-        compilation = run
-        message("Compiling: \(command)")
+        compilations[bufferName] = run
+        message("\(label == "Compilation" ? "Compiling" : label): \(command)")
     }
 
     /// 出力を *compilation* の末尾に足す（行が揃った分だけ。色の制御文字は除く）
     func compilationOutput(_ run: CompilationRun, _ d: Data) {
-        guard compilation === run, let b = buffer(named: Editor.compilationBufferName) else { return }
+        guard compilations[run.bufferName] === run, let b = buffer(named: run.bufferName) else { return }
         run.pending.append(d)
         let flushAll = d.isEmpty
         guard let cut = flushAll ? run.pending.indices.last.map({ $0 + 1 }) : run.pending.lastIndex(of: 0x0A).map({ $0 + 1 }) else { return }
@@ -137,14 +149,22 @@ extension Editor {
     }
 
     func compilationFinished(_ run: CompilationRun, _ status: Int32, _ killed: Bool) {
-        guard compilation === run, let b = buffer(named: Editor.compilationBufferName) else { return }
+        guard compilations[run.bufferName] === run, let b = buffer(named: run.bufferName) else { return }
         let secs = String(format: "%.1f", Date().timeIntervalSince(run.started))
         let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd HH:mm:ss"
         let how = killed ? "interrupt" : status == 0 ? "finished" : "exited abnormally with code \(status)"
         let errs = compilationErrors(in: b).count
+        compilations[run.bufferName] = nil
+        if run.label == "Grep" {
+            // grep は 1 件も無いと終了コード 1
+            let how = killed ? "interrupted" : errs > 0 ? "finished with \(errs) match\(errs == 1 ? "" : "es") found" : status <= 1 ? "finished with no matches found" : "exited abnormally with code \(status)"
+            b.insert("\nGrep \(how) at \(df.string(from: Date()))\n", at: b.count)
+            b.modified = false
+            message(errs > 0 ? "Grep: \(errs) 件（C-x ` で次へ）" : "Grep: 見つかりません")
+            redisplayHandler?(); return
+        }
         b.insert("\nCompilation \(how) at \(df.string(from: Date())), duration \(secs) s\n", at: b.count)
         b.modified = false
-        compilation = nil
         message("Compilation \(killed ? "interrupted" : status == 0 ? "finished" : "exited abnormally")\(errs > 0 ? "（エラー・警告 \(errs) 件。C-x ` で次へ）" : "")")
         redisplayHandler?()
     }
@@ -196,7 +216,7 @@ extension Editor {
 
     /// 次（前）のエラーへ（C-x `・M-g n・M-g p）
     func nextError(_ d: Int) throws {
-        guard let b = buffer(named: Editor.compilationBufferName) else { throw EditorError("No compilation buffer") }
+        guard let b = buffer(named: errorBufferName) else { throw EditorError("No compilation or grep buffer") }
         var l = compilationErrorLine ?? (d > 0 ? -1 : b.lineCount)
         while true {
             l += d
@@ -246,7 +266,8 @@ extension Editor {
             try e.compile(cmd, in: b.defaultDirectory); return .null
         }
         define("kill-compilation", doc: "走っているコンパイルを止める（C-c C-k）") { e, _ in
-            guard let r = e.compilation, r.process.isRunning else { throw EditorError("No compilation is running") }
+            let name = e.compilations[e.currentBuffer.name] != nil ? e.currentBuffer.name : Editor.compilationBufferName
+            guard let r = e.compilations[name], r.process.isRunning else { throw EditorError("No compilation is running") }
             r.process.terminate(); return .null
         }
         define("next-error", doc: "次のエラーの場所へ（C-x `・M-g n）", params: [Param.count]) { e, a in
@@ -259,7 +280,8 @@ extension Editor {
         }
         define("compile-goto-error", doc: "*compilation* でポイントの行のエラーの場所へ（RET・C-c C-c）") { e, _ in
             let b = e.currentBuffer
-            guard b.name == Editor.compilationBufferName else { throw EditorError("*compilation* の中で使います") }
+            guard e.modeChain(b.majorMode).contains(where: { $0.name == "compilation-mode" }) else { throw EditorError("*compilation*・*grep* の中で使います") }
+            e.errorBufferName = b.name
             guard let err = e.compilationError(in: b, line: b.line(of: e.point)) else { throw EditorError("No error here") }
             try e.visitError(err, b); return .null
         }

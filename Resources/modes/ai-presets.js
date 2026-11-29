@@ -9,7 +9,7 @@ ne.defineAIPreset({
   doc: "ne のコマンドでファイルを読み書きし、拡張（JS）も作る。大きなファイルは部分ごとに扱う",
   tools: [
     "create-file", "find-file", "save-buffer", "write-file", "switch-to-buffer", "buffer-info", "buffer-list",
-    "buffer-lines", "search-lines", "apply-patch", "replace-text", "insert", "erase-buffer",
+    "buffer-lines", "search-lines", "grep", "apply-patch", "replace-text", "insert", "erase-buffer",
     "goto-line", "shell-command", "cd", "pwd", "load-file", "eval-expression", "sleep-for",
     "describe-command", "call-command", "current-message",
   ],
@@ -20,7 +20,8 @@ ne.defineAIPreset({
       "",
       "Reading and editing files (files may be far larger than your context — never read or rewrite a whole large file):",
       "- find-file {path} opens a file (a missing file opens as an empty new buffer). buffer-info tells the size.",
-      "- search-lines {regexp} lists matching lines with line numbers; buffer-lines {start, count} reads a numbered range.",
+      "- grep {pattern, directory} searches files under a directory (returns file:line:text); search-lines {regexp} lists matching lines",
+      "  in one buffer with line numbers; buffer-lines {start, count} reads a numbered range.",
       "- apply-patch {patch} edits with a unified diff. Line numbers in @@ headers are hints; the context lines (prefix ' ')",
       "  and removed lines (prefix '-') must match the buffer exactly, so copy them from buffer-lines output (without the 'N| ' prefix).",
       "  Keep 2-3 context lines around each change. Example:",

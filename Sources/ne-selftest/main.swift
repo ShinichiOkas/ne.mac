@@ -1926,5 +1926,53 @@ do {
     withExtendedLifetime(js) {}
 }
 
+// MARK: M-x grep（*grep* に出して C-x ` で飛ぶ・構造化の呼び出しは結果を返す）
+do {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    let root = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-grep-\(getpid())") as NSString).standardizingPath
+    let fm = FileManager.default
+    try? fm.createDirectory(atPath: root + "/src", withIntermediateDirectories: true)
+    try? fm.createDirectory(atPath: root + "/.git", withIntermediateDirectories: true)
+    try? "let a = 1\nfunction target() {}\n".write(toFile: root + "/src/a.js", atomically: true, encoding: .utf8)
+    try? "x\ny\ncall target() here\n".write(toFile: root + "/b.txt", atomically: true, encoding: .utf8)
+    try? "target in git\n".write(toFile: root + "/.git/config", atomically: true, encoding: .utf8)
+    _ = try? e.call("cd", ["directory": .string(root)])
+    // 構造化（AI・MCP）
+    if case .string(let out)? = try? e.call("grep", ["pattern": "target"]) {
+        check(out.contains("./src/a.js:2:function target() {}") && out.contains("./b.txt:3:call target() here") && !out.contains(".git")
+              && out.contains("（2 件）"), "grep returns matches, skips .git (\(out))")
+    } else { check(false, "grep structured") }
+    let gb = e.buffer(named: "*grep*")
+    check(gb?.majorMode == "grep-mode" && e.modeChain("grep-mode").contains { $0.name == "compilation-mode" }, "*grep* in grep-mode")
+    // C-x ` で結果の場所へ
+    e.feedKeys("C-x `")
+    let first = e.currentBuffer
+    check(["a.js", "b.txt"].contains(first.name), "C-x ` visits a grep match (\(first.name))")
+    e.feedKeys("C-x `")
+    check(e.currentBuffer !== first && ["a.js", "b.txt"].contains(e.currentBuffer.name), "C-x ` next match")
+    check((try? e.call("grep", ["pattern": "no-such-word-zz"])) == .string("（見つかりません）"), "no match")
+    // 対話（M-x grep）: 裏で走らせる
+    e.switchTo(e.buffer(named: "*scratch*")!)
+    e.feedKeys("M-x"); e.insertText("grep"); e.feedKeys("RET")
+    check(e.minibufferBuffer.string == "grep -rnHI --exclude-dir=.git -e ", "M-x grep initial command")
+    e.insertText("let"); e.feedKeys("RET")
+    wait({ e.buffer(named: "*grep*")?.string.contains("Grep finished") ?? false }, 10)
+    check(e.buffer(named: "*grep*")?.string.contains("./src/a.js:1:let a = 1") ?? false
+          && e.buffer(named: "*grep*")?.string.contains("finished with 1 match found") ?? false, "interactive grep runs async")
+    // *grep* の中で RET
+    if let b = e.buffer(named: "*grep*"), let w = e.layout.windows.first(where: { $0.buffer === b }) {
+        e.selectWindow(w)
+        e.point = b.lineStart((0..<b.lineCount).first { b.lineText($0).hasPrefix("./src/a.js:1:") }!)
+        e.feedKeys("RET")
+        check(e.currentBuffer.name == "a.js" && e.currentBuffer.line(of: e.point) == 0, "RET in *grep*")
+    }
+    // grep.js: 利用者が grep-command を変えていれば触らない
+    _ = try? e.call("set-option", ["name": "grep-command", "value": "mygrep -n -e"])
+    if let d = Scripting.bundledModesDirectory { js.load(d.appendingPathComponent("grep.js")) }
+    check(e.option("grep-command") == .string("mygrep -n -e"), "grep.js respects user setting")
+    try? fm.removeItem(atPath: root)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

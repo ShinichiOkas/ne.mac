@@ -131,7 +131,9 @@ public final class Editor {
     /// M-x compile: プロジェクトの種類・プロジェクトごとのコマンド・走っているもの・いまのエラーの行
     public internal(set) var projectTypes: [ProjectType] = []
     var compileCommands: [String: String] = [:]
-    var compilation: CompilationRun?
+    /// 走っている compile・grep（バッファの名前ごと）と、C-x ` が見るバッファ
+    var compilations: [String: CompilationRun] = [:]
+    var errorBufferName = "*compilation*"
     var compilationErrorLine: Int?
     /// M-/ の続き
     var dabbrev: DabbrevState?
