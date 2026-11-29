@@ -19,6 +19,8 @@ ne ~/work               # ディレクトリは Dired
 
 `swift run ne` でも起動できる（開発用）。
 
+アプリのアイコンは `icons/NEicon.jpeg` から `swift scripts/make-icon.swift icons/NEicon.jpeg Resources/AppIcon.icns` で作る（1024 の中に角を丸めた 824 の四角・影。16〜1024 の各大きさを .icns に）。
+
 ## 実装済みのキー（v0.1 骨格）
 
 | 種類 | キー |

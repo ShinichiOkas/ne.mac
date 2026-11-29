@@ -13,6 +13,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/ne"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp -R Resources/modes "$APP/Contents/Resources/modes"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 echo "[3/3] codesign (ad-hoc)"
 codesign --force --sign - "$APP" >/dev/null
 echo "OK: $APP"

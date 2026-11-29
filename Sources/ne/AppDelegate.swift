@@ -25,6 +25,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.setActivationPolicy(.regular)
+        // .app でなく起動したとき（swift run ne など）も Dock にアイコンを出す（アイコンは scripts/make-icon.swift で作る）
+        if Bundle.main.url(forResource: "AppIcon", withExtension: "icns") == nil {
+            let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().appendingPathComponent("Resources/AppIcon.icns")
+            if let img = NSImage(contentsOf: src) { NSApp.applicationIconImage = img }
+        }
         buildMenu()
 
         openWindow(for: editor.currentFrame, first: true)
