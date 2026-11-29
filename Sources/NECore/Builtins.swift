@@ -23,11 +23,22 @@ func prefixOrAsk(_ param: String, _ prompt: String) -> Interactive {
 }
 
 extension Editor {
+    /// ミニバッファに居るときは、ミニバッファを呼んだ窓のバッファ（ディレクトリなどの基準）
+    public var workingBuffer: Buffer {
+        if minibufferActive && selectedWindow === minibufferWindow, let w = minibufferReturnWindow { return w.buffer }
+        return currentBuffer
+    }
+
+    /// C-x C-f などの初期値（~ で縮め、末尾に /）
     func defaultDirectory() -> String {
-        let dir = currentBuffer.fileURL?.deletingLastPathComponent().path
-            ?? (minibufferReturnWindow?.buffer.fileURL?.deletingLastPathComponent().path)
-            ?? FileManager.default.homeDirectoryForCurrentUser.path
-        return (dir as NSString).abbreviatingWithTildeInPath + "/"
+        (workingBuffer.defaultDirectory as NSString).abbreviatingWithTildeInPath.trimmingSlash + "/"
+    }
+
+    /// ~ を展開し、相対パスはいまのバッファのディレクトリから解く
+    public func expandPath(_ p: String) -> String {
+        let t = (p as NSString).expandingTildeInPath
+        let abs = t.hasPrefix("/") ? t : (workingBuffer.defaultDirectory as NSString).appendingPathComponent(t)
+        return (abs as NSString).standardizingPath
     }
 
     /// n 文字動く。端で止まったら誤り
@@ -297,7 +308,7 @@ extension Editor {
         // MARK: ファイル
         let path = Param("path", .string, "ファイルのパス（~ 可）")
         define("find-file", doc: "ファイルを開いて表示する（無ければ新しいバッファ）", params: [path], returns: "バッファ名",
-               interactive: ask("path", { _ in "Find file: " }, initial: { $0.defaultDirectory() }, completion: { _ in .files })) { e, a in
+               interactive: ask("path", { _ in "Find file: " }, initial: { $0.defaultDirectory() }, completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })) { e, a in
             let b = try e.findFile(a.string("path"))
             e.switchTo(b); return .string(b.name)
         }
@@ -305,12 +316,12 @@ extension Editor {
                params: [Param("path", .string, "保存先（ファイルの無いバッファだけ）", default: .null)],
                interactive: { e, _, proceed in
                    if e.currentBuffer.fileURL != nil { proceed([:]); return }
-                   ask("path", { _ in "File to save in: " }, initial: { $0.defaultDirectory() }, completion: { _ in .files })(e, nil, proceed)
+                   ask("path", { _ in "File to save in: " }, initial: { $0.defaultDirectory() }, completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })(e, nil, proceed)
                }) { e, a in
             let b = e.currentBuffer
             if let p = a["path"]?.stringValue {
-                let url = URL(fileURLWithPath: (p as NSString).expandingTildeInPath).standardizedFileURL
-                b.fileURL = url
+                let url = URL(fileURLWithPath: e.expandPath(p)).standardizedFileURL
+                b.setFile(url)
                 b.name = e.uniqueBufferName(url.lastPathComponent)
             } else if b.fileURL == nil {
                 throw EditorError("Buffer has no file（path を与える）")
@@ -320,10 +331,10 @@ extension Editor {
             try e.save(b); return .null
         }
         define("write-file", doc: "バッファを path に保存し、以後そのファイルにする", params: [path],
-               interactive: ask("path", { _ in "Write file: " }, initial: { $0.defaultDirectory() }, completion: { _ in .files })) { e, a in
+               interactive: ask("path", { _ in "Write file: " }, initial: { $0.defaultDirectory() }, completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })) { e, a in
             let b = e.currentBuffer
-            let url = URL(fileURLWithPath: (a.string("path") as NSString).expandingTildeInPath).standardizedFileURL
-            b.fileURL = url
+            let url = URL(fileURLWithPath: e.expandPath(a.string("path"))).standardizedFileURL
+            b.setFile(url)
             b.name = e.uniqueBufferName(url.lastPathComponent)
             try e.save(b); return .null
         }
@@ -334,6 +345,27 @@ extension Editor {
                 if ans.lowercased().hasPrefix("y") { e.quitHandler?() } else { e.message("") }
             }
             return .null
+        }
+
+        // MARK: ディレクトリ
+        define("cd", doc: "いまのバッファのカレントディレクトリ（default-directory）を directory にする",
+               params: [Param("directory", .string, "ディレクトリ（~ 可・相対ならいまのディレクトリから）")],
+               returns: "新しいディレクトリ",
+               interactive: ask("directory", { _ in "Change default directory: " }, initial: { $0.defaultDirectory() },
+                                completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory, directoriesOnly: true) })) { e, a in
+            let d = e.expandPath(a.string("directory"))
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: d, isDirectory: &isDir), isDir.boolValue else {
+                throw EditorError("\(a.string("directory")) is not a directory")
+            }
+            e.currentBuffer.defaultDirectory = d
+            e.message("Directory \((d as NSString).abbreviatingWithTildeInPath)/")
+            return .string(d)
+        }
+        define("pwd", doc: "いまのバッファのカレントディレクトリを示す", returns: "ディレクトリ", recordable: false) { e, _ in
+            let d = e.currentBuffer.defaultDirectory
+            e.message("Directory \((d as NSString).abbreviatingWithTildeInPath)/")
+            return .string(d)
         }
 
         // MARK: バッファ

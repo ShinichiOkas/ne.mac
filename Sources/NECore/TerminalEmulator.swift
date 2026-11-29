@@ -73,6 +73,8 @@ public final class TerminalEmulator {
     var autowrap = true
     var insertMode = false
     public private(set) var title = ""
+    /// シェルが OSC 7 で知らせたカレントディレクトリ
+    public private(set) var workingDirectory: String?
 
     /// 既定の前景色・背景色（OSC 10・11 の問い合わせに答える。表示側が外観に合わせて設定する）
     public var defaultForegroundRGB: (UInt8, UInt8, UInt8) = (0, 0, 0)
@@ -211,6 +213,7 @@ public final class TerminalEmulator {
             let code = s[..<semi]
             let arg = s[s.index(after: semi)...]
             if code == "0" || code == "2" { title = String(arg) }
+            if code == "7", let u = URL(string: String(arg)), u.isFileURL { workingDirectory = u.path }
             if (code == "10" || code == "11") && arg == "?" {
                 // 色の問い合わせ: rgb:rrrr/gggg/bbbb で答える（相手はこれで明暗の配色を選ぶ）
                 let (r, g, b) = code == "10" ? defaultForegroundRGB : defaultBackgroundRGB

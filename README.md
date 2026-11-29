@@ -25,6 +25,7 @@ ne file.txt             # 開く
 | ファイル | C-x C-f C-x C-s C-x C-w C-x C-c |
 | バッファ | C-x b C-x k C-x C-b |
 | 補完 | ミニバッファで TAB：共通の頭まで補完、伸ばせなければ *Completions* に一覧。M-x では SPC で語の区切りまで・? で一覧・RET は唯一に決まれば補完して実行。ファイル名（大小を区別しない・ディレクトリに /）とバッファ名も TAB で補完 |
+| ディレクトリ | バッファごとにカレントディレクトリ（default-directory）を持つ。M-x cd（ディレクトリだけ補完）・M-x pwd。ファイルのバッファはそのディレクトリ、新しいバッファは今のバッファのを受け継ぐ。相対パス・C-x C-f の初期値・M-x terminal の開く場所に使う。端末ではシェルの OSC 7 を追う |
 | 窓 | C-x 2 C-x 3 C-x o C-x 0 C-x 1 |
 | 検索 | C-s C-r（インクリメンタル。小文字だけなら大小無視） |
 | AI | 領域を選んで M-x llm → 選んだ LLM の応答で置き換え（M-x siri は端末内の Apple Intelligence 固定）。C-/ で戻せる |

@@ -28,6 +28,15 @@ enum UndoRecord {
 public final class Buffer {
     public var name: String
     public var fileURL: URL?
+    /// カレントディレクトリ（Emacs の default-directory）。絶対パス・末尾の / なし。
+    /// 相対パスの解決・C-x C-f の初期値・端末を開く場所に使う。M-x cd で変える
+    public var defaultDirectory: String = Buffer.initialDirectory
+
+    /// 起動したときのディレクトリ（Finder から起動したときなど "/" ならホーム）
+    public static let initialDirectory: String = {
+        let cwd = FileManager.default.currentDirectoryPath
+        return cwd == "/" ? FileManager.default.homeDirectoryForCurrentUser.path : cwd
+    }()
     public var modified = false
     public var mark: Marker?
     public var markActive = false
@@ -221,4 +230,20 @@ public final class Buffer {
     }
 
     public func column(of pos: Int) -> Int { pos - lineStart(line(of: pos)) }
+}
+
+extension Buffer {
+    /// ファイルを結び付け、カレントディレクトリをファイルのあるディレクトリにする
+    public func setFile(_ url: URL) {
+        fileURL = url
+        defaultDirectory = url.deletingLastPathComponent().path
+    }
+}
+
+extension String {
+    var trimmingSlash: String {
+        var s = self
+        while s.count > 1 && s.hasSuffix("/") { s.removeLast() }
+        return s
+    }
 }

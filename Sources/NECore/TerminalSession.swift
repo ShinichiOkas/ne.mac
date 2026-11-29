@@ -58,6 +58,8 @@ public final class TerminalSession {
 
     func output(_ bytes: [UInt8]) {
         emulator.feed(bytes)
+        // シェルが cd を知らせてきたら、バッファのカレントディレクトリも追う（dirtrack）
+        if let d = emulator.workingDirectory, let b = buffer, b.defaultDirectory != d { b.defaultDirectory = d }
         project()
         editor.redisplayHandler?()
     }

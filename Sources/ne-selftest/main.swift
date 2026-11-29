@@ -559,7 +559,7 @@ do {
     FileManager.default.createFile(atPath: dir + "Readme.md", contents: Data())
     FileManager.default.createFile(atPath: dir + "report.txt", contents: Data())
     FileManager.default.createFile(atPath: dir + ".hidden", contents: Data())
-    let t = CompletionTable.files
+    let t = CompletionTable.files(relativeTo: "/")
     check(t.complete(dir + "su") == .extended(dir + "subdir/", sole: true), "file: directory gets /")
     check(t.complete(dir + "R") == .extended(dir + "Re", sole: false) && t.complete(dir + "re") == .ambiguous([dir + "Readme.md", dir + "report.txt"]), "file: case-insensitive")
     check(t.complete(dir + "rea") == .extended(dir + "Readme.md", sole: true), "file: case fixed by candidate")
@@ -573,6 +573,53 @@ do {
         check(l.contains(.string("save-buffer")), "completing-read-candidates")
     } else { check(false, "completing-read-candidates") }
     try? FileManager.default.removeItem(atPath: dir)
+}
+
+// MARK: カレントディレクトリ（default-directory・M-x cd）
+do {
+    let e = Editor()
+    let root = (NSTemporaryDirectory() as NSString).appendingPathComponent("ne-cd-\(getpid())")
+    let rootPath = (root as NSString).standardizingPath
+    try? FileManager.default.createDirectory(atPath: root + "/sub/deep", withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: root + "/sub/a.txt", contents: Data("A".utf8))
+    _ = try? e.call("cd", ["directory": .string(root)])
+    check(e.currentBuffer.defaultDirectory == rootPath, "cd sets default-directory")
+    check((try? e.call("pwd")) == .string(rootPath), "pwd")
+    _ = try? e.call("cd", ["directory": "sub"])
+    check(e.currentBuffer.defaultDirectory == rootPath + "/sub", "cd relative")
+    _ = try? e.call("cd", ["directory": ".."])
+    check(e.currentBuffer.defaultDirectory == rootPath, "cd ..")
+    check((try? e.call("cd", ["directory": "sub/a.txt"])) == nil, "cd to a file fails")
+    check((try? e.call("cd", ["directory": "nope"])) == nil, "cd to missing fails")
+    // 相対パスで開く・開いたバッファはファイルのディレクトリ
+    _ = try? e.call("find-file", ["path": "sub/a.txt"])
+    check(e.currentBuffer.string == "A" && e.currentBuffer.defaultDirectory == rootPath + "/sub", "find-file relative")
+    // 新しいバッファは受け継ぐ
+    let nb = e.createBuffer("new")
+    check(nb.defaultDirectory == rootPath + "/sub", "new buffer inherits directory")
+    // C-x C-f の初期値と、相対の補完
+    e.feedKeys("C-x C-f")
+    check(e.minibufferBuffer.string.hasSuffix("/sub/"), "find-file initial is default-directory")
+    e.feedKeys("C-g")
+    e.feedKeys("M-x"); e.insertText("cd"); e.feedKeys("RET")
+    e.feedKeys("C-a C-k"); e.insertText("de"); e.feedKeys("TAB")
+    check(e.minibufferBuffer.string == "deep/", "cd completes directories relative")
+    e.feedKeys("RET")
+    check(e.currentBuffer.defaultDirectory == rootPath + "/sub/deep", "M-x cd interactive")
+    e.feedKeys("M-x"); e.insertText("cd"); e.feedKeys("RET C-a C-k"); e.insertText("../"); e.feedKeys("TAB")
+    check(e.minibufferBuffer.string == "../deep/", "cd completion lists only directories")
+    e.feedKeys("C-g")
+    // 端末は default-directory で開き、OSC 7 を追う
+    let script = root + "/osc7.sh"
+    try? "pwd\nprintf '\\033]7;file://localhost/tmp\\007'\nsleep 2\n".write(toFile: script, atomically: true, encoding: .utf8)
+    if let b = try? e.openTerminal(command: ["/bin/sh", script]) {
+        wait({ b.string.contains("deep") }, 10)
+        check(b.string.contains(rootPath + "/sub/deep") || b.string.contains("/private" + rootPath + "/sub/deep") || b.string.contains("sub/deep"), "terminal starts in default-directory")
+        wait({ b.defaultDirectory == "/tmp" }, 10)
+        check(b.defaultDirectory == "/tmp", "OSC 7 tracks directory")
+        b.terminal?.terminate()
+    }
+    try? FileManager.default.removeItem(atPath: root)
 }
 
 print("selftest: \(passed) passed, \(failures) failed")

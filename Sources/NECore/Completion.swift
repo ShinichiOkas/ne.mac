@@ -36,22 +36,26 @@ public struct CompletionTable {
         CompletionTable(candidates: { [unowned e] _ in e.buffers.map(\.name) })
     }
 
-    /// ファイル名（入力のディレクトリの中身。ディレクトリには / を付ける。~ はそのまま保つ）
-    public static let files = CompletionTable(candidates: { input in
-        let dirPart: String
-        if let slash = input.lastIndex(of: "/") { dirPart = String(input[...slash]) }
-        else { dirPart = "" }
-        let partial = String(input.dropFirst(dirPart.count))
-        let dir = dirPart.isEmpty ? FileManager.default.currentDirectoryPath
-                                  : (dirPart as NSString).expandingTildeInPath
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir) else { return [] }
-        return names.compactMap { n in
-            if n.hasPrefix(".") && !partial.hasPrefix(".") { return nil }
-            var isDir: ObjCBool = false
-            FileManager.default.fileExists(atPath: (dir as NSString).appendingPathComponent(n), isDirectory: &isDir)
-            return dirPart + n + (isDir.boolValue ? "/" : "")
-        }
-    }, ignoreCase: true).with { $0.trimDirectory = true }
+    /// ファイル名（入力のディレクトリの中身。ディレクトリには / を付ける。~ はそのまま保つ）。
+    /// 相対の入力は base から解く。directoriesOnly ならディレクトリだけ（M-x cd）
+    public static func files(relativeTo base: String, directoriesOnly: Bool = false) -> CompletionTable {
+        CompletionTable(candidates: { input in
+            let dirPart: String
+            if let slash = input.lastIndex(of: "/") { dirPart = String(input[...slash]) }
+            else { dirPart = "" }
+            let partial = String(input.dropFirst(dirPart.count))
+            let expanded = (dirPart as NSString).expandingTildeInPath
+            let dir = expanded.hasPrefix("/") ? expanded : (base as NSString).appendingPathComponent(expanded)
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir) else { return [] }
+            return names.compactMap { n in
+                if n.hasPrefix(".") && !partial.hasPrefix(".") { return nil }
+                var isDir: ObjCBool = false
+                FileManager.default.fileExists(atPath: (dir as NSString).appendingPathComponent(n), isDirectory: &isDir)
+                if directoriesOnly && !isDir.boolValue { return nil }
+                return dirPart + n + (isDir.boolValue ? "/" : "")
+            }
+        }, ignoreCase: true).with { $0.trimDirectory = true }
+    }
 
     func with(_ f: (inout CompletionTable) -> Void) -> CompletionTable { var t = self; f(&t); return t }
 
@@ -257,7 +261,7 @@ extension Editor {
             switch a.string("kind") {
             case "command": t = .commands(e)
             case "buffer": t = .buffers(e)
-            case "file": t = .files
+            case "file": t = .files(relativeTo: e.currentBuffer.defaultDirectory)
             default: throw EditorError("kind は command・buffer・file のどれか: \(a.string("kind"))")
             }
             return .list(t.matches(a["input"]?.stringValue ?? "").map { .string($0) })

@@ -10,8 +10,7 @@ extension Editor {
     @discardableResult
     public func openTerminal(command: [String]? = nil, name: String = "*terminal*") throws -> Buffer {
         let w = selectedWindow === minibufferWindow ? (minibufferReturnWindow ?? layout.windows[0]) : selectedWindow
-        let cwd = currentBuffer.fileURL?.deletingLastPathComponent().path
-            ?? FileManager.default.homeDirectoryForCurrentUser.path
+        let cwd = workingBuffer.defaultDirectory
         let b = createBuffer(name)
         b.readOnly = true
         let t = TerminalSession(editor: self, buffer: b, rows: max(2, w.visibleLines), cols: max(10, w.visibleColumns))

@@ -109,6 +109,8 @@ public final class Editor {
     @discardableResult
     public func createBuffer(_ name: String, text: String = "") -> Buffer {
         let b = Buffer(name: uniqueBufferName(name), text: text)
+        // 新しいバッファは、いま使っているバッファのディレクトリを受け継ぐ
+        b.defaultDirectory = workingBuffer.defaultDirectory
         b.modified = false
         b.undoList.removeAll()
         buffers.append(b)
@@ -151,7 +153,7 @@ public final class Editor {
 
     /// ファイルを開く（既に開いていればそのバッファ）
     public func findFile(_ path: String) throws -> Buffer {
-        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
+        let url = URL(fileURLWithPath: expandPath(path)).standardizedFileURL
         if let b = buffers.first(where: { $0.fileURL == url }) { return b }
         var text = ""
         var exists = false
@@ -164,7 +166,7 @@ public final class Editor {
             }
         }
         let b = createBuffer(url.lastPathComponent, text: text)
-        b.fileURL = url
+        b.setFile(url)
         if !exists { message("(New file)") }
         return b
     }
