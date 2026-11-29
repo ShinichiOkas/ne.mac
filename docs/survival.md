@@ -2,7 +2,12 @@
 
 **師匠の決定（2026-11-29・原文）**: 「あと、基本的なemacsの操作とは一体何？と言うのが曖昧なので、docs/survival.pdfに書いてある操作を基本としよう」
 
-ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival Card for version 31）に載っている操作とする。キーも同じにする。下の表が対応状況（✅ 済・⚠ 一部・❌ まだ・🟦 決めることあり）。
+ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival Card for version 31）に載っている操作とする。キーも同じにする。下の表が対応状況（✅ 済・⚠ 一部・❌ まだ・⛔ 基本から外す）。
+
+**カードと違える点（2026-11-29 師匠の決定「1.そのまま。2.基本からはずす 3. OK」）**
+1. **C-h は後ろの 1 文字を消すまま**（macOS の慣習）。ヘルプの前置きは `<f1>`（Emacs でも `<f1>` は C-h と同じヘルプの前置き）。カードの `C-h t` などは `<f1> t` で打つ
+2. **Mail（rmail）は基本から外す**（mbox を読む作りは今の mac では実用的でない。Mail.app との連携は OS 連携の側で考える）
+3. **正規表現は、利用者が打つところ（M-C-s・M-C-r・M-C-% など）では Emacs 流の書き方で受け、内部（ICU）の書き方に直す**。モードの規則（JS）は ICU の書き方のまま
 
 | 区分 | 操作 | 状況 |
 |---|---|---|
@@ -18,11 +23,11 @@ ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival
 | Tags | M-.・M-,・M-x tags-query-replace | ❌ |
 | Compiling | M-x compile・C-c C-c・C-x ` | ❌ |
 | Dired | C-x d・d・~・u・x・C・g・f・s | ❌ 口だけ |
-| Mail | M-x rmail・q・h・d・x・C-x m・C-c C-c・C-c C-f C-c | 🟦 |
+| Mail | M-x rmail・q・h・d・x・C-x m・C-c C-c・C-c C-f C-c | ⛔ 基本から外す |
 | Miscellaneous | M-q・M-/・M-x revert-buffer | ❌（M-q は口だけ） |
 |  | C-z（最小化） | ❌ |
 | Query Replace | M-%・M-C-%、応答 SPC , DEL ! ^ RET C-r | ❌ 口だけ |
-| Regular Expressions | Emacs の正規表現の書き方（`\( \)`・`\|`・`\<`・`\>`・`\w` など） | 🟦 |
+| Regular Expressions | Emacs の正規表現の書き方（`\( \)`・`\|`・`\<`・`\>`・`\w` など） | ❌（打つところで Emacs 流を受けて直す） |
 | Registers | C-x r s・C-x r i・C-x r SPC・C-x r j | ❌ |
 | Rectangles | C-x r r・k・y・t・o・c | ❌ |
 | Shells | M-x shell | ⚠ M-x terminal はある（shell は口だけ） |
@@ -33,4 +38,4 @@ ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival
 | Keyboard Macros | C-x (・C-x )・C-x e・C-u C-x (・name-last-kbd-macro | ❌（記録の口は AD-2 で済み） |
 | Simple Customization | M-x customize | ❌（前提の設定項目は S004 で済み） |
 | Getting Help | M-x の TAB・SPC 補完 | ✅ |
-|  | C-h（ヘルプの前置き）・C-h t・C-h i・C-h a・C-h k・C-h m | 🟦 C-h はいま DEL（後ろの 1 文字を消す）に割り当て。describe-mode はある |
+|  | C-h（ヘルプの前置き）・C-h t・C-h i・C-h a・C-h k・C-h m | ❌ `<f1>` を前置きにする（C-h は DEL のまま）。describe-mode はある |
