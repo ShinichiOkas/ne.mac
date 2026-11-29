@@ -584,5 +584,6 @@ extension Editor {
         registerPersistCommands()
         registerCallCommand()
         registerPartialEdit()
+        registerRemoteOptions()
     }
 }

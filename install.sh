@@ -38,7 +38,10 @@ cp -R build/ne.app "$APP_DIR/ne.app"
 # URL スキーム（nemac://）を LaunchServices に知らせる
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_DIR/ne.app" || true
 sed "s|@APP@|$APP_DIR/ne.app|" scripts/ne-launcher.zsh > "$INSTALL_DIR/ne"
+# 起動中の ne を MCP のツールとして見せる（AD-3）。Claude Code には: claude mcp add ne -- "$INSTALL_DIR/ne-mcp"
+swift build -c release --product ne-mcp >/dev/null && cp "$(swift build -c release --show-bin-path)/ne-mcp" "$INSTALL_DIR/ne-mcp"
 chmod +x "$INSTALL_DIR/ne"
 echo "OK: $APP_DIR/ne.app"
 echo "OK: $INSTALL_DIR/ne"
+echo "OK: $INSTALL_DIR/ne-mcp（Claude Code への登録: claude mcp add ne -- $INSTALL_DIR/ne-mcp）"
 case ":$PATH:" in *":$INSTALL_DIR:"*) ;; *) echo "WARN: $INSTALL_DIR が PATH にありません" ;; esac

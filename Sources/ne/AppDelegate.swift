@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var allViews: [FrameView] { frameWindows.values.map(\.view) }
     /// プレビューの窓（バッファごと）
     private var previews: [ObjectIdentifier: PreviewWindow] = [:]
+    /// 外からコマンドを受ける口（AD-3。ne-mcp がつなぐ）
+    private var remote: RemoteServer?
     private var pendingFiles: [OpenRequest] = []
     private var launched = false
 
@@ -127,6 +129,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             scripting.load(initURL)
         }
 
+        // 外からコマンドを受ける口（~/.ne/ne.sock。撮影・検証では NE_SOCKET で場所を指定したときだけ）
+        let sockPath = env["NE_SOCKET"] ?? (snapshotMode ? nil
+            : FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ne/ne.sock").path)
+        if let sockPath, editor.boolOption("remote-enabled") || env["NE_SOCKET"] != nil {
+            let r = RemoteServer(editor: editor, path: sockPath)
+            do { try r.start(); remote = r } catch { editor.message("外からの口を開けません: \((error as? EditorError)?.message ?? "\(error)")") }
+        }
+
         // コマンドラインで渡されたファイル（+行 で行を指定。-NSxxx などのフラグは飛ばす）
         let args = Editor.openRequests(fromArguments: Array(CommandLine.arguments.dropFirst()),
                                        cwd: FileManager.default.currentDirectoryPath)
@@ -233,6 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidBecomeActive(_ note: Notification) { view?.refresh() }
 
     func applicationWillTerminate(_ note: Notification) {
+        remote?.stop()
         if view?.controlsInputSource == true { InputSource.sync(wantsASCII: false) }
     }
 

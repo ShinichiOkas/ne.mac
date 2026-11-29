@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "ne", targets: ["ne"]),
+        .executable(name: "ne-mcp", targets: ["ne-mcp"]),
     ],
     targets: [
         // エディタの中核（AppKit に依存しない。テスト対象）
@@ -25,5 +26,7 @@ let package = Package(
         .executableTarget(name: "ne-bench", dependencies: ["NECore"]),
         // 画面なしで M-x ai を走らせる（検証・自動化）
         .executableTarget(name: "ne-agent", dependencies: ["NECore", "NEScript", "NEAssist"]),
+        // 起動中の ne を MCP のツールとして見せる（AD-3。~/.ne/ne.sock につなぐ）
+        .executableTarget(name: "ne-mcp"),
     ]
 )

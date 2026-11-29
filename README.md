@@ -48,6 +48,7 @@ ne ~/work               # ディレクトリは Dired
 | 設定画面 | M-x customize（または ⌘,）: *Customize* に設定項目と顔（色）を並べる。RET で変える（t/nil は切り替え、顔は「fg=#c03030 bold」）、C-c C-c で ~/.ne/custom.json に保存、r で既定に戻す。各項目に 既定・変更（未保存）・保存済み を表示。customize-group / customize-option で絞る |
 | フレーム | C-x 5 2（新しい macOS の窓）・C-x 5 0（閉じる）・C-x 5 1（これだけ残す）・C-x 5 o（次へ。⌘` も）・C-x 5 f / C-x 5 b / C-x 5 d（新しい窓でファイル・バッファ・Dired）。窓の分割（C-x 2 など）はフレームごと。赤いボタンはフレームが複数ならその窓だけ閉じる |
 | AI | M-x ai: やってほしいことを書くと、AI が ne のコマンドをツールとして呼びながら進める（AD-2。経過は *AI*、C-g で止める）。提供元は ollama（既定 gemma4:31b-cloud）・anthropic・openai・grok。指示とツールの組は JS（ne.defineAIPreset・Resources/modes/ai-presets.js・ai-preset）。大きなファイルは部分ごとに: search-lines・buffer-lines・apply-patch（unified diff）・replace-text・create-file。ne の拡張も作れる（load-file・ne.setTimeout・ne.setBufferText）。例: gemma4:31b が独力で M-x hanoi を作った・5 万行のファイルの 1 行を直した（docs/examples）。画面なしで swift run ne-agent <dir> "<依頼>" |
+| 外から（AD-3） | 起動中の ne は ~/.ne/ne.sock でコマンドを受ける。ne-mcp（install.sh が ~/.local/bin に置く）が MCP として取り次ぐので、Claude Code などから開いているバッファを読める（claude mcp add ne -- ~/.local/bin/ne-mcp）。既定は読むだけ、M-x set-option remote-allow-write t で書き換えも |
 | マクロ | C-x ( / C-x ) / C-x e（続けて e で繰り返し、C-u 0 で誤りが出るまで）、C-u C-x ( で足す、F3 / F4。M-x describe-kbd-macro で中身（コマンドと引数の列）、M-x name-last-kbd-macro でコマンドにする（AI のツールにもなる。~/.ne/macros.json に保存し、起動時に戻る）。M-x list-kbd-macros・delete-kbd-macro |
 | IME | ESC・C-x などの前置きキーの直後の 1 打は IME を通さず英字のキーとして受ける（IME オンのままで ESC x が M-x）。M-x の入力中は入力ソースを英字に切り替え、終われば戻す |
 | 窓 | C-x 2 C-x 3 C-x o C-x 0 C-x 1 |

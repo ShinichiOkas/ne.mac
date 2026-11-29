@@ -85,7 +85,7 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 - isearch は `search-forward` / `re-search-forward`、query-replace は応答の列ごと `query-replace {from, to, answers}` として記録され、再生で同じ結果になる
 - `name-last-kbd-macro` で名前を付けると、そのままコマンドになり、`commandSchemas` に載る（AI のツール）
 
-## AD-3 ne は MCP サーバーになる。クライアントは外に置く（2026-11-28 師匠・後回し）
+## AD-3 ne は MCP サーバーになる。クライアントは外に置く（2026-11-28 師匠・2026-11-29 実装「その形でAD-3を進めて」）
 
 **師匠の言葉（原文）**: 「なるほど、neをMCPサーバーにするのはありかも、その場合のクライアントを外部に実装する感じね？そう言うことにして後回しにしておくと言うのはあり」
 
@@ -103,6 +103,12 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 - 外のクライアントから届くには、ne は常駐している側なので stdio ではなく待ち受けの口（Unix ドメインソケットか localhost の HTTP）が要る。stdio しか話せないクライアント向けには、つなぐだけの小さな中継の実行ファイルを置く
 - 書き込み系のツールを外から呼ばせるときの承認は、ne の画面（ミニバッファ）で尋ねる
 - MCP の実装はネイティブ（外部パッケージを入れない方針）
+
+### 実装（2026-11-29）
+- 師匠の問い「今開いてるneのバッファってあなたから参照できる？」から。推奨の形（ソケット＋ MCP・既定は読むだけ）に「その形でAD-3を進めて」
+- **ne.app**（`NECore/RemoteServer.swift`）: `~/.ne/ne.sock`（0600・ディレクトリ 0700）で 1 行 1 JSON を受ける。`{"command", "args"}` でコマンドを呼び、`{"method": "tools"}` で呼べるコマンドの宣言（commandSchemas）を返す。既定は読むだけの 24 コマンド（buffer-list・buffer-lines・search-lines など）。`remote-allow-write` が t なら書き換えるコマンドも（終了・API キーなどは常に閉じる）。`remote-enabled` で開くかを決める。撮影・検証では `NE_SOCKET` を与えたときだけ
+- **ne-mcp**（`Sources/ne-mcp`）: 標準入出力の MCP サーバー（JSON-RPC 1 行 1 メッセージ）。initialize・tools/list・tools/call を ne のソケットへ取り次ぐ。ne が起動していなければそう答える。`install.sh` が `~/.local/bin/ne-mcp` に置く
+- Claude Code への登録: `claude mcp add ne -- ~/.local/bin/ne-mcp`
 
 ## AD-4 バッファの中でターミナルが動き、その中で Coding agent が動く（2026-11-28 師匠・確定）
 

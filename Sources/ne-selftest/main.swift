@@ -1831,5 +1831,55 @@ do {
     LLMSettings.provider = savedP; LLMSettings.setModel(savedM == LLMProvider.ollama.defaultModel ? "" : savedM, for: .ollama)
 }
 
+// MARK: AD-3: 外からコマンドを受ける口（Unix ソケット）
+do {
+    let e = Editor()
+    e.currentBuffer.setText("alpha\nbeta\ngamma\n")
+    let path = NSTemporaryDirectory() + "ne-sock-\(getpid()).sock"
+    let srv = RemoteServer(editor: e, path: path)
+    func ask(_ o: [String: Any]) -> [String: Any] {
+        let d = srv.handle(try! JSONSerialization.data(withJSONObject: o))
+        return (try? JSONSerialization.jsonObject(with: d) as? [String: Any]) ?? [:]
+    }
+    let tools = (ask(["id": 1, "method": "tools"])["result"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+    check(tools.contains("buffer-lines") && tools.contains("buffer-list") && !tools.contains("insert") && !tools.contains("shell-command"),
+          "read-only tools by default (\(tools.count))")
+    let r1 = ask(["id": 2, "command": "buffer-lines", "args": ["start": 2, "count": 1]])
+    check(r1["ok"] as? Bool == true && (r1["result"] as? String ?? "").contains("2| beta"), "buffer-lines via remote")
+    let r2 = ask(["id": 3, "command": "insert", "args": ["text": "x"]])
+    check(r2["ok"] as? Bool == false && (r2["error"] as? String ?? "").contains("remote-allow-write") && e.currentBuffer.string.hasPrefix("alpha"),
+          "write command refused by default")
+    _ = try? e.call("set-option", ["name": "remote-allow-write", "value": true])
+    let r3 = ask(["id": 4, "command": "insert", "args": ["text": "x"]])
+    check(r3["ok"] as? Bool == true && e.currentBuffer.string.contains("x"), "write allowed when enabled")
+    check(ask(["id": 5, "command": "save-buffers-kill-terminal"])["ok"] as? Bool == false, "never-commands stay closed")
+    check(ask(["id": 6, "command": "no-such"])["ok"] as? Bool == false && ask(["bad": 1])["ok"] as? Bool == false, "errors")
+    _ = try? e.call("set-option", ["name": "remote-allow-write", "value": false])
+    // 本物のソケットで往復（依頼は別の糸から。ne の側は main で受ける）
+    do {
+        try srv.start()
+        let attrs = try? FileManager.default.attributesOfItem(atPath: path)
+        check((attrs?[.posixPermissions] as? NSNumber)?.intValue == 0o600, "socket is owner-only")
+        var got = ""
+        DispatchQueue.global().async {
+            let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+            var addr = sockaddr_un(); addr.sun_family = sa_family_t(AF_UNIX)
+            withUnsafeMutableBytes(of: &addr.sun_path) { p in for (i, b) in Array(path.utf8).enumerated() { p[i] = b } }
+            _ = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
+            let req = Array("{\"id\":9,\"command\":\"buffer-list\"}\n".utf8)
+            _ = write(fd, req, req.count)
+            var buf = [UInt8](repeating: 0, count: 4096)
+            let n = read(fd, &buf, buf.count)
+            close(fd)
+            let s = n > 0 ? String(decoding: buf[0..<n], as: UTF8.self) : ""
+            DispatchQueue.main.async { got = s.isEmpty ? "(empty)" : s }
+        }
+        wait({ !got.isEmpty }, 5)
+        check(got.contains("\"ok\":true") && got.contains("*scratch*"), "socket round trip (\(got.prefix(80)))")
+        srv.stop()
+        check(!FileManager.default.fileExists(atPath: path), "socket removed on stop")
+    } catch { check(false, "socket start: \(error)") }
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
