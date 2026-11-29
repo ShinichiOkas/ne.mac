@@ -384,6 +384,7 @@ nem 本体（待ち受け）と nem-mcp（接続）は、次の同じ規則で�
 
 ## 7. 未決・気になる点（ソースから）
 
+- 2026-11-30 に nem.mac で直した: `M-x ai` のツールも never を当てる（`call-command` の中の名前にも）・ツールの結果の文字列の規則（文字列はそのまま・null は `ok`・一番外の真偽は `true`／`false`）を nem-mcp と `M-x ai` で同じにした（ai.md §5.4・commands.md §3.3）。
 - 2026-11-29 に nem.mac で直した（この章は直した後の振る舞いを書いている）: `call-command` で包むと never のコマンドが通った／生きているソケットを二つ目の nem が奪った／整数でない数の `args` が黙って `{}` になった／nem-mcp が真偽を `1`・`0` の文字で返した（いまは `true`・`false`）。
 - 2026-11-29 に直した（中核の不具合）: `buffer-string` は読むだけなので readCommands に入れた。`describe-command` は外から呼ぶと窓を変えずに説明の文を返す（以前は `*Help*` を出して窓を分けた。commands.md §11.4）。
 - **`sleep-for` の秒数**: ソケットの特別扱いは `seconds` を整数としてだけ読む（`1.5` は `1` 秒）。

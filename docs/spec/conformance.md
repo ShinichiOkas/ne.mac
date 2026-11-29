@@ -184,7 +184,7 @@ nem.mac の実行器は `swift run nem-spec --conformance [ディレクトリ]` 
 | 17-remote-protocol | 外部操作の口: 1 行 1 JSON の応答の形・既定は読むだけ・`call-command` で包んでも never を通さない・整数でない数は誤り（数の検査は許可の後） |
 | 18-js-api | JS の API: `nem` と `ne` は同じ・`platform`・`call`・`defineCommand`・例外の伝わり方 |
 | 19-keys | キーの処理: ESC は Meta の前置き・前置きの途中の C-g・`M-C-` の正規化・モードの 1 文字キー（IME の経路） |
-| 20-macros-isearch | マクロ: isearch の結果は `search-forward {string, count}` で記録する・isearch の中の C-g は検索を取り消すだけで何も記録しない |
+| 20-macros-isearch | マクロ: isearch の結果は `search-forward {string, count}` で記録する・isearch の中の C-g は検索を取り消すだけで何も記録しない・向きを替えた検索は再生して同じ位置に着く 2 つの呼び出しで記録する（2026-11-30） |
 | 21-search-case | 大文字小文字: 小文字だけなら区別しない・大文字があれば区別する・エスケープの文字（`\S`・`\W`）は数えない |
 
 ### これから足す台本（未着手）

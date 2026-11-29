@@ -144,7 +144,7 @@ HTTP の誤り（**必須**: 文言を揃える。誤りの文言は commands.md
 ### 2.4 秘密の扱い（必須）
 
 - 鍵の値は画面・ログ・`*AI*`・メッセージに出さない。入力はミニバッファの秘密入力（伏せ字）で受ける。
-- `llm-set-api-key` は外（ソケット・MCP）から呼べない（remote-mcp.md の neverCommands）。
+- `llm-set-api-key` は外（ソケット・MCP）からも `M-x ai` のツールからも呼べない（remote-mcp.md の neverCommands。§5.4）。
 - 鍵を設定項目（`custom.json`）や `llm.*` の設定に置かない。
 
 ---
@@ -321,10 +321,11 @@ loop:
 
 ### 5.4 ツールの実行（必須）
 
+- 呼ばれた名前が never（remote-mcp.md の neverCommands: `save-buffers-kill-terminal`・`llm-set-api-key`・`ui-key-event`・`ui-mouse-event`）なら、呼ばずに結果 `ERROR: <名前> は AI のツールからは呼べません`（is_error）。`call-command` で包んだときは中の `name` に当てる（外の口と同じく包んで通さない）。組のツールに never の名前を書いても、ツールの一覧から外す（2026-11-30 に直した。W-17 の前半）。
 - 呼ばれた名前が組のツールに無ければ、結果 `ERROR: <名前> はツールにありません（call-command で名前を指定して呼べます）`（is_error）。
 - `sleep-for` は**エディタを止めずに** `seconds` 秒（整数・0〜10 に丸める・省略 1）待ってから結果 `ok` を返し、次のツールへ進む（待つあいだもタイマー・アニメーションが動く）。
 - それ以外は非対話で実行する（`Editor.call`。引数の検査は登録簿と同じ）。
-  - 戻り値が文字列 → そのまま。`null` → `ok`。その他 → JSON（キーを整列）。
+  - 戻り値が文字列 → そのまま。`null` → `ok`。一番外の真偽 → `true`／`false`。その他 → JSON（キーを整列）。nem-mcp のツールの結果の text と同じ規則（commands.md §3.3。2026-11-30 に直した。以前は一番外の真偽を `t`／`nil` と書いた）。
   - 誤り → `ERROR: <誤りの文>`（is_error）。
 - 結果が 8000 文字を超えたら先頭 8000 文字＋`…（<全体> 文字のうち 8000 文字）`。
 - 引数のオブジェクトが値に変換できない（整数でない数を含むなど）ときは、そのツールを呼ばずに、結果 `ERROR: 引数が読めません（数は整数だけ）: <引数>`（is_error）を返す（**必須**。黙って `{}` にしない。モデルが言い直せるように）。
@@ -458,6 +459,7 @@ swift run nem-agent ~/work/demo "hello.js を作って load-file で読み込ん
 - **`*AI*` の結果欄**: 成功の前置き `→ ` の後に改行が入り、コードブロックが次の行から始まる（書式の現状として記した）。
 - 引数の変換の失敗が黙って `{}` になっていたのは、2026-11-29 に直した（ソケットも同じ）。
 - **単発（M-x llm）と ai の anthropic の要求が違う**: 単発だけ `anthropic-beta`・`fallbacks` を付ける。揃えるかは未決（W-20 の細かいもの）。
-- **`M-x ai` は never を当てない**: ソケットは `call-command` の中の名前にも許可を当てるが（remote-mcp.md）、`M-x ai` は組のツールに無い名前でも `call-command` で呼べ、`save-buffers-kill-terminal`・`llm-set-api-key` などの never のコマンドにも届く。非同期のツール（`grep`・`shell-command` の待ちなど）が終わったときに書き込む対象のバッファも決めていない。どちらも未決 W-17。
+- ~~`M-x ai` は never を当てない~~ → 2026-11-30 に直した（§5.4）。`call-command` の中の名前にも当てる。ツールの結果の一番外の真偽も nem-mcp と同じ `true`／`false` にした。
+- **非同期のツール**（`grep`・`shell-command` の待ちなど）が終わったときに書き込む対象のバッファを決めていない。未決 W-17（後半）。
 - `nem-agent` は時間切れでも終了コード 0。自動化で使うなら区別したい（未決。W-20 の細かいもの）。
 - 既定モデル（openai・gemini・grok）はソースの注記どおり未実測。

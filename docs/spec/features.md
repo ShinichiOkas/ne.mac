@@ -256,7 +256,7 @@ Grep finished with 1 match found at 2026-11-29 10:30:00
 |---|---|---|
 | `start-kbd-macro` | `C-x (`（`C-u C-x (` で `append: true`） | 記録を始める。記録中なら誤り「`Already defining keyboard macro`」。`append` なら最後のマクロの後ろに足す。エコー「`Defining kbd macro...`」／「`Appending to kbd macro...`」 |
 | `end-kbd-macro` | `C-x )` | 記録を終え、最後のマクロにする。戻り値は記録したコマンドの数。記録中でなければ誤り「`Not defining kbd macro`」 |
-| `call-last-kbd-macro` | `C-x e` | 最後のマクロを `count` 回流す。続けて **`e` だけ** を打つともう一度（前置キーの途中でないとき）。エコー「`(Type e to repeat macro)`」 |
+| `call-last-kbd-macro` | `C-x e` | 最後のマクロを `count` 回流す。続けて **`e` だけ** を打つともう一度（前置キーの途中でないとき）。エコー「`(Type e to repeat macro)`」。`e` の待ちとエコーは対話で呼んだときだけ（外の口・JS・call からは立てない。2026-11-30 に直した） |
 | `kmacro-start-or-end` | `<f3>` | 記録していなければ始め、記録中なら終える |
 | `kmacro-end-or-call-macro` | `<f4>` | 記録中なら終え、そうでなければ最後のマクロを `count` 回流す |
 | `name-last-kbd-macro` | なし | 最後のマクロに名前 `name` を付けてコマンドにし、すぐ保存する |
@@ -268,7 +268,7 @@ Grep finished with 1 match found at 2026-11-29 10:30:00
 **記録の規則**（必須。AD-2）
 - 記録するのは「対話で実行された、記録してよい（recordable）コマンドの、いちばん外側の呼び出し」を `{name, args}` で。`args` は**解決済みの値**で、既定値と同じ引数は入れない。ミニバッファで集めた値は引数として記録する（ミニバッファの中の打鍵は記録しない）。前置引数は `count` などの引数になる。
 - 続けて打った 1 文字ずつの `self-insert-command`（どちらも `count` が 1）は 1 つにまとめる: `{name: "self-insert-command", args: {text: "abc"}}`。
-- isearch は結果を `search-forward {string, count}`／`search-backward`（正規表現なら `re-search-forward {regexp, count}`／`re-search-backward`）として記録する。`count` は C-s／C-r で進んだ回数＋1（1 なら省く）。失敗したまま抜けた検索は記録しない。
+- isearch は結果を `search-forward {string, count}`／`search-backward`（正規表現なら `re-search-forward {regexp, count}`／`re-search-backward`）として記録する。記録は始めた位置から再生して抜けた時点のポイントに着く形: 最後の向きで n 回で着けば `count: n`（1 なら省く）の 1 つ、向きを替えて始めた位置の反対側にいる（一周した）なら「逆の向きで一致の向こうの端まで k 回」と「最後の向きで 1 回」の 2 つ（commands.md §9.3。2026-11-30 に直した。以前は `C-s foo C-s C-r` が `search-backward {count: 2}` になり、再生で別の所へ着いた）。失敗したまま抜けた検索は記録しない。
 - query-replace は応答の列ごと `query-replace {from, to, answers}`（正規表現は `query-replace-regexp`）として記録する（§8）。
 - マクロの記録・再生のコマンド自身、状態を読むだけのコマンド、M-x・C-g・前置引数・isearch の入口は記録しない（recordable: false の一覧は `generated/commands.md` の `rec` 列）。
 - 再生中に流れたコマンドは記録しない（マクロの中でマクロを流しても二重に記録しない）。
@@ -383,7 +383,7 @@ M-x name-last-kbd-macro で名前を付けるとコマンドになる。
 
 - そのほかの 1 文字は鳴らして無視する。そのほかのキー（修飾付きなど）は置換を終えてから、そのキーを普通に処理する。
 - エコー: 「`Query replacing [regexp ]<from> with <to>: (? for help)`」、終わりに「`Replaced N occurrence(s)`」（1 なら単数）。最初の一致が無ければ「`Replaced 0 occurrences`」。
-- 終えた後のポイント（必須）: `!`・`.`・`,` で終えたら最後に置き換えた所の後ろ。`q`・`RET` で終えたらいまの一致の後ろ（始めた位置には戻らない）。応答が尽きて終えたときは、その時点の一致の後ろ。最後の一致を `y` で置き換えて一致が尽きたときは、目印の規則（concepts.md §3.5）で置き換えた文字列の頭になる（nem.mac の現状。Emacs は後ろ。W-16）。
+- 終えた後のポイント（必須）: `!`・`.`・`,` で終えたら最後に置き換えた所の後ろ。`q`・`RET` で終えたらいまの一致の後ろ（始めた位置には戻らない）。応答が尽きて終えたときは、その時点の一致の後ろ。最後の一致を `y` で置き換えて一致が尽きたときも、置き換えた文字列の後ろ（Emacs と同じ。2026-11-30 に直した。以前は目印の規則で置き換えた文字列の頭になった）。
 - 対話で終えたら、`{name: "query-replace"|"query-replace-regexp", args: {from, to, answers: "<記録した文字の列>"}}` として記録の口へ流す（マクロ・AD-2）。
 - 読み取り専用のバッファでは尋ねる前に誤り `Buffer is read-only: <名前>`。対話の始まりはコマンドの共通の手順を通り（取り消しの区切り）、対話の全体が 1 回の `undo` で戻る（commands.md §6.1。2026-11-29 に直した）。
 - 構造化の呼び出し: `answers` の文字を順に流す。尽きて置換が続いていれば、そこで終える（残りは置き換えない）。
@@ -568,7 +568,7 @@ isearch・`search-forward` 系・`query-replace`・正規表現（`re-search-*`�
 
 **振る舞い**（必須）
 - `describe-key`／`describe-key-briefly`: 次に打つキー列を読む（前置キーなら続きを待ち、エコーに `… C-x-` と出す。`C-g` ならやめる）。打鍵の引き方は `handleKey` と同じ（ESC を Meta に畳む・ミニバッファ → 端末 → マイナー → メジャー〈子→親〉→ 全体。keys.md §8.2。2026-11-29 に直した）。割り当てが無い 1 文字の普通の文字は `self-insert-command`。結果: エコー「`<キー> runs the command <名前>`」か「`<キー> is undefined`」。`describe-key` は加えて `describe-command` の内容を `*Help*` に出す。
-- `where-is`（引数 `name`）: 戻り値はキー列（例 `"C-x C-f"`）か `null`。引く順はメジャーモードの連なり（子→親）→ 全体で、最初の 1 つ（キーマップの中はキー名の文字の順。マイナー・ミニバッファ・端末は見ない。commands.md §11.5）。エコー「`<名前> is on <キー>`」か「`<名前> is not on any key`」。無いコマンドは誤り「`<名前> は定義されていません`」。
+- `where-is`（引数 `name`）: 戻り値はキー列（例 `"C-x C-f"`）か `null`。いまのバッファで実際に効くキーだけ: キーを引く順（ミニバッファ → 端末 → マイナーモード → メジャーモードの子→親 → 全体）に候補を並べ、引き直して同じコマンドになる最初の 1 つ（キーマップの中はキー名の文字の順。ほかのキーマップが先に取る隠された割り当ては返さない。2026-11-30 に直した。commands.md §11.5）。エコー「`<名前> is on <キー>`」か「`<名前> is not on any key`」。無いコマンドは誤り「`<名前> は定義されていません`」。
 - `describe-command`（引数 `name`）: 説明の文（string）を返す。対話で呼んだとき（`<f1> x`・M-x・マクロの再生）だけ同じ文を `*Help*` にも出し、外の口・JS からは窓を変えない。文の書式（文法）は commands.md §11.4（必須）。
 - `describe-option`（引数 `name`）: `*Help*` に `<名前>  (<型>・<全体|バッファごと>・<群>)`・`値:`・`既定値:`・説明・変え方。
 - `apropos-command`（引数 `pattern`。ICU の正規表現、§11 の大小の規則）: **実装済みの**コマンドのうち、名前か説明に一致するものを名前順に `*Apropos*` に並べ（各 `名前  (キー)` と説明の 1 行目）、名前の配列を返す。
@@ -919,7 +919,7 @@ main.swift: 9-11 行目 / 全 340 行
  }
 ```
 
-**`replace-text`**（必須）: 引数 `old`（複数行可）・`new`・`all`（既定 false）。`old` と**文字単位で完全に一致**する所を頭から重ならないように数える。0 か所は誤り「`old に合う所がありません（空白・字下げまで同じに。buffer-lines で今の中身を確かめる）`」。2 か所以上で `all` が偽なら書き換えず誤り「`old に合う所が N か所あります（3 行目・9 行目…）。前後の行を含めて 1 か所に絞るか、all: true`」（行は 10 個まで）。置き換えたら `ok: N か所（3 行目・…）`（行は置き換えた後のバッファで引く。`all` で改行の数が変わるとずれるバグがある＝concepts.md §14 の 10）。1 回の取り消しで戻せる。空の `old` は誤り「`old が空です`」。当てた後のポイントは目印の規則（concepts.md §13.2）。
+**`replace-text`**（必須）: 引数 `old`（複数行可）・`new`・`all`（既定 false）。`old` と**文字単位で完全に一致**する所を頭から重ならないように数える。0 か所は誤り「`old に合う所がありません（空白・字下げまで同じに。buffer-lines で今の中身を確かめる）`」。2 か所以上で `all` が偽なら書き換えず誤り「`old に合う所が N か所あります（3 行目・9 行目…）。前後の行を含めて 1 か所に絞るか、all: true`」（行は 10 個まで）。置き換えたら `ok: N か所（3 行目・…）`（行は置き換えた後のバッファでの各置き換えの頭の行。2026-11-30 に直した。以前は `all` で改行の数が変わるとずれた。concepts.md §13.2）。1 回の取り消しで戻せる。空の `old` は誤り「`old が空です`」。当てた後のポイントは目印の規則（concepts.md §13.2）。
 
 **`create-file`**（必須）: 引数 `path`・`text`。`find-file` と同じ規則で開き（無ければ新しいバッファ）、中身を `text` で置き換えて保存し、そのバッファに切り替える。文字コードは既存のファイルならその coding、新しいファイルは UTF-8・LF。戻り値 `ok: N 行を <パス> に保存`。
 
@@ -936,6 +936,8 @@ main.swift: 9-11 行目 / 全 340 行
 ## 気になる点（ソースで見つけたもの。仕様にはしていない）
 
 2026-11-29 に次のものを直し、上の各節に直した後の振る舞いを書いた: apply-patch の `---`／`+++` の行（§21）・apply-patch のずれ（§21）・構造化の grep の `directory`・時間切れ・件数（§3）・正規表現のエスケープと大小の区別（§11）・`shell-command` の `timedOut`（§4）・compile の出力の読み方（§2）・list-buffers の `RET`・`f` と名前の幅（§20）・fill-paragraph の接頭辞（§13）。
+
+2026-11-30 に次のものを直し、上の各節に直した後の振る舞いを書いた: query-replace の最後の `y` の後のポイント（§8）・isearch の向き替えの記録（§5）・外の口から呼んだ `call-last-kbd-macro` の `e` の待ち（§5）・where-is のキーの選び方（§15）・replace-text の `all` の行番号（§21）・revert-buffer が保存の文字コードの指定を消す（files-state.md §3.6）。
 
 残るもの:
 

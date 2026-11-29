@@ -166,7 +166,7 @@ Param {
 | registry.json | 整形（2 字の字下げ・`"鍵" : 値`） | 鍵の文字の順 | `\/` にエスケープする（Foundation の既定） | エスケープしない | `generated/registry.json` | 参考（spec-diff は値で比べる） |
 
 - 正規形での値の書き方: 文字列は JSON の文字列（`"`・`\`・制御文字だけをエスケープ）、整数は十進、真偽は `true`／`false`、null は `null`。
-- 例外（一番外が配列・オブジェクトでない値の正規形）: 文字列は JSON の文字列（`"…"`）、整数は十進、**真偽は `t`／`nil`、null は `nil`**（§3.1 の `description` と同じ）。配列・オブジェクトの中の真偽・null は `true`／`false`／`null`。describe-command の既定値の表示（§11.4）や `M-x ai` のツールの結果（一番外の真偽が `t`／`nil`）はこの規則に従う。nem-mcp のツールの結果の text は一番外の真偽を `true`／`false`、null を `ok` と書く（remote-mcp.md）。**この食い違いは nem.mac の現状**で、両版とも同じにする（揃える方向は W-20）。
+- 例外（一番外が配列・オブジェクトでない値の正規形）: 文字列は JSON の文字列（`"…"`）、整数は十進、**真偽は `t`／`nil`、null は `nil`**（§3.1 の `description` と同じ）。配列・オブジェクトの中の真偽・null は `true`／`false`／`null`。describe-command の既定値の表示（§11.4）はこの規則に従う。**ツールの結果の文字列**（nem-mcp の text と `M-x ai` のツールの結果。同じ規則）は別で、文字列はそのまま（引用しない）、null は `ok`、一番外の真偽は `true`／`false`、ほかは詰めた JSON（remote-mcp.md・ai.md）。2026-11-30 に直した（以前は `M-x ai` だけ一番外の真偽を `t`／`nil` と書いていた）。
 - **ツールの宣言（schema）**（§3.2）: `required` は**空でも必ず付ける**（`"required": []`）。既定値が null の引数は `default` を**省く**。型が `any` の引数は `type` を省く。`description` は doc（`returns` があれば `\n戻り値: <returns>` を足す）。これらは必須（ツール定義が describe-command の文と MCP の tools/list にそのまま出るため）。
 - registry.json の `params[].default` は、宣言に既定値があれば null でも出す（`"default": null`＝省略可で値なし）。既定値の無い必須の引数は `default` の鍵を持たず `"required": true`。
 
@@ -368,9 +368,13 @@ Param {
 
 - **必須**: **インクリメンタル検索**（`C-s`・`C-r`・`C-M-s`・`C-M-r`）は、途中経過ではなく、**抜けたときの結果**を 1 つの呼び出しとして記録する。
   - 一致していて（失敗中でなく）、文字列が空でないときだけ記録する。`C-g` でやめた・一致しないまま抜けたときは記録しない。
-  - 名前: 前向き `search-forward`・後ろ向き `search-backward`。正規表現は `re-search-forward`・`re-search-backward`。抜けた時点で向いていた方向で決める。
-  - 引数: 文字列は `string`（正規表現は `regexp`）。同じ向きで `C-s`（`C-r`）を重ねて次の一致へ進んだ回数 n が 1 以上なら `count: n + 1`。向きを替えた打鍵（`C-s` の途中の `C-r`）は n を増やさず、0 にも戻さない（例: `C-s foo C-s C-r RET` → `search-backward {"count": 2, "string": "foo"}`。打鍵と合わないことがある＝nem.mac の現状。直すなら W-16 と一緒に）。
-  - 例: `C-s two RET` → `search-forward {"string": "two"}`。`C-s two C-s C-s RET` → `search-forward {"count": 3, "string": "two"}`。`C-M-s t.o RET` → `re-search-forward {"regexp": "t.o"}`。
+  - 名前: 前向き `search-forward`・後ろ向き `search-backward`。正規表現は `re-search-forward`・`re-search-backward`。
+  - 記録は**検索を始めた位置から再生して、抜けた時点のポイントに着く**呼び出しにする（2026-11-30 に直した。以前は向きを替えた打鍵を数えず、`C-s foo C-s C-r RET` が `search-backward {"count": 2}` になって再生で別の所へ着いた）。次の順で決める。各「1 回」は `search-*`／`re-search-*` の本体と同じ規則（前向きは一致の後ろへ、後ろ向きは一致の頭へ。正規表現の空の一致は 1 文字進める）で数える。
+    1. 抜けた時点の向き d で、始めた位置から n 回探すとポイントに着くなら、`d の名前 {string, count: n}` の 1 つ（n が 1 なら `count` を省く）。
+    2. 着かない（向きを替えて始めた位置の反対側の一致にいる・端で一周した）なら、逆の向きで、いまの一致の向こうの端（d が後ろ向きなら一致の後ろ、前向きなら一致の頭）まで k 回探し、そこから d で 1 回探してポイントに着くなら、`逆の向きの名前 {count: k}` と `d の名前 {}` の 2 つ。
+    3. どちらでも着かなければ、d で `count: n + 1`（n は同じ向きで重ねた回数。打鍵のまま）。
+  - 引数: 文字列は `string`（正規表現は `regexp`）。
+  - 例: `C-s two RET` → `search-forward {"string": "two"}`。`C-s two C-s C-s RET` → `search-forward {"count": 3, "string": "two"}`。`C-M-s t.o RET` → `re-search-forward {"regexp": "t.o"}`。`x foo y foo z foo` の頭で `C-s foo C-s C-r RET`（ポイントは 2 つ目の foo の頭）→ `search-forward {"count": 2, "string": "foo"}`・`search-backward {"string": "foo"}`。
   - 検索を `C-a` などのコマンドのキーで抜けたときは、検索の結果を記録してから、そのコマンドを記録する。
 - **必須**: **query-replace**（`M-%`・`C-M-%`）は、置換を終えたときに、**応答の列**ごと 1 つの呼び出しとして記録する。
   - `query-replace {"from": "two", "to": "2", "answers": "!"}`。`answers` は打った応答を 1 文字ずつ並べたもの: `y`（`SPC`・`y`）・`n`（`DEL`・`n`）・`!`・`.`・`,`・`^`・`q`（`RET`・`q`）。
@@ -396,7 +400,7 @@ Param {
   - `count` が 0 以下（`C-u 0 C-x e`）なら誤りが出るまでくり返す（上限 100000 回）。誤りで止まっても、それ自体は誤りにしない。
   - `count` が 1 以上なら、誤りが出たらそこで止め、誤りを返す。
   - マクロが空なら誤り `No kbd macro has been defined`。記録中に呼ぶと誤り `Can't execute anonymous macro while defining one`。
-  - 終えたら `(Type e to repeat macro)` を出し、**直後に `e` を打つと同じマクロをもう一度流す**。待ちの間の `e` は `call-last-kbd-macro` を run するが、記録しない（`recordable: false`）。ほかのキーは待ちを解くだけで飲み込まず、そのキーとして普通に処理・記録する。待ちは本体が立てるので、外の口から構造化で呼んだ後でも、利用者が次に打つ `e` でマクロが流れる（nem.mac の現状）。
+  - 終えたら `(Type e to repeat macro)` を出し、**直後に `e` を打つと同じマクロをもう一度流す**。待ちの間の `e` は `call-last-kbd-macro` を run するが、記録しない（`recordable: false`）。ほかのキーは待ちを解くだけで飲み込まず、そのキーとして普通に処理・記録する。待ちとエコーは**対話で呼んだとき**（キー・M-x。本体から見て calledInteractively）だけ立てる。外の口・JS・call（`kmacro-end-or-call-macro` の中を含む）から呼んだときは立てないので、利用者が次に打つ `e` は普通の文字になる（2026-11-30 に直した。以前は本体が常に立て、ソケットから呼んだ後に利用者の `e` でマクロが流れた）。
 - **必須**: 再生の中の呼び出しは call なので、前置引数・ミニバッファを使わず、記録もしない。また「直前のコマンド」（`lastCommand`）を変えない（いちばん外側は `call-last-kbd-macro`）。そのため、再生の中では連続 kill の結合・`yank-pop`・上下移動の桁の保持が、対話で打ったときと違う結果になりうる（nem.mac の現状。未決 W-16）。
 - **必須**: 再生の中の各呼び出しの前に取り消しの区切りが入る（呼び出しごとに 1 回）。
 
@@ -542,7 +546,7 @@ Param {
 - **必須**: `call-command {name, args}` は、名前のコマンドを `args`（既定 `{}`）で **call** し、その戻り値を返す。ツールの一覧に出していないコマンドを AI・MCP から呼ぶための口。
   - 自分自身は呼べない（誤り `call-command は入れ子にできません`）。
   - 無い名前は誤り `<name> は定義されていません（M-x apropos-command で探す）`。未実装は `未実装: <name>`。
-  - 記録しない。外の口（ソケット）は `call-command` 自身の許可（`write`）に加え、**中の `name` のコマンドにも同じ許可を当てる**。`never` のもの・`remote-allow-write` が nil のときの `write` のものは誤り `<name> は外からは呼べません`（2026-11-29 に直した。remote-mcp.md §2.4）。`M-x ai` のツールとして呼んだときに中の名前へ never を当てるかは未決 W-17。
+  - 記録しない。外の口（ソケット）は `call-command` 自身の許可（`write`）に加え、**中の `name` のコマンドにも同じ許可を当てる**。`never` のもの・`remote-allow-write` が nil のときの `write` のものは誤り `<name> は外からは呼べません`（2026-11-29 に直した。remote-mcp.md §2.4）。`M-x ai` のツールとして呼んだときも、中の名前が never なら誤り（ツールの結果 `ERROR: <name> は AI のツールからは呼べません`）。2026-11-30 に直した（W-17 の前半。ai.md §5.4）。
 
   ```json
   {"name": "call-command", "args": {"name": "goto-line", "args": {"line": 10}}}
@@ -586,8 +590,10 @@ Param {
 ### 11.5 where-is とキーの選び方 — 必須
 
 - `where-is {name}` は、そのコマンドのキーを 1 つ文字列で返す（無ければ null）。エコーは `<name> is on <キー>` か `<name> is not on any key`。
-- 選び方（`keysFor`。`describe-command` の「キー:」・`describe-key` の *Help* も同じ）: いまのバッファのメジャーモードのキーマップを子 → 親の順に、次に全体のキーマップを引き、**最初に見つかった 1 つ**。各キーマップの中は、キー名の文字の順に深さ優先でたどって最初に当たったもの（例 `forward-char` → `<right>`、`undo` → `C-/`、`set-mark-command` → `C-@`）。
-- マイナーモード・ミニバッファ・端末のキーマップは見ない。上位の割り当てで隠されたキーかどうかも検めない（nem.mac の現状）。
+- 選び方（`keysFor`。`describe-command` の「キー:」・`describe-key` の *Help*・`apropos-command`・`list-kbd-macros` も同じ）: **いまのバッファで実際に効くキーだけ**を返す（Emacs の where-is と同じ考え。2026-11-30 に直した。以前はメジャーモードと全体だけを見て、隠された割り当ても返した）。
+  1. キーを引く順（keys.md §4.2。ミニバッファにいればミニバッファ → 端末のバッファなら端末 → 入っているマイナーモード → メジャーモードの子 → 親 → 全体。ミニバッファにいるときはモードのキーマップを見ない）に、キーマップごとに、そのコマンドに割り当てた列をキー名の文字の順に深さ優先で並べる。
+  2. 並べた順に、その列をいまの状態で引き直し（handleKey と同じ `resolveBinding`）、**同じコマンドになる最初の 1 つ**を返す。ほかのキーマップが先に取る列（隠された割り当て）は飛ばす。端末の char モードでは `C-x`・`M-x`・`C-c` で始まる列だけが効く。
+  - 例: `forward-char` → `<right>`、`undo` → `C-/`、`set-mark-command` → `C-@`。`C-s` を取るマイナーモードが入っていれば `isearch-forward` は null。ミニバッファの外では `exit-minibuffer` は null、中では `C-j`。
 
 ---
 
@@ -601,3 +607,4 @@ Param {
 6. **再生の中で「直前のコマンド」が変わらない**（§9.5）。マクロの中の `C-k C-k` は kill ring でつながらず、`C-y M-y` の `M-y` は `Previous command was not a yank` になりうる。未決 W-16。
 7. ~~`describe-command` が窓を変える・`buffer-string` が `write`~~ → **2026-11-29 に直した**。`describe-command` は外の口・JS からは窓を変えずに説明の文を返す（§11.4）。`buffer-string` は `read` に入れた（remote-mcp.md）。
 8. **古いコメント**: Sources/NemCore/Editor.swift の `stateDirectory` の説明が `~/.ne` のまま（改名前の名残。振る舞いには影響しない）。
+9. ~~isearch の向き替えの記録が打鍵と合わない・外の口から呼んだ `call-last-kbd-macro` が `e` の待ちを立てる・where-is が隠された割り当てを返す・`M-x ai` が never を当てない・ツールの結果の一番外の真偽が口で違う~~ → **2026-11-30 に直した**（§9.3・§9.5・§11.5・§11.3・§3.3）。
