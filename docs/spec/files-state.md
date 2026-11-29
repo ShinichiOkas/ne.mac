@@ -44,9 +44,10 @@
 6. 外の口（`nem.sock`）を開く（設定項目 `remote-enabled` が t のとき）
 7. コマンドラインで渡されたファイルを開く（§4.3）
 
-- 2・3 で読めなかったものは、まとめてエコー領域に出す: 「`読めなかったもの: macros.json: <名前>, compile-commands.json`」「`custom.json: 型の合わない値を飛ばしました: tab-width`」（**推奨**）。
+- 2〜5 で起きた知らせは、起動の最後に **1 つにまとめて** エコー領域に出す（`／` でつなぐ。**推奨**）: 「`読めなかったもの: macros.json: <名前>, compile-commands.json`」「`custom.json: 型の合わない値を飛ばしました: tab-width`」「`JS の読み込みで誤り: …`」「`型の合わない設定の値を捨てました: <名前>（<値> は <型> ではない）`」。
+- 3 で取っておいた未登録の項目の値は、4・5 でその項目が宣言された時点で型を検め、合わなければ捨てる（全体の値からも保存済みの記録からも消える。**必須**）。
 - 読めないファイル（JSON でない・オブジェクトでない）は、その中身を使わずに続ける。ファイルが無いのは誤りではない（**必須**）。
-  （根拠: Sources/nem/AppDelegate.swift `applicationDidFinishLaunching`、Sources/NemScript/Scripting.swift `loadDirectory`）
+  （根拠: Sources/nem/AppDelegate.swift `applicationDidFinishLaunching`、Sources/NemScript/Scripting.swift `loadStartup`・`startupReport`・`loadDirectory`、Sources/NemCore/Options.swift `defineOption`）
 
 ### 1.4 `custom.json`（必須）
 
@@ -137,7 +138,7 @@
 
 ### 1.8 `nem.sock`（固有）
 
-- 外の口（AD-3。nem-mcp がつなぐ）。手順（プロトコル）は別の章で決める。ここでは置き場所だけ: macOS は `~/.nem/nem.sock`（0600）。環境変数 `NEM_SOCKET` で場所を変えられる。`remote-enabled` が nil なら開かない（変えたら起動し直す）。
+- 外の口（AD-3。nem-mcp がつなぐ）。手順（プロトコル）は別の章で決める。ここでは置き場所だけ: macOS は `~/.nem/nem.sock`（ソケットは 0600、ディレクトリは 0700 で作る）。環境変数 `NEM_SOCKET` で場所を変えられる。`remote-enabled` が nil なら開かない（変えたら起動し直す）。
 - `~/.nem` を持ち運ぶとき、`*.sock` は写さない（旧い名前からの引き継ぎもソケットは写さない）。
 - **Windows の案**: `%USERPROFILE%\.nem\nem.sock`（Windows 10 以降の AF_UNIX）か名前付きパイプ。**未決**。
   （根拠: Sources/nem/AppDelegate.swift、Sources/NemCore/RemoteServer.swift）
@@ -235,7 +236,7 @@ nem.win には旧い名前の利用者がいないので、この引き継ぎは
 
 - **`set-buffer-file-coding-system`**（`C-x RET f`。引数 `coding`・`eol`、どちらも省略可＝変えない）: 保存のときの coding を変え、バッファに変更の印を付ける（保存し直させるため）。`coding` を utf-8 以外にすると `bom` を外す。BOM を付ける手段はコマンドには**無い**（読んだファイルの BOM を保つだけ）。エコー「`Coding system: <name>`」。
   - 対話では 1 つの文字列で尋ねる（補完の候補 `utf-8`・`cp932`・`utf-8-unix`・`utf-8-dos`・`cp932-unix`・`cp932-dos`）。末尾 `-dos`／`-unix` を eol に、残りを coding に割る。例: `cp932-dos` → `{coding: "cp932", eol: "crlf"}`、`-unix` だけなら eol だけ。
-- **`revert-buffer-with-coding-system`**（`C-x RET r`。引数 `coding`）: ファイルを**その文字コードで**読み直す（判定しない。改行は §3.2 の 3 で判定し直す）。`eol` は対話で `-dos` を付けても使わない（無視される）。
+- **`revert-buffer-with-coding-system`**（`C-x RET r`。引数 `coding`、省略可）: `coding` を与えればファイルを**その文字コードで**読み直す（判定しない）。省略（または空の入力）なら §3.2 の順（UTF-8 → CP932）で**判定し直して**読む。改行はどちらでも §3.2 の 3 で判定し直す。`eol` は対話で `-dos` を付けても使わない（無視される）。
 - **`revert-buffer`**（special-mode の `g` も）: 一覧のバッファ（Dired・`*compilation*`・`*grep*`・`*Customize*`・`*Buffer List*`）ではそのバッファの読み直し方で作り直す。ファイルのバッファでは、**いまの文字コードを指定して**読み直す（UTF-8→CP932 の判定はし直さない）。編集は確かめずに捨てる。ポイントはできるだけ同じ位置（文字の番号を末尾で切る）に保つ。エコー「`Reverted <ファイル名> (<name>)`」。ファイルの無いバッファでは誤り「`このバッファは読み直せません`」。
 - **`describe-coding-system`**（引数なし）: 戻り値
 
@@ -342,7 +343,7 @@ nemac://open?path=<パーセント符号化した絶対パス>&line=<行>&column
 5. `[5/5] install`: nem.app を消してから写し、`lsregister -f` で URL スキームを登録。`nem` を置いて実行可能にする。`nem-mcp` は**上書きせず、消してから置く**（署名つきの実行ファイルを同じ場所へ上書きすると macOS が起動時に止める〈終了コード 137〉ため）。
 - 旧い名前で入れたもの（`ne.app`〈バンドル ID `app.ne.mac` を確かめてから〉・`ne`〈中に `nemac://` を含むものだけ〉・`ne-mcp`〈MCP の挨拶に名前 `ne` で答えるか、答えないもの〉）を片付ける。
 - 最後に `OK:` の行と、Claude Code への登録の例（`claude mcp add nem -- <dir>/nem-mcp`）を出す。置き先が PATH に無ければ `WARN`。
-- 必須の手順が失敗したら 0 以外で終わる（`set -euo pipefail`）。
+- 必須の手順（toolchain・稼働中の確認・selftest・nem.app のビルド）が失敗したら 0 以外で終わる（`set -euo pipefail`）。ただし nem-mcp を置く手順は `&&` の連なりなので、失敗しても止まらず `OK:` を出す（事実。気になる点 7）。
   （根拠: install.sh）
 
 ### 5.2 Windows: `install.bat`（案・固有）
@@ -371,5 +372,6 @@ CLAUDE.md の全プロジェクト共通の規則（install.bat の作法・exe 
 2. **docs/os-integration.md が古い**: URL スキームを「`ne://open?path=...&line=` ⬜ 優先」としているが、実装は `nemac://` で済んでいる。AppleScript の行の `nem.app/Contents/MacOS/ne`・`ne.sdef` も旧い名前。
 3. `describe-coding-system` の `name`（`utf-8-with-signature-unix` など）を `set-buffer-file-coding-system` に渡すと誤りになる（対称でない）。BOM を付ける手段も無い。
 4. `revert-buffer-with-coding-system` の対話は `-dos`／`-unix` を受け付けるが、`eol` を捨てる（改行は読み直しで判定し直す）。
-5. `revert-buffer` はいまの文字コードで読み直すので、外で文字コードが変わったファイルは判定し直されない。
+5. `revert-buffer` はいまの文字コードで読み直すので、外で文字コードが変わったファイルは判定し直されない（判定し直すには `revert-buffer-with-coding-system` を `coding` なしで呼ぶ）。
+7. **install.sh の nem-mcp の手順は失敗を見逃す**: `swift build … && rm -f … && cp …` の連なりは `set -e` の対象外なので、ビルドが失敗しても続き、最後に `OK: …/nem-mcp` と出る。
 6. アプリ本体を直接起動したとき、`-NSxxx YES` のようなフラグの値がファイルとして開かれる（selftest が意図として確かめている）。
