@@ -76,6 +76,8 @@ public final class Editor {
     var globalOptions: [String: Value] = [:]
     /// custom.json に保存してある値（customize の「保存済み」の判定）
     var savedOptions: [String: Value] = [:]
+    /// 宣言の時点で型が合わずに捨てた値（"名前（値 は 型 ではない）"）。起動の終わりにまとめて知らせる
+    public internal(set) var droppedOptionValues: [String] = []
     var savedFaces: [String: CellStyle] = [:]
     /// モードの登録簿（AD-5 の界面 2）
     public internal(set) var majorModes: [String: MajorMode] = [:]

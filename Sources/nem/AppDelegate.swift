@@ -117,24 +117,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if name == "font-size" || name == "font-family" { self.allViews.forEach { $0.applyFontOptions() } }
             self.refreshAll()
         }
+        // 起動時の知らせ（読めなかったもの・型の合わない値・JS の誤り）は、最後に 1 つにまとめて出す
+        var notices: [String] = []
         if !snapshotMode {
             let custom = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nem/custom.json")
             editor.customFile = custom
             editor.stateDirectory = custom.deletingLastPathComponent()
             let badState = editor.loadPersistentState()
-            if !badState.isEmpty { editor.message("読めなかったもの: \(badState.joined(separator: ", "))") }
+            if !badState.isEmpty { notices.append("読めなかったもの: \(badState.joined(separator: ", "))") }
             let bad = editor.loadCustomOptions(from: custom)
-            if !bad.isEmpty { editor.message("custom.json: 型の合わない値を飛ばしました: \(bad.joined(separator: ", "))") }
+            if !bad.isEmpty { notices.append("custom.json: 型の合わない値を飛ばしました: \(bad.joined(separator: ", "))") }
         }
         allViews.forEach { $0.applyFontOptions() }
 
-        // 同梱のモード（JS）→ custom.json の値は登録された時点で効く → init.js
-        if let dir = Scripting.bundledModesDirectory { scripting.loadDirectory(dir) }
-        if !scripting.loadErrors.isEmpty { editor.message("モードの読み込みで誤り: \(scripting.loadErrors.joined(separator: " / "))") }
-        if !snapshotMode {
-            let initURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nem/init.js")
-            scripting.load(initURL)
-        }
+        // 同梱のモード（JS）→ custom.json の値は登録された時点で効く（型が合わなければ捨てる）→ init.js
+        let initURL = snapshotMode ? nil : FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nem/init.js")
+        scripting.loadStartup(modes: Scripting.bundledModesDirectory, initFile: initURL, notices: notices)
 
         // 外からコマンドを受ける口（~/.nem/nem.sock。撮影・検証では NEM_SOCKET で場所を指定したときだけ）
         let sockPath = env["NEM_SOCKET"] ?? (snapshotMode ? nil

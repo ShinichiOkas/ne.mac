@@ -1,12 +1,17 @@
 // M-x grep が走らせるコマンドを環境に合わせて選ぶ（コアは ripgrep を知らない。AD-5: 環境次第の方針は JS）。
-// ripgrep（rg）が入っていれば使う。利用者が grep-command を変えていれば（customize・init.js）触らない。
+// ripgrep（rg）が入っていれば、grep-command の既定値をそれにする（探す場所は nem.platform で分ける）。
 (function () {
-  const def = "grep -rnHI --exclude-dir=.git -e";
-  if (nem.getOption("grep-command") !== def) return;
-  const candidates = ["/opt/homebrew/bin/rg", "/usr/local/bin/rg", "~/.cargo/bin/rg"];
+  // 変えるのは「既定値」（宣言を置き換える）。利用者の値（custom.json・set-option・init.js）はそのまま勝つ。
+  // 全体の値にしないので、save-options・customize で custom.json に OS ごとのパスが書かれない（~/.nem を OS の間で共有できる）
+  const opt = nem.call("list-options").filter(function (o) { return o.name === "grep-command"; })[0];
+  if (!opt) return;
+  const candidates = nem.platform === "win"
+    ? ["C:/ProgramData/chocolatey/bin/rg.exe"]
+    : ["/opt/homebrew/bin/rg", "/usr/local/bin/rg", "~/.cargo/bin/rg"];
   for (const rg of candidates) {
     if (nem.fileExists(rg)) {
-      nem.setOption("grep-command", rg + " -n --no-heading --color=never -e");
+      nem.defineOption({name: opt.name, type: opt.type, scope: opt.scope, group: opt.group, doc: opt.doc,
+                        default: rg + " -n --no-heading --color=never -e"});
       return;
     }
   }

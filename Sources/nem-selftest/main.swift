@@ -2061,5 +2061,167 @@ do {
     check(e.currentBuffer.string.hasPrefix("// nem"), "scratch says nem")
 }
 
+// 端末の不具合の直し（TerminalFixes.swift）
+terminalFixTests()
+
+// MARK: JS の API を nem.win と揃える（同じファイルのまま動くように・2026-11-29 docs/spec/js-api.md §9）
+do {
+    // 1. 同梱のファイルは何度読み直しても動く（トップレベルの const を即時関数で包んだ）
+    let e = Editor()
+    let js = Scripting(editor: e)
+    let dir = Scripting.bundledModesDirectory
+    let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir?.path ?? "")) ?? []).filter { $0.hasSuffix(".js") }.sorted()
+    check(files.count >= 5, "bundled js files found (\(files))")
+    var reloadErrors: [String] = []
+    for _ in 0..<2 {
+        for f in files {
+            do { _ = try e.call("load-file", ["path": .string(dir!.appendingPathComponent(f).path)]) }
+            catch let err as EditorError { reloadErrors.append("\(f): \(err.message)") } catch {}
+        }
+    }
+    check(reloadErrors.isEmpty, "bundled files load twice with load-file (\(reloadErrors))")
+    check(js.evaluate("typeof cSyntax + typeof cIndent + typeof withKeywords + typeof mdToHtml") == "objectfunctionfunctionfunction",
+          "bundled files still export cSyntax/cIndent/withKeywords/mdToHtml")
+    check(js.evaluate("typeof mdLine") == "undefined", "bundled helpers stay private")
+    check(e.modeFor(fileName: "a.md") == "markdown-mode" && e.modeFor(fileName: "a.c") == "c-mode", "modes after reload")
+
+    // 2. 位置は書記素クラスタ: nem.charCount と markdown のコマンド
+    check(js.evaluate("nem.charCount('a😀é👨‍👩‍👧')") == "4" && js.evaluate("'a😀é👨‍👩‍👧'.length") != "4", "charCount counts graphemes")
+    let b = e.createBuffer("emoji.md")
+    e.switchTo(b)
+    _ = try? e.call("markdown-mode")
+    b.setText("- 😀👨‍👩‍👧 item")
+    e.point = b.count
+    _ = try? e.call("markdown-enter")
+    check(b.string == "- 😀👨‍👩‍👧 item\n- " && e.point == b.count, "markdown-enter continues list after emoji (\(b.string.debugDescription))")
+    _ = try? e.call("markdown-enter")
+    check(b.string == "- 😀👨‍👩‍👧 item\n\n", "markdown-enter ends empty item (\(b.string.debugDescription))")
+    b.setText("😀 x\n- [ ] 👨‍👩‍👧 task")
+    e.point = b.lineStart(1) + 8
+    _ = try? e.call("markdown-toggle-checkbox")
+    check(b.lineText(1) == "- [x] 👨‍👩‍👧 task" && e.point == b.lineStart(1) + 8, "toggle-checkbox after emoji line (\(b.lineText(1)))")
+    b.setText("😀"); e.point = 1
+    _ = try? e.call("markdown-insert-strike")
+    check(b.string == "😀~~~~" && e.point == 3, "mdWrap moves back by graphemes")
+
+    // 3. await の後の失敗もエコーに出る
+    _ = js.evaluate("var later; nem.defineCommand('js-late-boom', async function(){ await new Promise(function(r, j){ later = j; }); });")
+    e.message("")
+    check((try? e.call("js-late-boom")) == .null, "late async command returns at once")
+    _ = js.evaluate("later(new Error('late bad'))")
+    check(e.echo == "JS error（async）: Error: late bad", "late async rejection is reported (\(e.echo))")
+    e.message("")
+    _ = js.evaluate("var later2; nem.setTimeout(async function(){ await new Promise(function(r, j){ later2 = j; }); }, 0)")
+    wait({ js.evaluate("typeof later2") == "function" }, 2)
+    _ = js.evaluate("later2('timer bad')")
+    check(e.echo == "JS error（async）: timer bad", "late rejection in setTimeout is reported (\(e.echo))")
+
+    // 4. init.js の誤りも同梱の誤りと一緒にまとめて出る
+    let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nem-startup-\(getpid())")
+    try? FileManager.default.createDirectory(at: tmp.appendingPathComponent("modes"), withIntermediateDirectories: true)
+    try? "nem.defineCommand('ok-mode-cmd', function(){});\nthrow new Error('mode bad');".write(to: tmp.appendingPathComponent("modes/a.js"), atomically: true, encoding: .utf8)
+    try? "var x = 1;\nnem.nope();".write(to: tmp.appendingPathComponent("init.js"), atomically: true, encoding: .utf8)
+    let e4 = Editor()
+    let js4 = Scripting(editor: e4)
+    js4.loadStartup(modes: tmp.appendingPathComponent("modes"), initFile: tmp.appendingPathComponent("init.js"), notices: ["前の知らせ"])
+    check(e4.echo.hasPrefix("前の知らせ／JS の読み込みで誤り: a.js: Error: mode bad / init.js: ") && e4.echo.contains("nope"),
+          "init.js errors are reported with bundled errors (\(e4.echo))")
+    let e4b = Editor()
+    Scripting(editor: e4b).loadStartup(modes: nil, initFile: tmp.appendingPathComponent("missing.js"))
+    check(e4b.echo == "", "no report when nothing went wrong (\(e4b.echo))")
+    try? FileManager.default.removeItem(at: tmp)
+
+    // 5. setFace: fg と bg は同じ検査、strike を受ける、"@名前" も受ける
+    let saved = Faces.table
+    check(js.evaluate("nem.setFace('t-face', {fg: '@link', bg: '#102030', strike: true, bold: true})") == "undefined"
+          && Faces.table["t-face"]?.strike == true && Faces.table["t-face"]?.bg == .rgb(0x10, 0x20, 0x30)
+          && Faces.table["t-face"]?.fg == .named("link"), "setFace accepts @name, bg and strike")
+    check(js.evaluate("nem.setFace('t-face', {bg: 'red'})") == "JS error: Error: setFace: bg は 0〜255 の整数・\"#rrggbb\"・\"@名前\" のどれか（\"red\"）",
+          "setFace bg error is an exception")
+    check(js.evaluate("nem.setFace('t-face', {fg: 300})").contains("setFace: fg は 0〜255"), "setFace fg error")
+    check(js.evaluate("nem.setFace('t-face', {fg: '12'})").contains("setFace: fg"), "setFace rejects numeric string")
+    Faces.table = saved
+
+    // 6. 不正な値は誤りとして知らせる（全体を黙って捨てない）・小数は「数は整数だけ」
+    check(js.evaluate("nem.defineMajorMode({name: 'bad-keys-mode', keys: {'C-c a': 'forward-char', 'C-c b': 3}})")
+            == "JS error: Error: bad-keys-mode: keys の値はコマンド名（文字列）: C-c b = 3" && e.majorModes["bad-keys-mode"] == nil,
+          "bad keys value is an exception and the mode is not defined")
+    check(js.evaluate("nem.defineMinorMode({name: 'bad-minor', keys: {'C-c b': null}})").contains("bad-minor: keys の値はコマンド名"),
+          "bad minor mode keys value")
+    check(js.evaluate("nem.defineMajorMode({name: 'bad-kw-mode', syntax: {keywords: {keyword: ['if', 3]}}})")
+            == "JS error: Error: bad-kw-mode: keywords の語は文字列: keyword の 3", "bad keyword is an exception")
+    check(js.evaluate("nem.call('forward-char', {count: 1.5})") == "JS error: Error: forward-char: 引数 count の 1.5（数は整数だけ）",
+          "fractional number in nem.call says integers only")
+    check(js.evaluate("nem.call('forward-char', [1])") == "JS error: Error: forward-char: 引数はオブジェクトで渡す", "array args rejected")
+
+    // 7. defineProjectType を同じ名前で定義し直しても位置は変わらない
+    let before = e.projectTypes.map(\.name)
+    _ = js.evaluate("nem.defineProjectType({name: 'swift', markers: ['Package.swift'], command: 'swift build -c release'})")
+    check(e.projectTypes.map(\.name) == before && before.first == "swift", "redefined project type keeps its place (\(before))")
+
+    // 8. faces の組は数の順
+    _ = js.evaluate("nem.defineMajorMode({name: 'many-groups-mode', syntax: {patterns: [{match: '(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)', faces: {'10': 'type', '2': 'string', '11': 'keyword', '1': 'comment'}}]}})")
+    check(e.majorModes["many-groups-mode"]?.syntax?.patterns.map(\.1) == [1, 2, 10, 11], "faces groups in numeric order")
+
+    // 9. currentLine はミニバッファの最中も作業のバッファで数える
+    let b9 = e.createBuffer("lines9")
+    e.switchTo(b9)
+    b9.setText("a\nb\nc\nd")
+    e.point = b9.lineStart(2)
+    e.feedKeys("M-x")
+    e.insertText("forward")
+    check(e.minibufferActive && js.evaluate("nem.currentLine()") == "2" && js.evaluate("nem.lineText(nem.currentLine())") == "c",
+          "currentLine counts in working buffer during minibuffer")
+    e.feedKeys("C-g")
+
+    // 10. nem.platform。同梱のファイルは "win" でも読める（mac の振る舞いは変えない）
+    check(js.evaluate("nem.platform") == "mac" && js.evaluate("nem.platform = 'x'; nem.platform") == "mac", "nem.platform is mac and read-only")
+    check(e.projectTypes.contains { $0.name == "xcode" }, "xcode project type on mac")
+    let ew = Editor()
+    let jw = Scripting(editor: ew, platform: "win")
+    if let d = Scripting.bundledModesDirectory { jw.loadDirectory(d) }
+    check(jw.loadErrors.isEmpty && jw.evaluate("nem.platform") == "win", "bundled files load as win (\(jw.loadErrors))")
+    check(!ew.projectTypes.contains { $0.name == "xcode" }
+          && ew.projectTypes.first { $0.name == "gradle" }?.markers == ["gradlew.bat"], "win project types")
+    let sysWin = (try? ew.aiPresets["default"]?.system(ew)) ?? ""
+    let sysMac = (try? e.aiPresets["default"]?.system(e)) ?? ""
+    check(sysWin.contains("text editor for Windows.") && !sysWin.contains("macOS") && sysMac.contains("text editor for macOS.")
+          && sysMac.contains("(JavaScriptCore, NOT Node.js"), "ai preset text per platform")
+    check(jw.evaluate("mdToHtml('x').length > 0") == "true"
+          && ((try? ew.majorModes["markdown-mode"]?.preview?(ew, ew.currentBuffer)) ?? "").contains("Segoe UI"), "markdown preview fonts on win")
+
+    // 11. custom.json の宣言前の値は、宣言の時点で型を検め、合わなければ捨てて知らせる
+    let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nem-custom11-\(getpid()).json")
+    try? "{\"my-later-int\": \"abc\", \"my-later-ok\": 7}".write(to: url, atomically: true, encoding: .utf8)
+    let e11 = Editor()
+    check(e11.loadCustomOptions(from: url).isEmpty, "undeclared values kept on load")
+    let j11 = Scripting(editor: e11)
+    _ = j11.evaluate("nem.defineOption({name: 'my-later-int', type: 'integer', default: 1}); nem.defineOption({name: 'my-later-ok', type: 'integer', default: 1})")
+    check(e11.option("my-later-int") == .int(1) && e11.option("my-later-ok") == .int(7), "mistyped pending value dropped, good one kept")
+    check(e11.echo.contains("my-later-int") && e11.droppedOptionValues.count == 1
+          && j11.startupReport()?.contains("型の合わない設定の値を捨てました: my-later-int") == true, "dropped value is reported")
+    let out = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nem-custom11-out-\(getpid()).json")
+    try? e11.saveCustomOptions(to: out)
+    let written = (try? String(contentsOf: out, encoding: .utf8)) ?? ""
+    check(!written.contains("abc") && written.contains("my-later-ok"), "dropped value not saved back (\(written))")
+    try? FileManager.default.removeItem(at: url); try? FileManager.default.removeItem(at: out)
+
+    // grep.js は grep-command の「既定値」を変える（全体の値にしない）: 保存しても custom.json に OS のパスが入らない
+    let eg = Editor()
+    let jg = Scripting(editor: eg)
+    if let d = Scripting.bundledModesDirectory { jg.load(d.appendingPathComponent("grep.js")) }
+    _ = jg.evaluate("var o = nem.call('list-options').filter(function(x){ return x.name === 'grep-command'; })[0];" +
+                    "nem.defineOption({name: o.name, type: o.type, scope: o.scope, group: o.group, doc: o.doc, default: '/x/rg -n -e'})")
+    let outg = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nem-custom-grep-\(getpid()).json")
+    try? eg.saveCustomOptions(to: outg)
+    check(eg.option("grep-command") == .string("/x/rg -n -e") && !((try? String(contentsOf: outg, encoding: .utf8)) ?? "").contains("grep-command"),
+          "grep-command default changed by JS is not saved to custom.json")
+    _ = try? eg.call("set-option", ["name": "grep-command", "value": "mygrep -e"])
+    if let d = Scripting.bundledModesDirectory { jg.load(d.appendingPathComponent("grep.js")) }
+    check(eg.option("grep-command") == .string("mygrep -e"),
+          "user grep-command wins over the default")
+    try? FileManager.default.removeItem(at: outg)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

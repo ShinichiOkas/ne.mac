@@ -27,7 +27,9 @@ import NemCore
 ///   nem.highlight(code, lang)                                               言語のモードの規則で色付けした HTML（<span class="f-keyword"> など）
 ///   nem.defineProjectType({name, markers, command: "..." | function(root)})  M-x compile の既定
 ///   nem.fileExists(path) / nem.readFile(path)                                 （たまにしか走らない処理用）
-///   nem.setFace(name, {fg: 0..255 | "#rrggbb", bg, bold, italic, underline})   顔（comment・string・keyword・type・constant・number・function-name・preprocessor・builtin）
+///   nem.setFace(name, {fg, bg: 0..255 | "#rrggbb" | "@名前", bold, italic, underline, strike})   顔（comment・string・keyword・type・…）
+///   nem.charCount(text)                                                     位置の単位（書記素クラスタ）で数えた文字列の長さ
+///   nem.platform                                                            "mac"（nem.win は "win"）。同梱のファイルが OS ごとの中身を分ける
 public final class Scripting {
     public let context: JSContext
     unowned let editor: Editor
@@ -41,8 +43,12 @@ public final class Scripting {
     }
     private var timerSeq = 0
 
-    public init(editor: Editor) {
+    /// OS の名前（nem.platform）。nem.mac は "mac"。selftest は "win" を渡して同梱のファイルの Windows の枝を確かめる
+    public let platform: String
+
+    public init(editor: Editor, platform: String = "mac") {
         self.editor = editor
+        self.platform = platform
         context = JSContext()!
         context.name = "nem"
         context.exceptionHandler = { [unowned self] _, exc in
@@ -94,6 +100,24 @@ public final class Scripting {
     /// 読み込みで出た誤り（ファイル名: 文言）
     public private(set) var loadErrors: [String] = []
 
+    /// 起動時の読み込み: 同梱のモード（名前の順）→ init.js。誤り（init.js の分も）と、宣言の時点で捨てた設定の値を、
+    /// 最後に 1 つの文言にまとめてエコーに出す（エコーは 1 つしか出せないので、別々に出すと前の文言が消える）
+    public func loadStartup(modes: URL?, initFile: URL?, notices: [String] = []) {
+        if let modes { loadDirectory(modes) }
+        if let initFile { load(initFile) }
+        if let r = startupReport(notices: notices) { editor.message(r) }
+    }
+
+    /// 起動時の読み込みのまとめの文言（何も無ければ nil）
+    public func startupReport(notices: [String] = []) -> String? {
+        var parts = notices
+        if !loadErrors.isEmpty { parts.append("JS の読み込みで誤り: \(loadErrors.joined(separator: " / "))") }
+        if !editor.droppedOptionValues.isEmpty {
+            parts.append("型の合わない設定の値を捨てました: \(editor.droppedOptionValues.joined(separator: ", "))")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "／")
+    }
+
     /// ディレクトリの *.js を名前の順に読む（同梱のモードなど）。読んだ数を返す
     @discardableResult
     public func loadDirectory(_ dir: URL) -> Int {
@@ -123,6 +147,39 @@ public final class Scripting {
         return r
     }
 
+    /// JS が返した値が Promise（then を持つもの）なら失敗を見張る。呼び出しが戻る前に失敗していれば理由を返す。
+    /// 戻った後で失敗したもの（await の後・タイマーの後）はエコーに `JS error（async）: …` と出す
+    func watchPromise(_ r: JSValue?) -> String? {
+        guard let r, r.isObject, r.hasProperty("then"), let ctx = r.context else { return nil }
+        var returned = false
+        var rejected: String?
+        let e = editor
+        let onReject: @convention(block) (JSValue) -> Void = { err in
+            let why = err.toString() ?? "?"
+            if returned { e.message("JS error（async）: \(why)") } else { rejected = why }
+        }
+        _ = r.invokeMethod("catch", withArguments: [JSValue(object: onReject, in: ctx) as Any])
+        returned = true
+        return rejected
+    }
+
+    /// JS の値を nem の値にできないとき、どこが悪いかを言う（"count の 1.5（数は整数だけ）"）。できるなら nil
+    static func unconvertible(_ v: Any?, at path: String) -> String? {
+        switch v {
+        case nil, is NSNull, is String: return nil
+        case let n as NSNumber:
+            if CFGetTypeID(n) == CFBooleanGetTypeID() || n.doubleValue == Double(n.intValue) { return nil }
+            return "\(path) の \(n)（数は整数だけ）"
+        case let l as [Any]:
+            for (i, x) in l.enumerated() { if let r = unconvertible(x, at: "\(path)[\(i)]") { return r } }
+            return nil
+        case let o as [String: Any]:
+            for k in o.keys.sorted() { if let r = unconvertible(o[k], at: path.isEmpty ? k : "\(path).\(k)") { return r } }
+            return nil
+        default: return "\(path) の値（\(type(of: v!))）は使えません"
+        }
+    }
+
     private func install() {
         let nem = JSValue(newObjectIn: context)!
         let e = editor
@@ -140,8 +197,13 @@ public final class Scripting {
         fn("call", { (n: String, a: JSValue) -> JSValue in
             var args: [String: Value] = [:]
             if !a.isUndefined && !a.isNull {
-                guard let v = Value(any: a.toObject()), case .object(let o) = v else {
+                guard a.isObject, !a.isArray, case let raw as [String: Any] = a.toObject() else {
                     ctx.exception = JSValue(newErrorFromMessage: "\(n): 引数はオブジェクトで渡す", in: ctx)
+                    return JSValue(undefinedIn: ctx)
+                }
+                guard let v = Value(any: raw), case .object(let o) = v else {
+                    let why = Scripting.unconvertible(raw, at: "") ?? "値が読めません"
+                    ctx.exception = JSValue(newErrorFromMessage: "\(n): 引数 \(why)", in: ctx)
                     return JSValue(undefinedIn: ctx)
                 }
                 args = o
@@ -193,7 +255,9 @@ public final class Scripting {
         // モード（AD-5 の界面 2）
         fn("lineText", { (n: Int) in e.workingBuffer.lineText(n) } as @convention(block) (Int) -> String)
         fn("lineCount", { e.workingBuffer.lineCount } as @convention(block) () -> Int)
-        fn("currentLine", { e.workingBuffer.line(of: e.point) } as @convention(block) () -> Int)
+        // 行を数えるのは作業のバッファ、ポイントもその窓のもの（ミニバッファの最中は、ミニバッファを呼んだ窓）
+        fn("currentLine", { e.workingBuffer.line(of: e.workingWindow.point.position) } as @convention(block) () -> Int)
+        fn("charCount", { (s: String) in s.count } as @convention(block) (String) -> Int)
         fn("lineStart", { (n: Int) in e.workingBuffer.lineStart(n) } as @convention(block) (Int) -> Int)
         // 名前のバッファの中身を置き換える（無ければ作る。いまのバッファや窓は変えない。アニメーションの描き直しなど）
         fn("setBufferText", { (name: String, text: String) in
@@ -206,13 +270,27 @@ public final class Scripting {
             b.modified = false
         } as @convention(block) (String, String) -> Void)
         fn("highlight", { (code: String, lang: String) in e.highlightHTML(code, language: lang) } as @convention(block) (String, String) -> String)
+        // モードの keys: 値はコマンド名の文字列。不正な値はどの鍵かを言って例外にする（全体を黙って捨てない）
+        func modeKeys(_ name: String, _ v: Any?) -> [(String, String)]? {
+            guard let v else { return [] }
+            guard let d = v as? [String: Any] else { throwJS("\(name): keys はオブジェクト（キー → コマンド名）"); return nil }
+            var out: [(String, String)] = []
+            for k in d.keys.sorted() {
+                guard let c = d[k] as? String else {
+                    throwJS("\(name): keys の値はコマンド名（文字列）: \(k) = \(Value(any: d[k])?.jsonString ?? "\(d[k] ?? "?")")"); return nil
+                }
+                out.append((k, c))
+            }
+            return out
+        }
         fn("defineMajorMode", { [unowned self] (spec: JSValue) in
             let o = spec.toDictionary() ?? [:]
             guard let name = o["name"] as? String else { throwJS("defineMajorMode: name が要ります"); return }
+            guard let keys = modeKeys(name, o["keys"]) else { return }
             let m = MajorMode(name: name, lighter: o["lighter"] as? String ?? name, doc: o["doc"] as? String ?? "",
                               parent: o["parent"] as? String)
             for (k, v) in (o["options"] as? [String: Any]) ?? [:] { m.optionDefaults[k] = Value(any: v) ?? .null }
-            for (k, c) in (o["keys"] as? [String: String]) ?? [:] { m.keymap.bind(k, c) }
+            for (k, c) in keys { m.keymap.bind(k, c) }
             if let el = o["electric"] as? String { m.electricChars = Set(el) }
             let indent = spec.objectForKeyedSubscript("indent")
             if let indent, indent.isObject, !indent.isUndefined {
@@ -242,9 +320,10 @@ public final class Scripting {
         fn("defineMinorMode", { [unowned self] (spec: JSValue) in
             let o = spec.toDictionary() ?? [:]
             guard let name = o["name"] as? String else { throwJS("defineMinorMode: name が要ります"); return }
+            guard let keys = modeKeys(name, o["keys"]) else { return }
             let m = MinorMode(name: name, lighter: o["lighter"] as? String ?? "", doc: o["doc"] as? String ?? "")
             m.global = o["global"] as? Bool ?? false
-            for (k, c) in (o["keys"] as? [String: String]) ?? [:] { m.keymap.bind(k, c) }
+            for (k, c) in keys { m.keymap.bind(k, c) }
             if let f = spec.objectForKeyedSubscript("toggled"), f.isObject {
                 m.toggled = { [unowned self] _, _, on in _ = try self.callJS(f, [on]) }
             }
@@ -254,22 +333,29 @@ public final class Scripting {
             e.addHook(name, id: id) { [unowned self] _, b in _ = try self.callJS(f, [b.name]) }
         } as @convention(block) (String, String, JSValue) -> Void)
         fn("removeHook", { (name: String, id: String) in e.removeHook(name, id: id) } as @convention(block) (String, String) -> Void)
+        // 顔。fg・bg は同じ検査（0〜255・"#rrggbb"・"@名前"）、真偽の鍵は bold・italic・underline・strike
         fn("setFace", { (name: String, spec: JSValue) in
             let o = spec.toDictionary() ?? [:]
             var st = CellStyle()
-            func color(_ v: Any?) -> TermColor? {
-                if let n = v as? Int, (0..<256).contains(n) { return .indexed(UInt8(n)) }
-                if let s = v as? String, s.hasPrefix("@"), s.count > 1 { return .named(String(s.dropFirst())) }
+            func color(_ key: String) -> (ok: Bool, c: TermColor?) {
+                guard let v = o[key], !(v is NSNull) else { return (true, nil) }
+                if let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue == Double(n.intValue),
+                   (0..<256).contains(n.intValue) { return (true, .indexed(UInt8(n.intValue))) }
+                if let s = v as? String, s.hasPrefix("@"), s.count > 1 { return (true, .named(String(s.dropFirst()))) }
                 if let s = v as? String, s.hasPrefix("#"), s.count == 7, let x = UInt32(s.dropFirst(), radix: 16) {
-                    return .rgb(UInt8(x >> 16 & 0xFF), UInt8(x >> 8 & 0xFF), UInt8(x & 0xFF))
+                    return (true, .rgb(UInt8(x >> 16 & 0xFF), UInt8(x >> 8 & 0xFF), UInt8(x & 0xFF)))
                 }
-                return nil
+                throwJS("setFace: \(key) は 0〜255 の整数・\"#rrggbb\"・\"@名前\" のどれか（\(Value(any: v)?.jsonString ?? "\(v)")）")
+                return (false, nil)
             }
-            if let c = color(o["fg"]) { st.fg = c } else if o["fg"] != nil { throwJS("setFace: fg は 0〜255 か \"#rrggbb\""); return }
-            if let c = color(o["bg"]) { st.bg = c }
+            let fg = color("fg"); guard fg.ok else { return }
+            let bg = color("bg"); guard bg.ok else { return }
+            st.fg = fg.c ?? st.fg
+            st.bg = bg.c ?? st.bg
             st.bold = o["bold"] as? Bool ?? false
             st.italic = o["italic"] as? Bool ?? false
             st.underline = o["underline"] as? Bool ?? false
+            st.strike = o["strike"] as? Bool ?? false
             e.setFace(name, st)
         } as @convention(block) (String, JSValue) -> Void)
         // プロジェクトの種類（M-x compile の既定のコマンド）。command は文字列か、根を受けて文字列を返す関数（null ならこの種類ではない）
@@ -301,8 +387,9 @@ public final class Scripting {
                 guard let self else { return }
                 self.timers[id] = nil
                 self.lastException = nil
-                f.call(withArguments: [])
+                let r = f.call(withArguments: [])
                 if let exc = self.lastException { self.lastException = nil; e.message("JS error（setTimeout）: \(exc.toString() ?? "?")") }
+                else if let why = self.watchPromise(r) { e.message("JS error（async）: \(why)") }
                 e.redisplayHandler?()
             }
             self.timers[id] = item
@@ -338,12 +425,9 @@ public final class Scripting {
                 var arg: Any = [String: Any]()
                 if case .object(let o)? = a["args"] { arg = Value.object(o).any }
                 let r = try self.callJS(f, [arg])
-                // async function: Promise が失敗していれば拾う（失敗は返す前に決まっていることが多い）
-                if let r, r.isObject, r.hasProperty("then"), let ctx = r.context {
-                    var rejected: String?
-                    let onReject: @convention(block) (JSValue) -> Void = { err in rejected = err.toString() }
-                    _ = r.invokeMethod("catch", withArguments: [JSValue(object: onReject, in: ctx) as Any])
-                    if let why = rejected { throw EditorError("JS error（async）: \(why)") }
+                // async function: 返す前に失敗していればコマンドの誤り。返した後の失敗（await の後）はエコーに出す
+                if let r, r.isObject, r.hasProperty("then") {
+                    if let why = self.watchPromise(r) { throw EditorError("JS error（async）: \(why)") }
                     return .null
                 }
                 if let r, !r.isUndefined, !r.isNull, let v = Value(any: r.toObject()) { return v }
@@ -351,6 +435,11 @@ public final class Scripting {
             }
         } as @convention(block) (String, JSValue, JSValue) -> Void)
 
+        // OS の名前（値のプロパティ。書き換えられない）
+        nem.defineProperty("platform", descriptor: [JSPropertyDescriptorValueKey: platform,
+                                                    JSPropertyDescriptorWritableKey: false,
+                                                    JSPropertyDescriptorEnumerableKey: true,
+                                                    JSPropertyDescriptorConfigurableKey: false])
         context.setObject(nem, forKeyedSubscript: "nem" as NSString)
         // 旧い名前（ne）の口も当面は同じものを指す（名前を変える前に書いた ~/.nem/*.js がそのまま動くように）
         context.setObject(nem, forKeyedSubscript: "ne" as NSString)

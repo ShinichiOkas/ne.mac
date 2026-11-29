@@ -63,8 +63,8 @@ extension Editor {
     }
 
     public func defineProjectType(_ t: ProjectType) {
-        projectTypes.removeAll { $0.name == t.name }
-        projectTypes.append(t)
+        // 同じ名前は同じ位置で置き換える（探す順を変えない）。新しい名前は最後に
+        if let i = projectTypes.firstIndex(where: { $0.name == t.name }) { projectTypes[i] = t } else { projectTypes.append(t) }
     }
 
     /// 既定のコマンドと走らせる場所（覚えたもの → 種類の既定 → make）

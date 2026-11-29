@@ -30,6 +30,15 @@ extension Editor {
             throw EditorError("\(o.name): 既定値 \(o.defaultValue.jsonString) は \(o.type.rawValue) ではありません")
         }
         options[o.name] = o
+        // 宣言より前に入っていた値（custom.json の、まだ宣言されていなかった項目など）は、ここで型を検める
+        if let v = globalOptions[o.name], !o.type.accepts(v) {
+            globalOptions[o.name] = nil
+            savedOptions[o.name] = nil
+            let note = "\(o.name)（\(v.jsonString) は \(o.type.rawValue) ではない）"
+            droppedOptionValues.append(note)
+            message("型の合わない設定の値を捨てました: \(note)")
+        }
+        for b in buffers { if let v = b.localOptions[o.name], !o.type.accepts(v) { b.localOptions[o.name] = nil } }
     }
 
     func requireOption(_ name: String) throws -> Option {

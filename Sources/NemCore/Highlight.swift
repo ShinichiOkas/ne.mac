@@ -36,8 +36,15 @@ public struct SyntaxRules {
         if let s = o["escape"] as? String { escape = s.first }
         if let n = o["numbers"] as? Bool { numbers = n }
         if let w = o["wordChars"] as? String { extraWordChars.formUnion(w) }
-        for (face, words) in (o["keywords"] as? [String: [String]]) ?? [:] {
-            for w in words { keywords[w] = face }
+        if let kw = o["keywords"] {
+            guard let d = kw as? [String: Any] else { throw EditorError("keywords はオブジェクト（顔の名前 → 語の配列）") }
+            for face in d.keys.sorted() {
+                guard let words = d[face] as? [Any] else { throw EditorError("keywords の値は語（文字列）の配列: \(face)") }
+                for w in words {
+                    guard let w = w as? String else { throw EditorError("keywords の語は文字列: \(face) の \(w)") }
+                    keywords[w] = face
+                }
+            }
         }
         if let x = o["exclusive"] as? Bool { exclusivePatterns = x }
         for p in (o["patterns"] as? [[String: Any]]) ?? [] {
@@ -47,12 +54,16 @@ public struct SyntaxRules {
             catch { throw EditorError("正規表現が読めません: \(m)") }
             if let face = p["face"] as? String {
                 patterns.append((re, p["group"] as? Int ?? 0, face))
-            } else if let faces = p["faces"] as? [String: String] {
-                // 組ごとの顔（{"1": "markup", "2": "bold", "3": "markup"}）
-                for (g, face) in faces.sorted(by: { $0.key < $1.key }) {
-                    guard let gi = Int(g) else { throw EditorError("faces の鍵は組の番号: \(g)") }
-                    patterns.append((re, gi, face))
+            } else if let fs = p["faces"] {
+                // 組ごとの顔（{"1": "markup", "2": "bold", "3": "markup"}）。組の番号の数の順に当てる（"10" は "2" の後）
+                guard let faces = fs as? [String: Any] else { throw EditorError("faces はオブジェクト（組の番号 → 顔の名前）: \(m)") }
+                var groups: [(Int, String)] = []
+                for (g, face) in faces {
+                    guard let gi = Int(g), gi >= 0 else { throw EditorError("faces の鍵は組の番号: \(g)") }
+                    guard let face = face as? String else { throw EditorError("faces の値は顔の名前（文字列）: \(g)") }
+                    groups.append((gi, face))
                 }
+                for (gi, face) in groups.sorted(by: { $0.0 < $1.0 }) { patterns.append((re, gi, face)) }
             } else { throw EditorError("patterns の各項目には face か faces が要ります: \(m)") }
         }
         if let c = o["codeBlock"] as? [String: Any] {
