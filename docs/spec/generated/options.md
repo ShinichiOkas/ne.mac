@@ -1,0 +1,20 @@
+<!-- 生成物: swift run nem-spec で作る。手で直さない -->
+
+# 設定項目（14 個）
+
+| 名前 | 型 | 既定値 | 範囲 | 群 | 説明 |
+|---|---|---|---|---|---|
+| `ai-max-steps` | integer | `40` | global | ai | M-x ai が LLM と往復する回数の上限 |
+| `ai-preset` | string | `"default"` | global | ai | M-x ai の組（指示とツール。nem.defineAIPreset で定義。同梱は Resources/modes/ai-presets.js） |
+| `c-basic-offset` | integer | `4` | buffer | c | C 系のモードの字下げの幅（桁数） |
+| `delete-by-moving-to-trash` | boolean | `true` | global | dired | Dired の x で消すとき、ゴミ箱へ移す（nil ならすぐ消す） |
+| `fill-column` | integer | `70` | buffer | editing | M-q で詰め直す幅（桁数） |
+| `font-family` | string | `""` | global | display | フォントの名前（空ならシステムの等幅フォント。例: Menlo、Osaka-Mono） |
+| `font-size` | integer | `13` | global | display | 文字の大きさ（ポイント） |
+| `grep-command` | string | `"grep -rnHI --exclude-dir=.git -e"` | global | grep | M-x grep が走らせるコマンド（後ろに探す語と場所が付く。ripgrep なら rg -n --no-heading --color=never -e） |
+| `indent-tabs-mode` | boolean | `false` | buffer | editing | 字下げにタブ文字を使う（nil なら空白だけ） |
+| `remote-allow-write` | boolean | `false` | global | remote | 外（nem-mcp・Claude Code など）から、バッファを書き換えるコマンドも呼べるようにする（nil なら読むだけ） |
+| `remote-enabled` | boolean | `true` | global | remote | 起動時に ~/.nem/nem.sock を開いて外からのコマンドを受ける（変えたら nem を起動し直す） |
+| `savehist-mode` | boolean | `true` | global | editing | ミニバッファの履歴（M-x・ファイル名・grep・AI の依頼など）を ~/.nem/history.json に残し、次に起動したときも M-p で使えるようにする |
+| `shell-command-timeout` | integer | `30` | global | shell | M-! と M-\| がコマンドの終わりを待つ秒数（過ぎたら止める） |
+| `tab-width` | integer | `8` | buffer | editing | タブ文字の幅（桁数） |

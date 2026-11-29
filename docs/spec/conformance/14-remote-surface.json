@@ -1,0 +1,52 @@
+{
+  "doc" : "外から呼べるコマンドの宣言の例（ツールの宣言の形）",
+  "name" : "14-remote-surface",
+  "steps" : [
+    {
+      "args" : {
+        "name" : "buffer-lines"
+      },
+      "call" : "describe-command",
+      "expect" : null
+    },
+    {
+      "args" : {
+        "name" : "find-file"
+      },
+      "call" : "where-is",
+      "expect" : "C-x C-f"
+    },
+    {
+      "args" : {
+        "name" : "buffer-lines"
+      },
+      "call" : "where-is",
+      "expect" : null
+    },
+    {
+      "args" : {
+        "pattern" : "^kill-"
+      },
+      "call" : "apropos-command",
+      "expect" : [
+        "kill-buffer",
+        "kill-compilation",
+        "kill-line",
+        "kill-region",
+        "kill-ring-save",
+        "kill-word"
+      ]
+    },
+    {
+      "args" : {
+        "input" : "kill-r",
+        "kind" : "command"
+      },
+      "call" : "completing-read-candidates",
+      "expect" : [
+        "kill-region",
+        "kill-ring-save"
+      ]
+    }
+  ]
+}

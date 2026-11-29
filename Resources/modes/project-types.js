@@ -1,6 +1,6 @@
 // プロジェクトの種類と、M-x compile の既定のコマンド（nem に同梱。AD-5: 表は JS、根を探す・走らせる・エラーを読むのは Swift）
 // 上から順に、根の目印を見る。command が関数なら根を受けてコマンドを返す（null ならこの種類ではない）。
-// 自分の種類は ~/.nem/init.js で ne.defineProjectType を呼んで足す（同じ name なら置き換え）。
+// 自分の種類は ~/.nem/init.js で nem.defineProjectType を呼んで足す（同じ name なら置き換え）。
 
 nem.defineProjectType({name: "swift", markers: ["Package.swift"], command: "swift build"});
 nem.defineProjectType({name: "xcode", markers: ["*.xcworkspace", "*.xcodeproj"], command: "xcodebuild"});

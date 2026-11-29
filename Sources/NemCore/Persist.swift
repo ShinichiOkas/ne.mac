@@ -1,7 +1,7 @@
 import Foundation
 
 // 再起動しても残すもの（~/.nem/ の下）: 名前を付けたマクロ（macros.json）・compile のコマンド（compile-commands.json）。
-// 保存先はアプリが与える（stateDirectory）。撮影・検証では与えないか一時ディレクトリにして、利用者の ~/.ne に触れない。
+// 保存先はアプリが与える（stateDirectory）。撮影・検証では与えないか一時ディレクトリにして、利用者の ~/.nem に触れない。
 
 extension Editor {
     var macrosFile: URL? { stateDirectory?.appendingPathComponent("macros.json") }

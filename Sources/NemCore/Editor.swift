@@ -32,7 +32,7 @@ public final class Editor {
     public var keyboardQuitHandler: (() -> Void)?
     /// JS のファイルを読み込む（拡張言語が与える。誤りの文言を返す。load-file）
     public var loadFileHandler: ((String) -> String?)?
-    /// AI の組（M-x ai の指示とツール。JS の ne.defineAIPreset で定義）
+    /// AI の組（M-x ai の指示とツール。JS の nem.defineAIPreset で定義）
     public internal(set) var aiPresets: [String: AIPreset] = [:]
 
     // ミニバッファ
@@ -82,6 +82,10 @@ public final class Editor {
     public internal(set) var minorModes: [String: MinorMode] = [:]
     /// ファイル名 → モード（auto-mode-alist）
     var autoModes: [(pattern: NSRegularExpression, mode: String)] = []
+    /// ファイル名からモードを選ぶ規則（登録順。後のものが先に効く）
+    public var autoModeRules: [(pattern: String, mode: String)] { autoModes.map { ($0.pattern.pattern, $0.mode) } }
+    /// 登録済みのフックの名前と、付いている関数の id
+    public var hookTable: [String: [String]] { hooks.mapValues { $0.map(\.id) } }
     var hooks: [String: [(id: String, run: (Editor, Buffer) throws -> Void)]] = [:]
     /// 全体で入っているマイナーモード
     public internal(set) var globalMinorModes: [String] = []
@@ -402,6 +406,9 @@ public final class Editor {
             pendingKeys.removeAll()
             if seq.count == 1 {
                 insertText(seq, fromKey: true)
+            } else if seq == "SPC" {
+                // 修飾の無い SPC は空白 1 文字（Emacs の (kbd "SPC") と同じ）
+                insertText(" ", fromKey: true)
             } else if seq == "C-g" {
                 run("keyboard-quit")
             } else {

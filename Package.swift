@@ -28,5 +28,7 @@ let package = Package(
         .executableTarget(name: "nem-agent", dependencies: ["NemCore", "NemScript", "NemAssist"]),
         // 起動中の nem を MCP のツールとして見せる（AD-3。~/.nem/nem.sock につなぐ）
         .executableTarget(name: "nem-mcp"),
+        // 仕様の機械出力（コマンド・設定項目・モード・キー割り当てを docs/spec/generated へ。nem.win との突き合わせ用）
+        .executableTarget(name: "nem-spec", dependencies: ["NemCore", "NemScript", "NemAssist"]),
     ]
 )

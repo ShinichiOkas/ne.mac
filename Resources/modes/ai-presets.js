@@ -1,5 +1,5 @@
 // M-x ai の組（指示とツール）。AD-5: プロンプトの雛形とツールの選び方は JS。
-// 自分の組は ~/.nem/init.js で ne.defineAIPreset を呼んで足す（同じ name なら置き換え）。M-x set-option ai-preset で選ぶ。
+// 自分の組は ~/.nem/init.js で nem.defineAIPreset を呼んで足す（同じ name なら置き換え）。M-x set-option ai-preset で選ぶ。
 //
 // 大きなファイルはコンテキストに入らないので、全体を読み書きしない:
 //   場所を探す search-lines → 部分を読む buffer-lines → 部分を変える apply-patch（unified diff）/ replace-text
@@ -37,19 +37,19 @@ nem.defineAIPreset({
       "nem extensions are JavaScript running inside nem (JavaScriptCore, NOT Node.js: no require/process/fs; console.log goes to the echo area). API (global `nem`):",
       "  nem.defineCommand(name, fn)        define a command run by M-x name",
       "  nem.setBufferText(bufferName, text) replace the whole text of a named buffer (creates it; does not change the user's current buffer)",
-      "  IMPORTANT: an extension must draw ONLY with nem.setBufferText(\"*Name*\", text). Never use erase-buffer/insert/ne.insert for drawing:",
+      "  IMPORTANT: an extension must draw ONLY with nem.setBufferText(\"*Name*\", text). Never use erase-buffer/insert/nem.insert for drawing:",
       "  the user (or you) may be in another buffer — such as your source file — when a timer fires, and it would be overwritten.",
       '  nem.call(name, args)               call any editor command, e.g. nem.call("switch-to-buffer", {name: "*Hanoi*"})',
       "  nem.insert(text) / nem.message(text) / nem.bufferString() / nem.point() / nem.gotoChar(n)",
       "  nem.setTimeout(fn, ms) / nem.clearTimeout(id)   timers for animation (the screen is redrawn after each callback)",
       "To build an extension: create-file {path, text}, then load-file {path} (reports JS errors with line numbers; it also stops old timers),",
       "run it with call-command {name} (errors thrown by your command are returned as the tool result), then VERIFY.",
-      "Errors inside ne.setTimeout callbacks are shown in the echo area: read them with current-message.",
+      "Errors inside nem.setTimeout callbacks are shown in the echo area: read them with current-message.",
       "A command function receives one argument: an object (empty when called without args).",
       "",
       "Verification rules:",
       "- Check the actual result, not your intention.",
-      "- For animations: make the extension show a completion message (ne.message) at the end. After running it, repeat",
+      "- For animations: make the extension show a completion message (nem.message) at the end. After running it, repeat",
       "  sleep-for {seconds} + current-message until that completion message appears. Only then read the final state",
       "  (buffer-lines {buffer}) and judge it. A state read before completion is an intermediate frame, not a bug.",
       "- Before changing working code, make sure the problem is real (re-check after the animation has finished).",

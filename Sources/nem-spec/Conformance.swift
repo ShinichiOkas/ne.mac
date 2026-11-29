@@ -1,0 +1,121 @@
+import Foundation
+import NemCore
+import NemScript
+import NemAssist
+
+// 振る舞いの台本（docs/spec/conformance/*.json）を流す。docs/spec/conformance.md の「振る舞いの台本」。
+//   swift run nem-spec --conformance [台本のディレクトリ] [--record]
+// --record は、いまの nem.mac の結果を expect に書き込む（台本を作るとき。書いたら目で確かめてからコミットする）。
+
+func runConformance(_ args: [String]) -> Int32 {
+    let dir = args.first { !$0.hasPrefix("--") } ?? "docs/spec/conformance"
+    let record = args.contains("--record")
+    let fm = FileManager.default
+    guard let names = try? fm.contentsOfDirectory(atPath: dir).filter({ $0.hasSuffix(".json") }).sorted() else {
+        print("台本のディレクトリがありません: \(dir)"); return 2
+    }
+    var failed = 0, passed = 0
+    for name in names {
+        let path = (dir as NSString).appendingPathComponent(name)
+        guard let data = fm.contents(atPath: path),
+              var script = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              var steps = script["steps"] as? [[String: Any]] else {
+            print("FAIL \(name): 読めません"); failed += 1; continue
+        }
+        // 台本ごとに新しいエディタ・空の *scratch*・一時ディレクトリ（setup.files を置く）
+        let tmp = (NSTemporaryDirectory() as NSString).appendingPathComponent("nem-conf-\(getpid())-\(name)")
+        try? fm.removeItem(atPath: tmp)
+        try? fm.createDirectory(atPath: tmp, withIntermediateDirectories: true)
+        if let files = (script["setup"] as? [String: Any])?["files"] as? [String: String] {
+            for (f, text) in files {
+                let p = (tmp as NSString).appendingPathComponent(f)
+                try? fm.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                // "base64:" で始まれば中身はバイト列（CP932 などの文字コードの台本）
+                let bytes = text.hasPrefix("base64:") ? Data(base64Encoded: String(text.dropFirst(7))) ?? Data() : Data(text.utf8)
+                fm.createFile(atPath: p, contents: bytes)
+            }
+        }
+        let e = Editor()
+        let js = Scripting(editor: e)
+        if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+        Assistant.install(on: e)
+        _ = try? e.call("cd", ["directory": .string(tmp)])
+        e.currentBuffer.setText("")
+        e.point = 0
+
+        var ok = true
+        for i in steps.indices {
+            var step = steps[i]
+            let label = "\(name) #\(i + 1)"
+            // 文字列の中の {tmp} は一時ディレクトリに置き換える（パスを返すコマンドの比較用）
+            func untmp(_ v: Any) -> Any {
+                if let s = v as? String { return s.replacingOccurrences(of: tmp, with: "{tmp}") }
+                if let l = v as? [Any] { return l.map(untmp) }
+                if let o = v as? [String: Any] { return o.mapValues(untmp) }
+                return v
+            }
+            func retmp(_ v: Any) -> Any {
+                if let s = v as? String { return s.replacingOccurrences(of: "{tmp}", with: tmp) }
+                if let l = v as? [Any] { return l.map(retmp) }
+                if let o = v as? [String: Any] { return o.mapValues(retmp) }
+                return v
+            }
+            if let keys = step["keys"] as? String {
+                e.feedKeys(keys)
+            } else if let text = step["type"] as? String {
+                e.insertText(text)
+            } else if let f = step["readFile"] as? String {
+                // ディスクの中身をバイト列（base64）で読む。保存の文字コード・改行の確かめ用
+                let got = fm.contents(atPath: (tmp as NSString).appendingPathComponent(f))?.base64EncodedString() ?? ""
+                if record { step["expect"] = got }
+                else if (step["expect"] as? String) != got {
+                    print("FAIL \(label): readFile \(f)\n  want \(step["expect"] ?? "")\n  got  \(got)"); ok = false
+                }
+            } else if let cmd = step["call"] as? String {
+                let raw = (step["args"].map(retmp) as? [String: Any]) ?? [:]
+                guard case .object(let a)? = Value(any: raw) else { print("FAIL \(label): args が読めません"); ok = false; break }
+                do {
+                    let r = try e.call(cmd, a)
+                    let got = untmp(r.any)
+                    if record {
+                        step.removeValue(forKey: "error")
+                        if r != .null || step["expect"] != nil { step["expect"] = got }
+                    } else if step["error"] as? Bool == true {
+                        print("FAIL \(label): \(cmd) は誤りになるはず（結果 \(r.jsonString)）"); ok = false
+                    } else if let want = step["expect"] {
+                        if !same(want, got) {
+                            print("FAIL \(label): \(cmd)\n  want \(jsonText(want))\n  got  \(jsonText(got))"); ok = false
+                        }
+                    }
+                } catch let err as EditorError {
+                    if record { step["error"] = true; step.removeValue(forKey: "expect") }
+                    else if step["error"] as? Bool != true {
+                        print("FAIL \(label): \(cmd) が誤り: \(err.message)"); ok = false
+                    }
+                } catch {
+                    print("FAIL \(label): \(error)"); ok = false
+                }
+            }
+            steps[i] = step
+        }
+        try? fm.removeItem(atPath: tmp)
+        if ok { passed += 1 } else { failed += 1 }
+        if record {
+            script["steps"] = steps
+            if let out = try? JSONSerialization.data(withJSONObject: script, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) {
+                fm.createFile(atPath: path, contents: out + Data("\n".utf8))
+            }
+        }
+    }
+    print("conformance: \(passed) passed, \(failed) failed (\(names.count) scripts)\(record ? " [recorded]" : "")")
+    return failed == 0 ? 0 : 1
+}
+
+private func same(_ a: Any, _ b: Any) -> Bool {
+    guard let x = Value(any: a), let y = Value(any: b) else { return false }
+    return x == y
+}
+
+private func jsonText(_ v: Any) -> String {
+    Value(any: v)?.jsonString ?? "\(v)"
+}

@@ -210,7 +210,7 @@ extension Assistant {
     static func installAgent(on editor: Editor) {
         try? editor.defineOption(Option("ai-max-steps", .int, default: .int(40), doc: "M-x ai が LLM と往復する回数の上限", group: "ai"))
         try? editor.defineOption(Option("ai-preset", .string, default: .string("default"),
-                                        doc: "M-x ai の組（指示とツール。ne.defineAIPreset で定義。同梱は Resources/modes/ai-presets.js）", group: "ai"))
+                                        doc: "M-x ai の組（指示とツール。nem.defineAIPreset で定義。同梱は Resources/modes/ai-presets.js）", group: "ai"))
 
         editor.define("ai", doc: "AI にやってほしいことを渡し、nem のコマンドをツールとして呼びながら進めてもらう（経過は *AI*。C-g か M-x ai-stop で止める）",
                       params: [Param("task", .string, "やってほしいこと"),

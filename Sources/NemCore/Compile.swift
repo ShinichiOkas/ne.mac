@@ -3,7 +3,7 @@ import Foundation
 // M-x compile（Survival Card の Compiling）。今風に、プロジェクトの種類からビルドのコマンドを決める。
 // 仕組み（根を探す・裏で走らせる・エラーの行を読む）は Swift、目印とコマンドの表は JS（AD-5）。
 
-/// プロジェクトの種類（JS の ne.defineProjectType で登録する）
+/// プロジェクトの種類（JS の nem.defineProjectType で登録する）
 public struct ProjectType {
     public let name: String
     /// 根にある目印（"Package.swift"・"*.xcodeproj" のように * を使える）
