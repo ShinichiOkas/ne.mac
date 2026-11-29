@@ -6,9 +6,10 @@ extension Editor {
         return t
     }
 
-    /// 端末を開く（command が nil ならログインシェル）
+    /// 端末を開く。command は引数の列（各要素をシェルの引用で囲んで並べる）、commandLine はシェルのコマンド行（そのまま -c に渡す）。
+    /// どちらも nil ならログインシェル
     @discardableResult
-    public func openTerminal(command: [String]? = nil, name: String = "*terminal*") throws -> Buffer {
+    public func openTerminal(command: [String]? = nil, commandLine: String? = nil, name: String = "*terminal*") throws -> Buffer {
         let w = selectedWindow === minibufferWindow ? (minibufferReturnWindow ?? layout.windows[0]) : selectedWindow
         let cwd = workingBuffer.defaultDirectory
         let b = createBuffer(name)
@@ -20,7 +21,8 @@ extension Editor {
         }
         b.terminal = t
         switchTo(b)
-        do { try t.start(command: command, cwd: cwd) }
+        let line = commandLine ?? command.map { $0.map(Editor.shellQuote).joined(separator: " ") }
+        do { try t.start(commandLine: line, cwd: cwd) }
         catch { killBuffer(b); throw error }
         return b
     }
@@ -46,8 +48,8 @@ extension Editor {
         define("terminal", doc: "バッファの中で端末を開く（command を省くとログインシェル）",
                params: [Param("command", .string, "実行するコマンド（例: claude）", default: .null)],
                returns: "バッファ名", interactive: { _, _, proceed in proceed([:]) }) { e, a in
-            let cmd = a["command"]?.stringValue.map { [$0] }
-            let b = try e.openTerminal(command: cmd, name: cmd.map { "*\($0[0])*" } ?? "*terminal*")
+            let cmd = a["command"]?.stringValue
+            let b = try e.openTerminal(commandLine: cmd, name: cmd.map { "*\($0)*" } ?? "*terminal*")
             return .string(b.name)
         }
         define("terminal-send-key", doc: "端末へキーを送る（Emacs の表記: RET、C-c、<up>、M-f など）",

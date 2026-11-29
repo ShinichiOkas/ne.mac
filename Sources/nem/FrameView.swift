@@ -280,7 +280,7 @@ final class FrameView: NSView, NSTextInputClient {
             colAt.reserveCapacity(ns.length + 1)
             var col = 0
             for ch in s.string {
-                let w = ch.unicodeScalars.first.map { TerminalEmulator.width(of: $0) } ?? 1
+                let w = TerminalEmulator.width(of: ch)
                 for _ in 0..<ch.utf16.count { colAt.append(col) }
                 col += w
             }
@@ -562,11 +562,16 @@ final class FrameView: NSView, NSTextInputClient {
 
     // MARK: - キー入力
 
+    /// いまのキーが char モードの端末へ送られるか（Shift つきの特殊キーを S- つきにする）
+    private var terminalCharMode: Bool {
+        editor.currentBuffer.terminal?.charMode == true && editor.selectedWindow !== editor.minibufferWindow
+    }
+
     override func keyDown(with event: NSEvent) {
         editor.selectFrame(neFrame)
         if hasMarkedText() {
             inputContext?.handleEvent(event)
-        } else if let k = KeyTranslator.key(for: event) {
+        } else if let k = KeyTranslator.key(for: event, terminal: terminalCharMode) {
             editor.handleKey(k)
         } else if let k = bypassIME(event) {
             // 前置きキー（ESC・C-x など）の直後は IME を通さない（ESC x が M-x になる）
@@ -602,14 +607,8 @@ final class FrameView: NSView, NSTextInputClient {
         let x = max(0, p.x - r.minX - 4)
         let col = Int(x / charWidth)
         if b.terminal != nil {
-            // 端末はマス目: 全角は 2 マス
-            var c = 0, i = 0
-            for ch in text {
-                let wdt = (ch.unicodeScalars.first?.value ?? 0) >= 0x1100 ? 2 : 1
-                if c + wdt > col { break }
-                c += wdt; i += 1
-            }
-            return (ls + i, row, col)
+            // 端末はマス目: エミュレータと同じ文字幅で数える
+            return (ls + TerminalEmulator.charIndex(in: text, column: col), row, col)
         }
         let attr = NSAttributedString(string: text, attributes: [.font: font, .paragraphStyle: paragraph])
         let ctl = CTLineCreateWithAttributedString(attr)

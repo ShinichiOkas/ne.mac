@@ -2221,5 +2221,8 @@ do {
     try? FileManager.default.removeItem(at: outg)
 }
 
+// 端末の不具合の直し（TerminalFixes.swift）
+terminalFixTests()
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
