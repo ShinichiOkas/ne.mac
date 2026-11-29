@@ -55,7 +55,8 @@ public enum Faces {
     public static var table: [String: CellStyle] = {
         func f(_ i: UInt8, italic: Bool = false) -> CellStyle { var s = CellStyle(); s.fg = .indexed(i); s.italic = italic; return s }
         return ["comment": f(8, italic: true), "string": f(2), "keyword": f(5), "type": f(6), "constant": f(3),
-                "number": f(3), "function-name": f(4), "preprocessor": f(1), "builtin": f(6), "variable": f(4)]
+                "number": f(3), "function-name": f(4), "preprocessor": f(1), "builtin": f(6), "variable": f(4),
+                "error": f(1), "warning": f(3), "error-location": { var s = f(4); s.underline = true; return s }()]
     }()
     static var ids: [String: UInt32] = [:]
 

@@ -170,5 +170,6 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 | 2 | メジャー／マイナーモードの登録簿・親子・キーの優先順位（ミニバッファ → 端末 → マイナー → メジャー → 親 → 全体）・ファイル名の表・モードを変えるとバッファごとの値を消す・フック（誤りを出したフックは外す）・TAB/RET/electric の字下げ（字下げの桁は JS、空白の書き換えは Swift）。JS: `ne.defineMajorMode`・`defineMinorMode`・`addHook` | `NECore/Modes.swift` |
 | 3 | 色付けの処理本体（行ごとの状態を持ち、見えている行まで付ける jit-lock。変更の行から付け直す）。規則は JS の宣言（コメント・文字列・キーワード・正規表現）で、定義の時点で正規表現を検める。顔は 16 色の番号（外観に合わせる）。JS: `ne.setFace` | `NECore/Highlight.swift` |
 | 同梱 | C 系のモード（c・c++・java・js・swift）を JS で | `Resources/modes/c-family.js` → `ne.app/Contents/Resources/modes/` |
+| 8 | M-x compile: プロジェクトの根を探す・裏で走らせる・エラーの行（`ファイル:行:桁:`）を読むのは Swift、プロジェクトの種類と既定のコマンドの表は JS（`ne.defineProjectType`） | `NECore/Compile.swift`・`Resources/modes/project-types.js` |
 
 速さ（release・この Mac・10,000 行の C）: 見える 60 行の初回 1.9ms、全行 63ms、1 打で 61 行を付け直して 1.3ms（1 コマ 16ms に収まる）。描画中に JS は呼ばない。

@@ -1107,5 +1107,67 @@ do {
     try? FileManager.default.removeItem(atPath: dir)
 }
 
+// MARK: M-x compile（プロジェクトの種類から既定のコマンド・エラーの行へ）
+do {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    check(js.loadErrors.isEmpty && e.projectTypes.count >= 8, "project types load (\(js.loadErrors))")
+    let root = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-cc-\(getpid())") as NSString).standardizingPath
+    let fm = FileManager.default
+    try? fm.createDirectory(atPath: root + "/web/src", withIntermediateDirectories: true)
+    try? fm.createDirectory(atPath: root + "/sw/Sources/x", withIntermediateDirectories: true)
+    try? fm.createDirectory(atPath: root + "/mk/src", withIntermediateDirectories: true)
+    fm.createFile(atPath: root + "/sw/Package.swift", contents: Data())
+    fm.createFile(atPath: root + "/web/package.json", contents: Data("{\"scripts\": {\"build\": \"tsc\"}}".utf8))
+    fm.createFile(atPath: root + "/web/yarn.lock", contents: Data())
+    // 下の階層からでも根を見つける
+    _ = try? e.call("cd", ["directory": .string(root + "/sw/Sources/x")])
+    if case .object(let o)? = try? e.call("project-info") {
+        check(o["root"] == .string(root + "/sw") && o["command"] == "swift build", "swift project from subdir")
+    } else { check(false, "swift project from subdir") }
+    _ = try? e.call("cd", ["directory": .string(root + "/web/src")])
+    if case .object(let o)? = try? e.call("project-info") { check(o["command"] == "yarn build", "node project picks yarn + build script") }
+    // Makefile のプロジェクトでエラーの行を出し、C-x ` で飛ぶ
+    try? "all:\n\t@echo building\n\t@printf 'src/a.c:2:5: error: boom\\nsrc/a.c:3:1: warning: hmm\\n'\n\t@exit 2\n".write(toFile: root + "/mk/Makefile", atomically: true, encoding: .utf8)
+    try? "int a;\nint b = x;\nint c;\n".write(toFile: root + "/mk/src/a.c", atomically: true, encoding: .utf8)
+    _ = try? e.call("cd", ["directory": .string(root + "/mk/src")])
+    e.feedKeys("M-x"); e.insertText("compile"); e.feedKeys("RET")
+    check(e.minibufferBuffer.string == "make", "compile default in minibuffer (\(e.minibufferBuffer.string))")
+    e.feedKeys("RET")
+    let cb = e.buffer(named: "*compilation*")
+    wait({ cb?.string.contains("Compilation exited") ?? false }, 20)
+    check(cb?.string.contains("building") ?? false && cb?.string.contains("exited abnormally with code 2") ?? false,
+          "compilation runs async in project root (\(cb?.string ?? ""))")
+    check(cb?.majorMode == "compilation-mode", "compilation-mode")
+    e.feedKeys("C-x `")
+    check(e.currentBuffer.name == "a.c" && e.currentBuffer.line(of: e.point) == 1 && e.currentBuffer.column(of: e.point) == 4,
+          "C-x ` visits first error")
+    e.feedKeys("C-x `")
+    check(e.currentBuffer.line(of: e.point) == 2, "C-x ` next")
+    check((try? e.call("next-error")) == nil && e.currentBuffer.name == "a.c", "past last error")
+    e.feedKeys("M-g p")
+    check(e.currentBuffer.line(of: e.point) == 1, "M-g p previous")
+    // *compilation* の中で RET
+    if let w = e.layout.windows.first(where: { $0.buffer === cb }), let cb {
+        e.selectWindow(w)
+        e.point = cb.lineStart((0..<cb.lineCount).first { cb.lineText($0).contains("warning") }!)
+        e.feedKeys("RET")
+        check(e.currentBuffer.name == "a.c" && e.currentBuffer.line(of: e.point) == 2, "RET in compilation buffer")
+    }
+    // 走らせたコマンドを覚える・g で再実行
+    _ = try? e.call("compile", ["command": "echo second"])
+    wait({ cb?.string.contains("Compilation finished") ?? false }, 20)
+    check(cb?.string.contains("second") ?? false, "compile with explicit command")
+    e.feedKeys("M-x"); e.insertText("compile"); e.feedKeys("RET")
+    check(e.minibufferBuffer.string == "echo second", "remembers command per project")
+    e.feedKeys("C-g")
+    _ = try? e.call("compile", ["command": "sleep 10"])
+    _ = try? e.call("kill-compilation")
+    wait({ cb?.string.contains("interrupt") ?? false }, 10)
+    check(cb?.string.contains("interrupt") ?? false, "kill-compilation")
+    try? fm.removeItem(atPath: root)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -21,6 +21,8 @@ import NECore
 ///   ne.defineMinorMode({name, lighter, doc, keys, toggled(on)})
 ///   ne.addHook(hookName, id, fn(bufferName)) / ne.removeHook(hookName, id)   例: "c-mode-hook"・"find-file-hook"・"after-save-hook"
 ///   ne.lineText(n) / ne.lineCount() / ne.currentLine()                      字下げの計算用
+///   ne.defineProjectType({name, markers, command: "..." | function(root)})  M-x compile の既定
+///   ne.fileExists(path) / ne.readFile(path)                                 （たまにしか走らない処理用）
 ///   ne.setFace(name, {fg: 0..255 | "#rrggbb", bg, bold, italic, underline})   顔（comment・string・keyword・type・constant・number・function-name・preprocessor・builtin）
 public final class Scripting {
     public let context: JSContext
@@ -223,6 +225,27 @@ public final class Scripting {
             st.underline = o["underline"] as? Bool ?? false
             e.setFace(name, st)
         } as @convention(block) (String, JSValue) -> Void)
+        // プロジェクトの種類（M-x compile の既定のコマンド）。command は文字列か、根を受けて文字列を返す関数（null ならこの種類ではない）
+        fn("defineProjectType", { [unowned self] (spec: JSValue) in
+            let o = spec.toDictionary() ?? [:]
+            guard let name = o["name"] as? String, let markers = o["markers"] as? [String], !markers.isEmpty else {
+                throwJS("defineProjectType: name と markers が要ります"); return
+            }
+            let c = spec.objectForKeyedSubscript("command")
+            let command: (String) throws -> String?
+            if let s = o["command"] as? String { command = { _ in s } }
+            else if let c, c.isObject { command = { [unowned self] root in
+                guard let r = try self.callJS(c, [root]), r.isString else { return nil }
+                return r.toString()
+            } }
+            else { throwJS("defineProjectType: command は文字列か関数"); return }
+            e.defineProjectType(ProjectType(name: name, markers: markers, command: command))
+        } as @convention(block) (JSValue) -> Void)
+        fn("fileExists", { (p: String) in FileManager.default.fileExists(atPath: e.expandPath(p)) } as @convention(block) (String) -> Bool)
+        fn("readFile", { (p: String) -> JSValue in
+            guard let s = try? String(contentsOfFile: e.expandPath(p), encoding: .utf8) else { return JSValue(nullIn: ctx) }
+            return JSValue(object: s, in: ctx)
+        } as @convention(block) (String) -> JSValue)
         fn("defineCommand", { (name: String, f: JSValue) in
             e.defineCommand(name, doc: "JavaScript で定義") { _ in f.call(withArguments: []) }
         } as @convention(block) (String, JSValue) -> Void)

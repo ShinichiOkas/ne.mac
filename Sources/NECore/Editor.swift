@@ -98,6 +98,11 @@ public final class Editor {
     /// 置換の対話（M-%）
     public internal(set) var queryReplace: QueryReplaceState?
     var lastQueryReplaceCount = 0
+    /// M-x compile: プロジェクトの種類・プロジェクトごとのコマンド・走っているもの・いまのエラーの行
+    public internal(set) var projectTypes: [ProjectType] = []
+    var compileCommands: [String: String] = [:]
+    var compilation: CompilationRun?
+    var compilationErrorLine: Int?
     /// 強調して見せる一致（isearch・query-replace）
     public var searchHighlight: Range<Int>? { isearch?.match ?? queryReplace?.match }
 
