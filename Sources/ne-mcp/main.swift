@@ -41,6 +41,18 @@ func askNE(_ req: [String: Any]) throws -> [String: Any] {
     return o
 }
 
+/// MCP のツール名に使えない文字（[A-Za-z0-9_-] 以外）を読み替える（c++-mode → cplusplus-mode）。呼ばれたら元に戻す
+var toolNames: [String: String] = [:]   // MCP での名前 → ne のコマンド名
+func mcpName(_ n: String) -> String {
+    var out = ""
+    for ch in n {
+        if ch == "+" { out += "plus" }
+        else if ch.isASCII && (ch.isLetter || ch.isNumber || ch == "_" || ch == "-") { out.append(ch) }
+        else { out += "_" }
+    }
+    return String(out.prefix(64))
+}
+
 func send(_ o: [String: Any]) {
     guard var d = try? JSONSerialization.data(withJSONObject: o, options: [.withoutEscapingSlashes]) else { return }
     d.append(0x0A)
@@ -81,8 +93,12 @@ while let line = readLine(strippingNewline: true) {
     case "tools/list":
         do {
             let r = try askNE(["id": 1, "method": "tools"])
+            toolNames = [:]
             let tools = (r["result"] as? [[String: Any]] ?? []).map { t -> [String: Any] in
-                ["name": t["name"] ?? "", "description": t["description"] ?? "", "inputSchema": t["input_schema"] ?? ["type": "object"]]
+                let n = t["name"] as? String ?? ""
+                let m = mcpName(n)
+                toolNames[m] = n
+                return ["name": m, "description": t["description"] ?? "", "inputSchema": t["input_schema"] ?? ["type": "object"]]
             }
             send(["jsonrpc": "2.0", "id": id, "result": ["tools": tools]])
         } catch let e as NEError {
@@ -91,7 +107,7 @@ while let line = readLine(strippingNewline: true) {
             send(["jsonrpc": "2.0", "id": id, "error": ["code": -32000, "message": "\(error)"]])
         }
     case "tools/call":
-        let name = params["name"] as? String ?? ""
+        let name = toolNames[params["name"] as? String ?? ""] ?? (params["name"] as? String ?? "")
         let args = params["arguments"] as? [String: Any] ?? [:]
         do {
             let r = try askNE(["id": 1, "command": name, "args": args])
