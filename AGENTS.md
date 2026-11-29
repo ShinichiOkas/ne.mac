@@ -28,6 +28,7 @@ macOS 専用・ネイティブの Emacs 系エディタ。方針（2026-11-28 �
 
 - 作る順序は UI ファースト。キーやコマンドの口を先に作り、中身が無いものは `defineUnimplemented` で「未実装: 名前」と答えさせる
 - `NemCore` は AppKit に依存させない（テストできる中核を保つ）
+- **共通仕様 docs/spec を保つ**（2026-11-29 師匠: Windows ネイティブ版 nem.win を同じコンセプトで作る。移植ではないが仕様はできる限り揃える）。コマンド・引数・設定項目・モード・キーを変えたら `swift run nem-spec` で docs/spec/generated を作り直してコミットする（手で直さない）。振る舞いを変えたら該当の章を直し、`swift run nem-spec --conformance` を通す（台本の expect は `--record` で作り、目で確かめる）。結果がおかしければ台本でなく nem.mac を直す
 - 変更したら `swift run nem-selftest` を通す。画面に関わる変更は `scripts/snapshot.sh` で撮って確かめる
 - 環境は `./install.sh`（Mac 版の install.bat）。CommandLineTools だけでビルド・テストが通ること（Xcode のライセンスや XCTest に依存しない）
 - **コアとプラグインの分離**（2026-11-28 師匠の決定・confirmed）: コア（`nem.app` 本体）は CommandLineTools だけでビルドできる範囲に限る。Xcode のツールチェーンが要る機能（App Intents による Siri・ショートカット・Spotlight アクションなど）は、`nem.app/Contents/PlugIns/` に入れる**プラグイン**（`.appex`）として別にビルドする。プラグインが無くてもコアは完全に動く
