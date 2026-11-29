@@ -449,6 +449,12 @@ public final class Editor {
             run("terminal-send-string", args: ["text": .string(s)])
             return
         }
+        // 修飾の無い 1 文字に、モードが割り当てを持っていればそちらを呼ぶ（Dired の d・special-mode の q など）。
+        // 実機の普通の文字は IME から insertText で来るので、キーマップをここで引く
+        if !fromKey && s.count == 1 && !(minibufferActive && selectedWindow === minibufferWindow) {
+            let key = s == " " ? "SPC" : s
+            if modeLookup(currentBuffer, [key]) != nil { handleKey(key); return }
+        }
         if !minibufferActive && !prefixPending { echo = "" }
         pendingInsert = s
         run("self-insert-command")

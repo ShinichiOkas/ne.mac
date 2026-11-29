@@ -24,9 +24,12 @@ func prefixOrAsk(_ param: String, _ prompt: String) -> Interactive {
 
 extension Editor {
     /// ミニバッファに居るときは、ミニバッファを呼んだ窓のバッファ（ディレクトリなどの基準）
-    public var workingBuffer: Buffer {
-        if minibufferActive && selectedWindow === minibufferWindow, let w = minibufferReturnWindow { return w.buffer }
-        return currentBuffer
+    public var workingBuffer: Buffer { workingWindow.buffer }
+
+    /// 作業の窓（ミニバッファに居るときは、ミニバッファを呼んだ窓。それ以外は選ばれている窓）
+    public var workingWindow: Window {
+        if minibufferActive && selectedWindow === minibufferWindow, let w = minibufferReturnWindow { return w }
+        return selectedWindow
     }
 
     /// C-x C-f などの初期値（~ で縮め、末尾に /）
@@ -213,12 +216,14 @@ extension Editor {
                params: [Param("count", .int, "切り取る行数（省略で行末まで）", default: .null)]) { e, a in
             let b = e.currentBuffer
             let p = e.point
-            if p >= b.count { throw EditorError("End of buffer") }
+            let n = a["count"]?.intValue
+            // 0 以下は「行の頭（から n 行前）からポイントまで」（Emacs の C-u 0 C-k）。バッファの末尾でも使える
+            if (n ?? 1) > 0 && p >= b.count { throw EditorError("End of buffer") }
             let r: Range<Int>
-            if let n = a["count"]?.intValue {
+            if let n {
                 let l = b.line(of: p)
-                r = n >= 0 ? p..<(l + n < b.lineCount ? b.lineStart(l + n) : b.count)
-                           : b.lineStart(max(0, l + n))..<p
+                r = n > 0 ? p..<(l + n < b.lineCount ? b.lineStart(l + n) : b.count)
+                          : b.lineStart(max(0, l + n))..<p
             } else {
                 let le = b.lineEnd(b.line(of: p))
                 r = p == le ? p..<(p + 1) : p..<le

@@ -67,7 +67,8 @@ Editor（1 つ）
 - **必須**: 同じファイル（パスを標準化して同じ）を二度開くと、新しいバッファは作らず、既にあるバッファを返す。
 - **必須**: `save-buffer {path}`（ファイルの無いバッファ）と `write-file {path}` は、バッファの名前を新しいファイル名に変える（他と重なれば `<2>` を付ける）。名前が既にファイル名と同じなら変えない。
 - **必須**: `switch-to-buffer {name}` は、その名前のバッファが無ければ**その名前で**新しく作る（`<2>` は付かない。無いから作るので重ならない）。
-- **必須**: 名前が `*` で始まり `*` で終わるバッファは、nem が作る特別なバッファ（一覧・出力・説明）。ファイルとは結び付かない。名前が空白で始まるバッファ（` *Minibuf*`）は内部用で、`buffer-list` に出ない。
+- **必須**: 名前が `*` で始まり `*` で終わるバッファは、nem が作る特別なバッファ（一覧・出力・説明）。ファイルとは結び付かない。
+- **必須**: ミニバッファのバッファ（名前 ` *Minibuf*`）はバッファの一覧（`buffers`）に入れない。したがって `buffer-list`・`C-x b` の候補・`switch-to-buffer` の名前の検索に出ない。名前が空白で始まるバッファを一般に隠す規則は**無い**。
 - nem.mac が作る特別なバッファの名前（**必須**: 同じ名前にする。コマンドや JS が名前で探すため）:
 
   | 名前 | 作るもの | モード |
@@ -108,7 +109,7 @@ Editor（1 つ）
 - **必須**: `buffers` は「古い順」に並ぶ。**末尾が最も最近使ったもの**。
   - 作ったバッファは末尾に足す。
   - `switch-to-buffer`・`find-file` などで窓に出すと、そのバッファを末尾へ移す。
-  - `quit-window` などで「埋める」（bury）と先頭へ移す。
+  - `quit-window`（特別なバッファの `q`）は、窓に前のバッファを出し、外したバッファを先頭へ移す（埋める・bury。根拠: Sources/NemCore/Dired.swift `quit-window`）。
 - **必須**: `buffer-list` はこの順のまま返す（先頭が最も古い）。
 - **必須**: `C-x b` の既定（`otherBuffer`）は、**いまのフレームのどの窓にも出ていない**バッファのうち最も最近のもの。全部出ていれば、いまのバッファ以外で最も最近のもの。
 
@@ -127,7 +128,7 @@ Editor（1 つ）
 （根拠: Sources/NemCore/Buffer.swift `insert`・`delete`・`setText`、Editor.swift `save`、nem/FrameView.swift のモードライン）
 
 - **必須**: 文字の挿入・削除で `modified` が立つ。保存（`save-buffer`・`write-file`）で下りる。読み直し（`revert-buffer`）でも下りる。
-- **必須**: 取り消しで元の本文に戻っても `modified` は**下りない**（nem.mac の現状。Emacs は下ろす）。→ 気になる点として報告済み。揃えるのは現状の方。
+- **必須**: 取り消しで元の本文に戻っても `modified` は**下りない**（nem.mac の現状。Emacs は下ろす）。→ §14 気になる点。揃えるのは現状の方。
 - **必須**: 色付け（文字の見た目）を変えても `modified` は立たない。
 - **必須**: nem 自身が中身を作る特別なバッファ（`*Help*` など）は、作り直すたびに `modified` を下ろす。
 - **推奨**: モードラインの印は Emacs と同じ 2 文字: 書けるバッファは `--`（変更なし）・`**`（変更あり）、読み取り専用は `%%`・`%*`。端末のバッファは読み取り専用でも `--`／`**` の側で出す。
@@ -202,8 +203,9 @@ Editor（1 つ）
 
 （根拠: Sources/NemCore/Buffer.swift `line(of:)`・`lineStart`・`lineEnd`・`column(of:)`、Builtins.swift `buffer-info`・`goto-line`、PartialEdit.swift `buffer-lines`）
 
-- **必須**: バッファの中の改行は常に LF（`\n`）1 文字。CRLF のファイルは読むときに LF にし、書くときに戻す（files-state.md）。
-- **必須**: 行は `\n` で区切る。`\n` は前の行に属する。行の数は「`\n` の数 + 1」（空のバッファは 1 行、`"a\n"` は 2 行）。
+- **必須**: バッファの中の改行は LF（`\n`）1 文字を原則とする。CRLF のファイルは読むときに LF にし、書くときに戻す（files-state.md。根拠: Sources/NemCore/Coding.swift）。
+- **必須**: 行は `\n` で区切る。`\n` は前の行に属する。行の数は「改行の数 + 1」（空のバッファは 1 行、`"a\n"` は 2 行）。
+- **必須（現状の写し）**: ファイルを経ずに CRLF が入ったとき（`insert`・`yank`・`replace-text` の文字列に `"\r\n"` が含まれる）、nem.mac では `"\r\n"` が**1 つの書記素**（Swift の `Character`）になり、**位置 1 つ・改行 1 つ**として数える（`Buffer.lineStarts` は `"\n"` と `"\r\n"` の両方で行を区切る）。単独の `"\r"` は改行ではなく普通の文字。nem.win は書記素の規則（UAX #29 で CR LF は 1 クラスタ）に従えば同じになる。ただし、入口で CRLF を LF に直す方が単純なので、両版でそう揃えるのが望ましい（未決。§5.3 のクリップボードの案と合わせて決める）。
 - **必須**: 外に見せる**行番号は 1 始まり**（`buffer-info` の `line`・`goto-line {line}`・`buffer-lines` と `search-lines` の行番号・`apply-patch` の `@@` の番号）。
 - **必須**: **桁は 0 始まり**の書記素の数（`buffer-info` の `column`）。タブも全角も 1 と数える（表示の幅ではない）。
 - **必須**: 上下の移動（`next-line`・`previous-line`）は桁（書記素の数）を保つ。短い行を通っても、続けて上下するあいだは元の桁（goal column）を覚えておく。上下以外のコマンドを挟むと忘れる。
@@ -248,7 +250,8 @@ Editor（1 つ）
 | `mark-whole-buffer`（`C-x h`） | 末尾（ポイントは先頭） | なる |
 | `mark-paragraph`（`M-h`） | 段落の後ろ | なる |
 | `beginning-of-buffer`・`end-of-buffer` | 動く前の位置 | ならない |
-| `search-forward` ほか検索 | 動く前の位置 | ならない |
+| `search-forward`・`search-backward` | 動く前の位置 | ならない |
+| `re-search-forward`・`re-search-backward` | **置かない**（nem.mac の現状。Emacs は置く。→ §14） | — |
 | インクリメンタル検索を抜けたとき（動いていれば） | 検索を始めた位置 | ならない。`Mark saved where search started` |
 | `yank` | 貼った文字列の頭 | ならない |
 | `insert-register` | 入れた文字列の後ろ（ポイントは頭） | ならない |
@@ -266,7 +269,7 @@ Editor（1 つ）
 5. `llm`・`siri` で領域を渡したとき。
 
 - **必須**: 移動（`C-f`・`C-n`・`M-f`・検索など）では下りない。領域は広がる・縮むだけ。
-- **必須**: Shift を押しながらの移動で領域を作る（shift-select）は nem.mac に**無い**。
+- **必須**: Shift を押しながらの移動で領域を作る（shift-select）は nem.mac に**無い**。Shift＋矢印は Shift の無い矢印と同じキー（`<right>` など）として扱う（根拠: Sources/nem/KeyTranslator.swift。Shift を残すのは `S-RET` と `<backtab>` だけ）。
 
 ### 4.4 領域を使うコマンドと「有効か」
 
@@ -487,7 +490,7 @@ Editor（1 つ）
   | `point-to-register {register}` | `C-x r SPC` | ポイントの位置を覚える。`Saved position in register <r>` |
   | `jump-to-register {register}` | `C-x r j` | 覚えたバッファへ切り替えて位置へ。位置でなければ誤り `Register doesn't contain a buffer position`、バッファが無ければ `That register's buffer no longer exists` |
 
-- **必須**: 位置のレジスタはバッファを**名前**で覚える。同じ名前のバッファを閉じて作り直すと、新しいバッファに飛ぶ（目印の位置はもとのバッファのもの）。→ 気になる点（Emacs はバッファを閉じると位置を失う）。
+- **必須**: 位置のレジスタはバッファを**名前**で覚える。同じ名前のバッファを閉じて作り直すと、新しいバッファに飛ぶ（目印の位置はもとのバッファのもの）。→ §14 気になる点（Emacs はバッファを閉じると位置を失う）。
 - **推奨**: レジスタは保存しない（再起動で消える）。
 
 ---
@@ -588,3 +591,19 @@ Editor（1 つ）
   → `"ok: 9 行目: -2 +2（全 120 行）"`
 
 - 関連: `create-file {path, text}` はファイルを開いて（無ければ作って）中身を `text` に置き換え、保存し、そのバッファに切り替える。戻り値 `ok: <行数> 行を <path> に保存`。`sleep-for {seconds}` は 0〜10 秒待つ。
+
+---
+
+## 14. 気になる点（ソースで見つけたもの）
+
+nem.mac の現状で、バグらしいもの・Emacs と違うもの・決めておくべきもの。仕様は現状を写しているが、直すなら両版で揃えて直す。
+
+1. **`kill-line {count: 0}` が落ちる**（バグ）。ポイントが行の頭でないとき、範囲が `p..<lineStart(l)`（上端が下端より小さい）になり、Swift の Range の作成で止まる（`Range requires lowerBound <= upperBound` を確かめた）。`C-u 0 C-k` でも起きる。Emacs の `C-u 0 C-k` は行の頭からポイントまでを消す。（根拠: Sources/NemCore/Builtins.swift `kill-line`）
+2. **取り消しで元に戻っても変更の印が下りない**（§2.6）。Emacs は保存した時点まで戻ると下ろす。
+3. **`re-search-forward`・`re-search-backward` はマークを置かない**が、`search-forward`・`search-backward` は置く（§4.2）。どちらかに揃えるのが自然（Emacs は両方置く）。
+4. **位置のレジスタがバッファを名前で覚える**（§11）。閉じて同名で作り直したバッファに、古い目印の位置で飛ぶ。
+5. **変更のあるバッファを `kill-buffer` で閉じても確かめない**（§2.5）。
+6. **連続入力の結合に上限が無い**（§6.1）。長く打ち続けると `undo` 1 回で全部消える（Emacs は 20 文字ごとに区切る）。
+7. **対話の `query-replace` は取り消しの区切りを入れない**。対話の処理（ミニバッファ → 応答のキー）が本体の実行（execute）を通らないため、置換の全体が直前の編集と同じ取り消しの回にまとまる（例: 文字を打った直後に `M-%` で置換すると、`undo` 1 回で置換と打った文字がまとめて戻る）。構造化して呼んだとき（マクロの再生・call）は区切りが入る。（根拠: Sources/NemCore/QueryReplace.swift の interactive、CommandSystem.swift `execute`。動かしての確認はしていない）
+8. **CRLF が 1 つの書記素になる**（§3.3）。ファイル以外の入口（貼り付け・挿入）から `\r\n` が入るとそのまま残る。入口で LF に直すかどうか未決。
+9. **`*Messages*` が無い**（§2.2・§10）。外のエージェントは `current-message` で最後の 1 つしか読めない。

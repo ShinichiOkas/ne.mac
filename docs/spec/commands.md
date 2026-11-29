@@ -49,13 +49,24 @@ Param {
 
   | 引数 | 型 | 意味 |
   |---|---|---|
-  | `count` | integer | 繰り返し回数。負なら逆向き。前置引数（C-u）が入る。多くは既定 `1` |
+  | `count` | integer | 繰り返し回数。前置引数（C-u）が入る。多くは既定 `1`。**0 と負の扱いはコマンドごと**（下の注） |
   | `position`・`start`・`end` | integer | 0 始まりの書記素の位置（concepts.md §3） |
   | `line` | integer | 1 始まりの行番号 |
   | `path`・`directory` | string | パス（`~` 可・相対ならいまのディレクトリから） |
   | `name` | string | バッファ名・コマンド名・マクロ名など |
   | `buffer` | string | 対象のバッファ名。既定 `null`＝いまのバッファ |
   | `text`・`string`・`regexp` | string | 挿入する文字列・探す文字列・正規表現（ICU） |
+
+  `count` の 0 と負（**必須**。現状の写し。根拠: Sources/NemCore/Builtins.swift・Commands.swift・EditingExtras.swift・Macros.swift・Frames.swift）:
+
+  | 扱い | コマンド |
+  |---|---|
+  | 負なら逆向き | `forward-char`・`backward-char`・`next-line`・`previous-line`・`forward-word`・`backward-word`・`delete-char`・`delete-backward-char`・`other-window`・`other-frame`・`yank-pop`・`kill-line`（負なら前の行） |
+  | 0 以下は 0（何もしない） | `self-insert-command`・`newline`・`open-line` |
+  | 1 未満は 1（負でも前向きに 1 回） | `kill-word`・`backward-kill-word`・`undo`・`search-forward`・`search-backward`・`re-search-forward`・`re-search-backward` |
+  | 0 以下は「誤りが出るまで」 | `call-last-kbd-macro`・`kmacro-end-or-call-macro`・名前を付けたマクロ |
+
+  共通の宣言 `Param.count` の説明は「負なら逆向き」だが、上のとおり全部がそうではない（→ §12 気になる点）。
 
 ### 2.1 定義の三つの形
 
@@ -94,7 +105,7 @@ Param {
 
 - **必須**: 数は**整数だけ**。浮動小数は無い。
   - JSON・JS から来た数が整数と等しい値（`3`・`3.0`）なら integer として受ける。
-  - 整数でない数（`1.5`）は値に変換できない。変換できない値を含む引数のまとまりは、JS の `nem.call` では誤り `<name>: 引数はオブジェクトで渡す`。ソケットでは現状 `args` 全体が黙って `{}` 扱いになる（remote-mcp.md。→ 気になる点）。nem.win は誤りとして返すのが望ましい（未決）。
+  - 整数でない数（`1.5`）は値に変換できない。変換できない値を含む引数のまとまりは、JS の `nem.call` では誤り `<name>: 引数はオブジェクトで渡す`。ソケットでは現状 `args` 全体が黙って `{}` 扱いになる（remote-mcp.md。→ §12 気になる点）。nem.win は誤りとして返すのが望ましい（未決）。
 - **必須**: boolean と integer は別の型。`true` を integer の引数に、`1` を boolean の引数に渡すと型違い（§4）。JSON の真偽値と数を区別して読む（nem.mac は `CFBoolean` で区別している）。
 - **必須**: 値を JSON の文字列にするとき（`jsonString`。マクロの表示・ツールの宣言・誤りの文言に出る）は、**オブジェクトの鍵を並べ替え**、`/` をエスケープしない。
   ```
@@ -181,7 +192,7 @@ Param {
 
 | | **call**（構造化） | **run**（対話） |
 |---|---|---|
-| 使う口 | JS の `nem.call(name, args)`・ソケット / MCP・`M-x ai` のツール・マクロの再生・`call-command`・コマンドの中から別のコマンド | キー・`M-x`・JS の `nem.runCommand(name)`・メニュー |
+| 使う口 | JS の `nem.call(name, args)`・ソケット / MCP・`M-x ai` のツール・マクロの再生・`call-command`・コマンドの中から別のコマンド | キー・`M-x`・JS の `nem.runCommand(name)`・メニュー（根拠: Sources/nem/AppDelegate.swift `runCommand`） |
 | 引数 | 呼ぶ側が `args`（object）で全部渡す | 前置引数と、対話の処理（ミニバッファ）で集める |
 | 前置引数（C-u） | 使わない | 使う（concepts.md §12.2） |
 | ミニバッファ | 開かない（※） | 足りない引数を尋ねる |
@@ -189,7 +200,7 @@ Param {
 | 戻り値 | 呼んだ側へ返す | 捨てる |
 | マクロへの記録 | しない | する（§9.2 の条件で） |
 
-※ 本体そのものがミニバッファを使うコマンド（`save-buffers-kill-terminal` の確かめなど）は、call でも開くことがある。そのようなコマンドは外の口から呼ばせない（remote の `never`）。
+※ 本体そのものがミニバッファを使ったり run を呼んだりするコマンドは、call でも対話になることがある（`save-buffers-kill-terminal` の確かめ・`execute-extended-command`）。前者は外の口から呼ばせない（remote の `never`）が、後者は `write` に分類されている。
 
 ### 5.2 どちらでも通る共通の手順（execute）
 
@@ -220,6 +231,7 @@ Param {
 
 - **必須**: 対話の処理は「前置引数を受け取り、ミニバッファなどで引数を集め、集め終えたら続き（proceed）を呼ぶ」。ミニバッファで尋ねる場合、続きは RET のときに呼ばれる（非同期）。`C-g` で中止したら呼ばれない（コマンドは実行されず、記録もされない）。
 - **必須**: 集めた引数は、call と同じ検査（§4）を通ってから本体へ渡る。
+- **必須（現状の写し）**: 例外として、対話の `query-replace`・`query-replace-regexp` は、続きを呼ばずに対話の処理の中で置換を始め、応答のキーで進める。本体（§5.2 の execute）を通らないので、読み取り専用の検査・取り消しの区切り・本体の前の記録が無い（記録は終えたときに結果として流す。§9.3。取り消しは concepts.md §14 の 7）。
 - **推奨**: よくある型:
   - 文字列を 1 つ尋ねる（`ask`）。尋ねた文字列を値に変えられなければ誤り `値が読めません: <入力>`。
   - 前置引数があればそれを、無ければ数を尋ねる（`prefixOrAsk`。`goto-line`・`goto-char`）。数でなければ誤り `数ではありません: <入力>`。
@@ -249,7 +261,7 @@ Param {
   - 共通の手順（§5.2 の 2）で拒むもの: `self-insert-command`・`insert`・`newline`・`open-line`・`indent-for-tab-command`・`delete-char`・`delete-backward-char`・`delete-region`・`kill-line`・`kill-word`・`backward-kill-word`・`kill-region`・`undo`・`siri`・`llm`
   - 本体で拒むもの: `yank`（端末の char モードを除く）・`erase-buffer`・`apply-patch`・`replace-text`・`create-file`・`shell-command-on-region`（`replace` が真のとき）
 - **必須**: `kill-ring-save`・移動・検索・状態を読むコマンドは拒まない。
-- **推奨**: nem.mac の現状では、次のコマンドは読み取り専用の検査を通らずに書き換えられる: `yank-pop`・`insert-register`・`fill-paragraph`・`comment-line`・`comment-dwim`・`dabbrev-expand`・`query-replace`・`query-replace-regexp`・`auto-fill-mode` による折り返し・JS で定義したコマンド。→ 気になる点として報告済み。nem.win は**拒む側**に揃えるのが望ましい。nem.mac も直す方向（未決）。
+- **推奨**: nem.mac の現状では、次のコマンドは読み取り専用の検査を通らずに書き換えられる: `yank-pop`・`insert-register`・`fill-paragraph`・`comment-line`・`comment-dwim`・`dabbrev-expand`・`query-replace`・`query-replace-regexp`・JS で定義したコマンド。→ §12 気になる点。nem.win は**拒む側**に揃えるのが望ましい。nem.mac も直す方向（未決）。
 
 ---
 
@@ -261,7 +273,7 @@ Param {
 - **必須**: 未実装のコマンドは:
   - 引数を持たない。doc は `未実装`（または与えた説明）。マクロに記録しない。
   - call では誤り `未実装: <name>` を投げる。run（キー・M-x）ではエコー領域に `未実装: <name>` を出してビープ。落ちない・黙らない。
-  - `M-x` の補完の候補に出さない。ツールの一覧（schema）に出さない。`call-command` で呼ぶと誤り `未実装: <name>`。
+  - `M-x` の補完の候補に出さない（一致が要るので `M-x transpose-chars RET` は ` [No match]` になり、M-x からは届かない。届くのはキー〈`C-t` など〉と call）。ツールの一覧（schema）に出さない。`call-command` で呼ぶと誤り `未実装: <name>`。
   - `describe-command` では名前の後ろに `（未実装）` を付けて説明する。
 - 現在の未実装（registry.json の `implemented: false`）: `transpose-chars`（`C-t`）・`capitalize-word`（`M-c`）・`upcase-word`（`M-u`）・`downcase-word`（`M-l`）・`redo`。キーは割り当ててある。
 - **必須**: 外の依存が無いときに動けないコマンドも、同じ文言で答える: `eval-expression`（拡張言語が無い）→ `未実装: eval-expression`、`load-file` → `未実装: load-file（拡張言語が無い）`、`llm`・`siri`（AI の口が無い）→ `未実装: llm`／`未実装: siri`。
@@ -481,7 +493,7 @@ Param {
 - **必須**: `call-command {name, args}` は、名前のコマンドを `args`（既定 `{}`）で **call** し、その戻り値を返す。ツールの一覧に出していないコマンドを AI・MCP から呼ぶための口。
   - 自分自身は呼べない（誤り `call-command は入れ子にできません`）。
   - 無い名前は誤り `<name> は定義されていません（M-x apropos-command で探す）`。未実装は `未実装: <name>`。
-  - 記録しない。外の口での許可（remote）は `call-command` 自身の分類（`write`）に従う（remote-mcp.md）。
+  - 記録しない。外の口での許可（remote）は `call-command` 自身の分類（`write`）だけで決まる。**中のコマンドの分類は見ない**（nem.mac の現状）。したがって `remote-allow-write` が t なら、`call-command` 経由で `never` のコマンド（`save-buffers-kill-terminal` など）も呼べてしまう（→ §12 気になる点。remote-mcp.md）。
 
   ```json
   {"name": "call-command", "args": {"name": "goto-line", "args": {"line": 10}}}
@@ -491,3 +503,16 @@ Param {
 ### 11.4 describe-command
 
 - **推奨**: `describe-command {name}` は `*Help*` に次を出す（戻り値は null）: 名前（未実装なら `（未実装）`）、doc、キー、引数（`名前 (型, 省略可 既定 <JSON>) — 説明`）、戻り値、マクロに記録するか、ツール定義（§3.2 の JSON）。
+
+---
+
+## 12. 気になる点（ソースで見つけたもの）
+
+1. **`call-command` が外の口の `never` を素通りする**（バグらしい）。ソケットは `call-command` 自身が許されるかしか見ない（`RemoteServer.allowed`）。`remote-allow-write` が t のとき、`{"command": "call-command", "args": {"name": "save-buffers-kill-terminal"}}` で終了の処理まで届く。読むだけの既定（`remote-allow-write` が nil）でも、`call-command` は `write` なので塞がっている。nem.win は中の名前も `never`・`read` の判定にかけるのが望ましい。（根拠: Sources/NemCore/RemoteServer.swift `allowed`・`handle`、CommandSystem.swift `registerCallCommand`）
+2. **読み取り専用の検査の抜け**（§7）。`yank-pop`・`insert-register`・`fill-paragraph`・`comment-line`・`comment-dwim`・`dabbrev-expand`・`query-replace(-regexp)`・JS のコマンドは、読み取り専用のバッファも書き換える。`execute` の「本文が変わったか」の検査（changeTick）を使えば、名前の一覧に頼らず拒める（ただし書いた後に分かるので、前に拒むには一覧か宣言〈`modifies: true`〉が要る。未決）。
+3. **`count` の意味がコマンドごとに違う**（§2 の注）。共通の宣言 `Param.count` は「負なら逆向き」と説明するが、`kill-word`・`undo`・検索は負を 1 に、`self-insert-command` などは 0 にする。説明を直すか振る舞いを揃えるか未決。
+4. **整数でない数がソケットで黙って捨てられる**（§3.1）。`args` に `1.5` が一つでもあると、`args` 全体が `{}` になり、既定値で実行される（例 `forward-char {"count": 1.5}` が 1 文字進む）。誤りにすべき。
+5. **誤りを出したコマンドもマクロに残る**（§9.2）。記録が本体の前なので、`C-f` を末尾で押して誤りになった呼び出しも記録され、再生ではそこで止まる。Emacs と挙動が違いうる（未決）。
+6. **再生の中で「直前のコマンド」が変わらない**（§9.5）。マクロの中の `C-k C-k` は kill ring でつながらず、`C-y M-y` の `M-y` は `Previous command was not a yank` になりうる。
+7. **読むだけ（`read`）に分類した `describe-command` が窓を変える**。`*Help*` を出すために窓を分ける・中身を替える。逆に `buffer-string` は読むだけなのに `write` に分類されている（全文が大きいため外したのかもしれない。意図は未確認）。（根拠: Sources/NemCore/RemoteServer.swift `readCommands`）
+8. **古いコメント**: Sources/NemCore/Editor.swift の `stateDirectory` の説明が `~/.ne` のまま（改名前の名残。振る舞いには影響しない）。

@@ -1904,6 +1904,34 @@ do {
     check(e.currentBuffer.string == "hello\nworld", "external reads keep the typing undo unit")
 }
 
+// MARK: 実機の普通の文字（IME から insertText）でも、モードの 1 文字キーが効く（Dired の n・d、special-mode の q）
+do {
+    let e = fresh()
+    let dir = NSTemporaryDirectory() + "nem-dk-\(getpid())"
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    for f in ["a.txt", "b.txt"] { FileManager.default.createFile(atPath: dir + "/" + f, contents: Data()) }
+    _ = try? e.call("dired", ["directory": .string(dir)])
+    _ = try? e.call("goto-line", ["line": 3])
+    e.insertText("n"); e.insertText("d")
+    let lines = e.currentBuffer.string.components(separatedBy: "\n")
+    check(e.echo.isEmpty && lines.count > 3 && lines[3].hasPrefix("D"), "plain chars reach mode keys (\(e.echo))")
+    e.insertText("q")
+    check(e.currentBuffer.majorMode != "dired-mode", "q quits the special buffer")
+    e.insertText("q")
+    check(e.currentBuffer.string.hasSuffix("q"), "plain q still inserts in normal buffers")
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
+// MARK: C-u 0 C-k は行の頭からポイントまで（落ちない）
+do {
+    let e = fresh()
+    e.insertText("abc def")
+    _ = try? e.call("goto-char", ["position": 4])
+    check((try? e.call("kill-line", ["count": 0])) != nil && e.currentBuffer.string == "def", "kill-line 0 kills to line start")
+    _ = try? e.call("end-of-buffer")
+    check((try? e.call("kill-line", ["count": 0])) != nil && e.currentBuffer.string == "", "kill-line 0 at end of buffer")
+}
+
 // MARK: 外から・AI から sleep-for しても、待つあいだタイマーが動く（nem を止めない）
 do {
     let e = Editor()
