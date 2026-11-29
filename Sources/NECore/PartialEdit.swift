@@ -208,6 +208,18 @@ extension Editor {
             b.undoBoundary()
             return .string("ok: \(found.count) か所（\(found.prefix(10).map { "\(b.line(of: $0) + 1) 行目" }.joined(separator: "・"))）")
         }
+        define("create-file", doc: "ファイル path の中身を text にして保存する（新しいファイル・小さなファイルを一度に書く。大きなファイルは apply-patch で部分を）",
+               params: [Param("path", .string, "ファイルのパス（相対ならいまのディレクトリから）"), Param("text", .string, "中身の全体")],
+               returns: "行数") { e, a in
+            let b = try e.findFile(a.string("path"))
+            if b.readOnly { throw EditorError("Buffer is read-only: \(b.name)") }
+            b.undoBoundary()
+            b.delete(0..<b.count)
+            b.insert(a.string("text"), at: 0)
+            try e.save(b)
+            if b !== e.currentBuffer { e.switchTo(b) }
+            return .string("ok: \(b.lineCount) 行を \(b.fileURL?.path ?? "") に保存")
+        }
         define("sleep-for", doc: "seconds 秒待つ（タイマーやアニメーション・外の処理が進むのを待ってから確かめる。最大 10 秒）",
                params: [Param("seconds", .int, "秒", default: .int(1))], recordable: false) { e, a in
             let s = Double(max(0, min(10, a["seconds"]?.intValue ?? 1)))

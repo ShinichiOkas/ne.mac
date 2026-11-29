@@ -33,6 +33,12 @@ public final class Scripting {
     unowned let editor: Editor
     private var lastException: JSValue?
     private var timers: [Int: DispatchWorkItem] = [:]
+
+    /// 予約しているタイマーをすべて止める
+    public func clearAllTimers() {
+        for t in timers.values { t.cancel() }
+        timers.removeAll()
+    }
     private var timerSeq = 0
 
     public init(editor: Editor) {
@@ -47,6 +53,8 @@ public final class Scripting {
         editor.evalHandler = { [unowned self] src in self.evaluate(src) }
         editor.loadFileHandler = { [unowned self] path in
             guard let src = try? String(contentsOfFile: path, encoding: .utf8) else { return "読めません: \(path)" }
+            // 読み込み直すときは、それまでのタイマー（古いアニメーションなど）を止める
+            self.clearAllTimers()
             self.lastException = nil
             self.context.evaluateScript(src, withSourceURL: URL(fileURLWithPath: path))
             if let exc = self.lastException {
@@ -304,6 +312,7 @@ public final class Scripting {
         fn("clearTimeout", { [unowned self] (id: Int) in
             self.timers.removeValue(forKey: id)?.cancel()
         } as @convention(block) (Int) -> Void)
+        fn("clearAllTimers", { [unowned self] in self.clearAllTimers() } as @convention(block) () -> Void)
         // AI の組（M-x ai の指示とツール。AD-5: プロンプトは JS）
         fn("defineAIPreset", { [unowned self] (spec: JSValue) in
             let o = spec.toDictionary() ?? [:]

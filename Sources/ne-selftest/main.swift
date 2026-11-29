@@ -1788,5 +1788,22 @@ do {
     check(e.commands["js-args"]?.doc == "doc of js-args", "doc from JS")
 }
 
+// MARK: load-file はそれまでのタイマーを止める・create-file
+do {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    let f = NSTemporaryDirectory() + "ne-timer-\(getpid()).js"
+    _ = try? e.call("create-file", ["path": .string(f), "text": "var hits = 0; ne.setTimeout(function(){ ne.setBufferText('*T*', 'fired'); }, 300);"])
+    check((try? String(contentsOfFile: f, encoding: .utf8))?.hasPrefix("var hits") == true && e.currentBuffer.name == (f as NSString).lastPathComponent,
+          "create-file writes and saves")
+    _ = try? e.call("load-file", ["path": .string(f)])
+    _ = try? e.call("create-file", ["path": .string(f), "text": "// reloaded"])
+    _ = try? e.call("load-file", ["path": .string(f)])
+    wait({ e.buffer(named: "*T*") != nil }, 0.8)
+    check(e.buffer(named: "*T*") == nil, "reload cancels old timers")
+    withExtendedLifetime(js) {}
+    try? FileManager.default.removeItem(atPath: f)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
