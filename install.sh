@@ -42,7 +42,8 @@ cp -R build/nem.app "$APP_DIR/nem.app"
 sed "s|@APP@|$APP_DIR/nem.app|" scripts/nem-launcher.zsh > "$INSTALL_DIR/nem"
 chmod +x "$INSTALL_DIR/nem"
 # 起動中の nem を MCP のツールとして見せる（AD-3）
-swift build -c release --product nem-mcp >/dev/null && cp "$(swift build -c release --show-bin-path)/nem-mcp" "$INSTALL_DIR/nem-mcp"
+# 実行ファイルは上書きせず、消してから置く（署名つきの実行ファイルを同じ場所へ cp で上書きすると、macOS が起動時に止める〈終了コード 137〉）
+swift build -c release --product nem-mcp >/dev/null && rm -f "$INSTALL_DIR/nem-mcp" && cp "$(swift build -c release --show-bin-path)/nem-mcp" "$INSTALL_DIR/nem-mcp"
 
 # 旧い名前（ne）で入れたものを片付ける（このリポジトリが入れたものと確かめられたものだけ）
 if [[ -d "$APP_DIR/ne.app" ]] && [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_DIR/ne.app/Contents/Info.plist" 2>/dev/null)" == "app.ne.mac" ]]; then
@@ -50,7 +51,14 @@ if [[ -d "$APP_DIR/ne.app" ]] && [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBund
   rm -rf "$APP_DIR/ne.app"; echo "片付け: 旧 $APP_DIR/ne.app"
 fi
 if [[ -f "$INSTALL_DIR/ne" ]] && grep -q "nemac://" "$INSTALL_DIR/ne"; then rm -f "$INSTALL_DIR/ne"; echo "片付け: 旧 $INSTALL_DIR/ne"; fi
-if [[ -f "$INSTALL_DIR/ne-mcp" ]] && strings "$INSTALL_DIR/ne-mcp" 2>/dev/null | grep -q "ne.sock"; then rm -f "$INSTALL_DIR/ne-mcp"; echo "片付け: 旧 $INSTALL_DIR/ne-mcp（Claude Code の登録も替える: claude mcp remove ne; claude mcp add nem -- $INSTALL_DIR/nem-mcp）"; fi
+# 旧い ne-mcp は MCP の挨拶を送って名前が "ne" と返るか、macOS に止められて答えない（上書きで壊れたもの）ときに片付ける
+if [[ -f "$INSTALL_DIR/ne-mcp" ]]; then
+  hello='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}'
+  reply=$(echo "$hello" | "$INSTALL_DIR/ne-mcp" 2>/dev/null || true)
+  if [[ "$reply" == *'"name":"ne"'* || -z "$reply" ]]; then
+    rm -f "$INSTALL_DIR/ne-mcp"; echo "片付け: 旧 $INSTALL_DIR/ne-mcp（Claude Code の登録も替える: claude mcp remove ne; claude mcp add nem -- $INSTALL_DIR/nem-mcp）"
+  fi
+fi
 
 echo "OK: $APP_DIR/nem.app"
 echo "OK: $INSTALL_DIR/nem"
