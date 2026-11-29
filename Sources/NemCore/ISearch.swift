@@ -103,26 +103,28 @@ extension Editor {
         isearch = nil
     }
 
-    /// search-* / re-search-* の 1 回分（再生と同じ規則）。from から探して移る位置。見つからない・動かないなら nil
-    func isearchStep(_ s: ISearchState, forward: Bool, from p: Int) -> Int? {
-        if s.regexp {
-            guard let re = try? Editor.compileRegex(s.query) else { return nil }
-            let t = RegexText(currentBuffer.chars)
-            guard let m = Editor.findRegex(re, in: t, from: p, forward: forward) else { return nil }
-            let r = t.range(m.range)
-            let q = forward ? (r.isEmpty && r.upperBound == p ? r.upperBound + 1 : r.upperBound) : r.lowerBound
-            return q == p ? nil : min(q, currentBuffer.count)
-        }
-        guard let r = Editor.find(Array(s.query), in: currentBuffer.chars, from: p, forward: forward) else { return nil }
-        let q = forward ? r.upperBound : r.lowerBound
-        return q == p ? nil : q
-    }
-
     /// 検索の記録: 始めた位置から再生して、いまのポイントに着く呼び出しの列（2026-11-30 に直した）。
     /// ① 最後の向きで n 回（count n）で着くならそれ 1 つ。② 着かない（向きを替えて始めた位置の反対側にある・一周した）なら、
     /// 逆の向きで一致の向こうの端まで k 回探し、最後の向きで 1 回探す 2 つ。③ どちらでも着かなければ C-s・C-r の回数をそのまま
     func isearchReplay(_ s: ISearchState) -> [Invocation] {
         let target = point
+        // search-* / re-search-* の 1 回分（再生と同じ規則）。from から探して移る位置。見つからない・動かないなら nil。
+        // 正規表現と本文は一度だけ作る（一周したときは数が多くなりうる）
+        let chars = currentBuffer.chars, q = Array(s.query)
+        let re = s.regexp ? try? Editor.compileRegex(s.query) : nil
+        let t = s.regexp ? RegexText(chars) : nil
+        func isearchStep(_ s: ISearchState, forward: Bool, from p: Int) -> Int? {
+            if let re, let t {
+                guard let m = Editor.findRegex(re, in: t, from: p, forward: forward) else { return nil }
+                let r = t.range(m.range)
+                let x = forward ? (r.isEmpty && r.upperBound == p ? r.upperBound + 1 : r.upperBound) : r.lowerBound
+                return x == p ? nil : min(x, chars.count)
+            }
+            if s.regexp { return nil }
+            guard let r = Editor.find(q, in: chars, from: p, forward: forward) else { return nil }
+            let x = forward ? r.upperBound : r.lowerBound
+            return x == p ? nil : x
+        }
         func name(_ fwd: Bool) -> String { s.regexp ? (fwd ? "re-search-forward" : "re-search-backward") : (fwd ? "search-forward" : "search-backward") }
         func inv(_ fwd: Bool, _ n: Int) -> Invocation {
             var args: [String: Value] = [s.regexp ? "regexp" : "string": .string(s.query)]

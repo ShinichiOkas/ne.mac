@@ -91,7 +91,8 @@ extension Editor {
             return false
         }
         if !pref.isEmpty { return pref.joined(separator: " / ") }
-        return keysFor(cmd) ?? minibufferMap.whereIs(cmd)
+        // カードは参照の表なので、いまのバッファ（端末・マイナーモード）で隠れるかを見ない
+        return referenceKeysFor(cmd) ?? minibufferMap.whereIs(cmd)
     }
 
     /// 操作一覧の本文（キーは実際の割り当てから）

@@ -37,6 +37,12 @@ extension Editor {
         return true
     }
 
+    /// 状態によらない参照用のキー（メジャーモードの連なり → 全体の最初の 1 つ。Survival Card の表に使う）
+    func referenceKeysFor(_ command: String) -> String? {
+        for m in modeChain(currentBuffer.majorMode).reversed() { if let k = m.keymap.whereIs(command) { return k } }
+        return globalMap.whereIs(command)
+    }
+
     /// コマンドに割り当てられた、いまのバッファで実際に効くキー（Emacs の where-is と同じ考え。2026-11-30 に直した）。
     /// キーマップを引く順（ミニバッファ → 端末 → マイナーモード → メジャーモード → 全体）に候補を集め、
     /// その列を resolveBinding で引いて同じコマンドになるものだけを返す（ほかのキーマップが先に取る＝隠された割り当ては返さない）。
@@ -58,6 +64,8 @@ extension Editor {
             for k in map.allKeys(for: command) {
                 let seq = Keymap.parse(k)
                 if charMode, let first = seq.first, !["C-x", "M-x", "C-c"].contains(first) { continue }
+                // handleKey は 1 打ごとに引くので、途中の各段が前置きのままでなければ届かない（上位が C-x をコマンドに取れば C-x C-f は効かない）
+                guard (1..<seq.count).allSatisfy({ i in if case .prefix? = resolveBinding(Array(seq[..<i])) { return true }; return false }) else { continue }
                 if case .command(let c)? = resolveBinding(seq), c == command { return k }
             }
         }

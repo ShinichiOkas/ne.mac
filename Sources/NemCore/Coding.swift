@@ -143,9 +143,11 @@ extension Editor {
         define("revert-buffer-with-coding-system", doc: "ファイルを文字コードを指定して読み直す（C-x RET r。省略なら判定し直す）",
                params: [coding], interactive: askCoding("Coding system for visited file (utf-8, cp932): ")) { e, a in
             let (c, _, _) = try parse(a)
-            // 読む文字コードを指定したら、保存の側の明示も忘れて読んだ文字コードで保存する（Emacs: explicit を (読む . nil) にする）
+            // 読む文字コードを指定したら、保存の側の明示も忘れて読んだ文字コードで保存する（Emacs: explicit を (読む . nil) にする）。
+            // 読めなかったときは何も変えない
+            let saved = e.currentBuffer.writeCodingExplicit
             if c != nil { e.currentBuffer.writeCodingExplicit = nil }
-            try e.revert(e.currentBuffer, as: c)
+            do { try e.revert(e.currentBuffer, as: c) } catch { e.currentBuffer.writeCodingExplicit = saved; throw error }
             e.currentBuffer.readCodingExplicit = c   // 指定したら覚え、後の revert-buffer もこれで読む。省略なら忘れる
             return .null
         }

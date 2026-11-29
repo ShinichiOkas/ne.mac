@@ -133,6 +133,8 @@ func fixes1130Tests() {
             return (at, e.lastMacro, e.point)
         }
         let (a1, m1, r1) = record("C-s f o o C-s C-r RET")
+        // 2 つの呼び出しで再生すると、マークは 2 つ目の検索の前の位置（11）になる（対話の isearch は始めた位置 0。commands.md §9.3 に書いた違い）
+        check(e.currentBuffer.mark?.position == 11, "two-call replay leaves the mark before the 2nd search (\(e.currentBuffer.mark?.position ?? -1))")
         check(a1 == 8 && r1 == a1 && m1 == [Invocation("search-forward", ["string": "foo", "count": 2]), Invocation("search-backward", ["string": "foo"])],
               "C-s foo C-s C-r replays to the same place (\(a1) \(r1) \(m1.map(\.description)))")
         let (a2, m2, r2) = record("C-s f o o C-s RET")
@@ -176,6 +178,19 @@ func fixes1130Tests() {
         check((try? e.call("where-is", ["name": "test-only-in-minor"])) == .string("C-c t"), "active minor mode key is shown")
         check((try? e.call("where-is", ["name": "isearch-forward"])) == .null, "shadowed global key is not shown")
         check((try? e.call("where-is", ["name": "save-buffer"])) == .string("C-s"), "minor mode key comes first")
+        // 対話（<f1> w）でも、問いを閉じた後のいまのバッファで引く
+        e.feedKeys("<f1> w"); e.insertText("isearch-forward"); e.feedKeys("RET")
+        check(e.echo == "isearch-forward is not on any key", "<f1> w sees the minor mode (\(e.echo))")
+        e.feedKeys("<f1> w"); e.insertText("test-only-in-minor"); e.feedKeys("RET")
+        check(e.echo == "test-only-in-minor is on C-c t", "<f1> w shows the minor mode key (\(e.echo))")
+        // 前置きを上位がコマンドに取ると、その下の列は効かない（C-x を取れば C-x C-f も隠れる）
+        let p = MinorMode(name: "test-prefix-shadow-mode", lighter: " TP")
+        p.keymap.bind("C-x", "test-only-in-minor")
+        e.defineMinorMode(p)
+        check((try? e.call("where-is", ["name": "find-file"])) == .string("C-x C-f"), "find-file on C-x C-f")
+        try? e.setMinorMode(e.currentBuffer, "test-prefix-shadow-mode", true)
+        check((try? e.call("where-is", ["name": "find-file"])) == .null, "prefix taken as a command hides C-x C-f")
+        try? e.setMinorMode(e.currentBuffer, "test-prefix-shadow-mode", false)
         let doc = (try? e.call("describe-command", ["name": "isearch-forward"]))?.stringValue ?? ""
         check(!doc.contains("キー:"), "describe-command does not show the shadowed key")
         try? e.setMinorMode(e.currentBuffer, "test-shadow-mode", false)
