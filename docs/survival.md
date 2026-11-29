@@ -9,7 +9,22 @@ ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival
 **カードと違える点（2026-11-29 師匠の決定「1.そのまま。2.基本からはずす 3. OK」）**
 1. **C-h は後ろの 1 文字を消すまま**（macOS の慣習）。ヘルプの前置きは `<f1>`（Emacs でも `<f1>` は C-h と同じヘルプの前置き）。カードの `C-h t` などは `<f1> t` で打つ
 2. **Mail（rmail）は基本から外す**（mbox を読む作りは今の mac では実用的でない。Mail.app との連携は OS 連携の側で考える）
-3. **正規表現は、利用者が打つところ（M-C-s・M-C-r・M-C-% など）では Emacs 流の書き方で受け、内部（ICU）の書き方に直す**。モードの規則（JS）は ICU の書き方のまま
+3. ~~正規表現は打つところで Emacs 流を受けて直す~~ → **改め（同日・問い 1 に「推奨案に同意」）: 正規表現は今の書き方（ICU・PCRE 系: `( )`・`|`・`\b`）に統一する。Emacs 流の変換は保留**
+
+**問いへの判断（2026-11-29 師匠・原文「5, UTF-8とCP932は対応しておく,同様に改行コードもLFとCRLFに対応しておく。そのほかは推奨案に同意」）**
+| 項目 | 判断 |
+|---|---|
+| Tags（etags） | ⏸ 保留。M-. / M-, のキーは残し、中身は後で LSP |
+| Rectangles | ⏸ 保留（後で今風の矩形・複数カーソルとして考える） |
+| Registers | 作る |
+| 文字コード | **UTF-8 と CP932 に対応。改行は LF と CRLF に対応**。ほかの文字コード・language-environment は保留 |
+| 入力方式（C-\ など） | ⏸ 保留（macOS の IME に任せる） |
+| Info（C-h i） | ⏸ 保留 |
+| C-z | ⏸ 保留（⌘M） |
+| query-replace の C-r（再帰編集） | ⏸ 保留 |
+| Dired の `~` | ⏸ 保留（バックアップファイルを作らない） |
+| M-q | 作る |
+| M-x shell | M-x terminal と同じにする。行単位の shell-mode は保留 |
 
 | 区分 | 操作 | 状況 |
 |---|---|---|
@@ -21,22 +36,26 @@ ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival
 | Killing and Copying | C-w・M-w・C-k・M-DEL・C-y | ✅ |
 |  | M-y（前の kill に入れ替える） | ❌ 口だけ |
 | Searching | C-s・C-r・RET・繰り返し | ✅ |
-|  | M-C-s・M-C-r（正規表現の isearch） | ❌ |
-| Tags | M-.・M-,・M-x tags-query-replace | ❌ |
+|  | M-C-s・M-C-r（正規表現の isearch。書き方は ICU） | ❌ |
+| Tags | M-.・M-,・M-x tags-query-replace | ⏸ 保留（後で LSP） |
 | Compiling | M-x compile・C-c C-c・C-x ` | ❌ |
-| Dired | C-x d・d・~・u・x・C・g・f・s | ❌ 口だけ |
+| Dired | C-x d・d・u・x・C・g・f・s | ❌ 口だけ |
+|  | `~`（バックアップに印） | ⏸ 保留 |
 | Mail | M-x rmail・q・h・d・x・C-x m・C-c C-c・C-c C-f C-c | ⛔ 基本から外す |
 | Miscellaneous | M-q・M-/・M-x revert-buffer | ❌（M-q は口だけ） |
-|  | C-z（最小化） | ❌ |
-| Query Replace | M-%・M-C-%、応答 SPC , DEL ! ^ RET C-r | ❌ 口だけ |
-| Regular Expressions | Emacs の正規表現の書き方（`\( \)`・`\|`・`\<`・`\>`・`\w` など） | ❌（打つところで Emacs 流を受けて直す） |
+|  | C-h i（Info） | ⏸ 保留 |
+|  | C-z（最小化） | ⏸ 保留（⌘M） |
+| Query Replace | M-%・M-C-%、応答 SPC , DEL ! ^ RET | ❌ 口だけ |
+|  | 応答 C-r（再帰編集） | ⏸ 保留 |
+| Regular Expressions | Emacs の正規表現の書き方（`\( \)`・`\|`・`\<`・`\>`・`\w` など） | ⏸ 保留（今の書き方 ICU に統一） |
 | Registers | C-x r s・C-x r i・C-x r SPC・C-x r j | ❌ |
-| Rectangles | C-x r r・k・y・t・o・c | ❌ |
-| Shells | M-x shell | ⚠ M-x terminal はある（shell は口だけ） |
+| Rectangles | C-x r r・k・y・t・o・c | ⏸ 保留 |
+| Shells | M-x shell（= M-x terminal） | ⚠ M-x terminal はある（shell は口だけ） |
 |  | M-!・M-\|・C-u M-\| | ❌ |
 | Spelling Check | M-$・M-x ispell-region・ispell-buffer | ⏸ 保留（今の流儀に合わない・師匠 2026-11-29） |
-| International | C-\・C-x RET C-\・list-input-methods（IME の切り替え） | ❌ |
-|  | C-x RET c・find-file-literally・coding system の各コマンド | ❌（いまは UTF-8 だけ） |
+| International | C-\・C-x RET C-\・list-input-methods（IME の切り替え） | ⏸ 保留 |
+|  | 文字コード UTF-8・CP932、改行 LF・CRLF | ❌ |
+|  | ほかの文字コード・find-file-literally・set-language-environment | ⏸ 保留 |
 | Keyboard Macros | C-x (・C-x )・C-x e・C-u C-x (・name-last-kbd-macro | ❌（記録の口は AD-2 で済み） |
 | Simple Customization | M-x customize | ❌（前提の設定項目は S004 で済み） |
 | Getting Help | M-x の TAB・SPC 補完 | ✅ |
