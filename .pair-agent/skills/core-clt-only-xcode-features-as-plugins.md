@@ -11,7 +11,7 @@ scope: ne.mac
 **師匠の決定（原文 2026-11-28）**: 「OK,では現在のコマンドラインだけでビルドが通るところは維持。コア機能の限界をXcodeのツールチェーンを使わない範囲に限定する。一方でプラグインとしてXcodeを用いた機能を入れられるという分離でどうか？」
 （AI が「拡張は別プロセスなのでコアに外部操作の口〈AppleScript・URL〉を置き、プラグインはそれを呼ぶ薄いつなぎにする」と補って合意）
 
-- コア: CommandLineTools だけでビルド・テスト。機能の本体はすべてここ（[[core-is-native-js-is-for-users]]）
+- コア: CommandLineTools だけでビルド・テスト。機能の本体はすべてここ（[[core-hot-path-swift-declarations-and-cold-logic-js]]）
 - プラグイン: Xcode でビルドする `.appex`。無くてもコアは完全に動く
 - 境界は「外部操作の口」。口はコアがネイティブで出す
 

@@ -14,4 +14,4 @@ scope: ne.mac
 - API キーはキーチェーン（service `app.ne.mac.llm`）。環境変数は予備（Finder 起動では引き継がれない）
 - 検証: selftest で、クラウドは偽キーで各社の認証エラーまで届くこと、Ollama は実際の応答を確かめる（2026-11-28 実測: 4 社とも 401/400 を返し、Ollama は応答した）
 
-**Why:** 端末内モデルは軽い用途向け。高度な用途には外部の強い LLM が要る。[[core-is-native-js-is-for-users]] によりネイティブで持つ。
+**Why:** 端末内モデルは軽い用途向け。高度な用途には外部の強い LLM が要る。[[core-hot-path-swift-declarations-and-cold-logic-js]] により通信・キーチェーンはネイティブで持つ（プロンプトとモデルの使い分けは JS・AD-5）。
