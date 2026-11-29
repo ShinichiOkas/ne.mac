@@ -222,7 +222,8 @@ public final class Scripting {
         fn("keys", { (k: String) in e.feedKeys(k) } as @convention(block) (String) -> Void)
         fn("bindKey", { (k: String, c: String) in e.globalMap.bind(k, c) } as @convention(block) (String, String) -> Void)
         fn("findFile", { (p: String) in
-            do { e.switchTo(try e.findFile(p)) } catch { e.message("\(error)") }
+            // 窓に出してからフックを走らせる（find-file と同じ順）
+            do { _ = try e.findFile(p, display: e.switchTo) } catch { e.message("\(error)") }
         } as @convention(block) (String) -> Void)
         // 設定項目（AD-5 の界面 1）
         func throwJS(_ m: String) { ctx.exception = JSValue(newErrorFromMessage: m, in: ctx) }

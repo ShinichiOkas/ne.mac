@@ -238,7 +238,7 @@ fundamental-mode（根）
 
 - `find-file` で既に開いているバッファを返すときは、どのフックも走らない。
 - `find-file` の順: 読み込み → バッファを作る → ファイルを結び付ける → **窓に出す** → モード（`<mode>-hook` … → `after-change-major-mode-hook`）→ `find-file-hook`。**フックが走る時点で、開いたバッファは「いまのバッファ」**なので、フックの中の `nem.lineText`・`nem.setOption(…, true)` は開いたバッファに効く（2026-11-29 に直した。以前は窓に出す前に走らせ、直前のバッファに効いた）。
-  - 窓に出すのは `find-file`・`find-file-other-frame`・Dired の `RET`・外から開く（`nem` コマンド・URL）。窓に出さずに開く経路（JS の `nem.findFile`〈開いた後で窓に出す〉・`create-file`・`apply-patch`・compile のエラーへ飛ぶ〈出す窓を後で選ぶ〉）は、従来どおりモードとフックを先に走らせる（このときフックの中の「いまのバッファ」は開いたバッファではない）。
+  - 窓に出すのは `find-file`・`find-file-other-frame`・Dired の `RET`・外から開く（`nem` コマンド・URL）・JS の `nem.findFile`（2026-11-29 に直した）。窓に出さずに開く経路（`create-file`・`apply-patch`・compile のエラーへ飛ぶ〈出す窓を後で選ぶ〉）は、従来どおりモードとフックを先に走らせる（このときフックの中の「いまのバッファ」は開いたバッファではない）。
 - 誤りを出した関数はその場でフックから外し、エコーに「`<フック> のフック <id> を外しました: <誤り>`」。エディタは止めず、残りの関数を続ける。
 - JS:
 
@@ -247,7 +247,7 @@ nem.addHook("c-mode-hook", "my-c", function (bufferName) {
   nem.message("c-mode: " + bufferName);           // 引数はバッファの名前
 });
 // find-file（C-x C-f）から走るときは、開いたバッファが「いまのバッファ」（窓に出してから走らせる）。
-// ただし nem.findFile など窓に出さない経路では違う。モードごとの値は defineMajorMode の options で入れるのが確実。
+// ただし create-file など窓に出さない経路では違う。モードごとの値は defineMajorMode の options で入れるのが確実。
 nem.addHook("after-save-hook", "log", function (bufferName) { nem.message("saved " + bufferName); });
 nem.removeHook("after-save-hook", "log");
 ```
@@ -572,7 +572,7 @@ nem.defineMajorMode({
 ## 6. 気になる点（実装の観察。仕様としては実装どおりを正とし、直すなら両方で同時に）
 
 - 2026-11-29 に直したもの（この章は直した後の振る舞いを書いている）: `find-file` がフックを窓に出す前に走らせた（§2.5）／マイナーモードのコマンドが `toggled` の誤り・文言を `<name> enabled/disabled` で上書きした（§2.7）／モードの `options` の型を検めなかった（§2.3.1）／`mode-info` の `minor` がバッファごとのものだけだった（§2.8）／読み取り専用のモードから外れても読み取り専用が外れなかった（§2.3）／`customize-option` の補完が英字入力に切り替えなかった。
-- **窓に出さない経路のフック**: JS の `nem.findFile`・`create-file`・`apply-patch`・compile のエラーへ飛ぶときは、まだモードとフックを窓に出す前に走らせる（§2.5）。
+- **窓に出さない経路のフック**: `create-file`・`apply-patch`・compile のエラーへ飛ぶときは、まだモードとフックを窓に出す前に走らせる（§2.5）。
 - **custom.json の未登録の値は型を検めない**: 読み込みの時点で未登録だった項目の値は、後で登録されても型を検めずに使われる。
 - **`grep.js` が全体の値を変える**: ripgrep があると `grep-command` を全体の値として設定するので、customize で保存すると rg のコマンドが custom.json に書かれる。
 - **JS の `setFace`**: `strike` を受けない。`bg` の誤りを黙って無視する（`fg` は例外）。数字の文字列（`"4"`）は受けない（custom.json と customize の文字表記は受ける）。
