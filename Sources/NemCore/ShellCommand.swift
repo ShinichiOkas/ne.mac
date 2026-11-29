@@ -96,7 +96,7 @@ extension Editor {
             guard !c.isEmpty else { throw EditorError("コマンドが空です") }
             if c.hasSuffix("&") {
                 c = String(c.dropLast()).trimmingCharacters(in: .whitespaces)
-                let b = try e.openTerminal(command: [c], name: "*Async Shell Command*")
+                let b = try e.openTerminal(commandLine: c, name: "*Async Shell Command*")
                 return .string(b.name)
             }
             let r = try e.runShell(c, timeout: e.shellTimeout)

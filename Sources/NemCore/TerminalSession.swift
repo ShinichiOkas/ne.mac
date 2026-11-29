@@ -12,6 +12,7 @@ public final class TerminalSession {
     /// バッファに映し済みの履歴の行数
     var projectedScrollback = 0
     var projectedDropped = 0
+    var projectedClears = 0
     /// バッファ内で画面の始まる行
     public private(set) var screenStartLine = 0
 
@@ -22,8 +23,9 @@ public final class TerminalSession {
         emulator.respond = { [weak self] bytes in self?.process?.write(bytes) }
     }
 
-    /// 子プロセスを起動する。command が nil ならログインシェル
-    func start(command: [String]?, cwd: String) throws {
+    /// 子プロセスを起動する。commandLine が nil ならログインシェル。
+    /// commandLine はシェルのコマンド行としてそのまま `-c` に渡す（空白で区切った引数・パイプ・& もシェルが解く。2026-11-29 に直した）
+    func start(commandLine: String?, cwd: String) throws {
         let env0 = ProcessInfo.processInfo.environment
         var env = env0
         env["TERM"] = "xterm-256color"
@@ -34,18 +36,10 @@ public final class TerminalSession {
         let bgLight = emulator.defaultBackgroundRGB.0 > 128
         env["COLORFGBG"] = bgLight ? "0;15" : "15;0"
         env.removeValue(forKey: "NEM_SNAPSHOT"); env.removeValue(forKey: "NEM_SCRIPT")
-        let exe: String, argv: [String]
-        if let command, let first = command.first {
-            // コマンドはログインシェル経由で実行する（Finder から起動しても PATH が整う）
-            let shell = env0["SHELL"] ?? "/bin/zsh"
-            exe = shell
-            argv = ["-" + (shell as NSString).lastPathComponent, "-c",
-                    command.map { $0.contains(" ") ? "'\($0)'" : $0 }.joined(separator: " ")]
-            _ = first
-        } else {
-            exe = env0["SHELL"] ?? "/bin/zsh"
-            argv = ["-" + (exe as NSString).lastPathComponent]
-        }
+        let exe = env0["SHELL"] ?? "/bin/zsh"
+        var argv = ["-" + (exe as NSString).lastPathComponent]
+        // コマンドはログインシェル経由で実行する（Finder から起動しても PATH が整う）
+        if let commandLine { argv += ["-c", commandLine] }
         let p = try PTYProcess(executable: exe, argv: argv, env: env, cwd: cwd,
                                rows: emulator.rows, cols: emulator.cols)
         p.onOutput = { [weak self] bytes in self?.output(bytes) }
@@ -87,12 +81,21 @@ public final class TerminalSession {
         exitStatus = status
         guard let b = buffer else { return }
         b.undoEnabled = false
-        b.insert("\n\n[Process exited \(status >> 8)]\n", at: b.count)
+        b.insert("\n\n" + TerminalSession.exitLine(status) + "\n", at: b.count)
         b.undoEnabled = true
         b.modified = false
         charMode = false
         editor.message("\(b.name): プロセスが終了しました")
         editor.redisplayHandler?()
+    }
+
+    /// waitpid の状態を終了の行にする。シグナルで終わったら区別する（2026-11-29 に直した。以前はシグナルでも exited 0 と出た）
+    public static func exitLine(_ status: Int32) -> String {
+        let sig = status & 0x7F
+        if sig != 0 && sig != 0x7F {
+            return "[Process killed by signal \(sig)\((status & 0x80) != 0 ? " (core dumped)" : "")]"
+        }
+        return "[Process exited \((status >> 8) & 0xFF)]"
     }
 
     public func send(_ bytes: [UInt8]) {
@@ -119,12 +122,19 @@ public final class TerminalSession {
 
     // MARK: - バッファへの写し
 
-    func project() {
+    /// 端末の画面と新しい履歴をバッファへ写す（ふつうは出力のあと 1 コマにまとめて自動で呼ばれる）
+    public func project() {
         guard let b = buffer, exitStatus == nil else { return }
         let e = emulator
         b.undoEnabled = false
         defer { b.undoEnabled = true; b.modified = false }
 
+        if e.scrollbackClears != projectedClears {
+            // ED 3 で履歴が消された: バッファの履歴の部分も消して、画面だけにする（2026-11-29 に直した）
+            projectedClears = e.scrollbackClears
+            projectedScrollback = 0
+            projectedDropped = e.droppedScrollback
+        }
         // 履歴の先頭が捨てられた分、バッファからも消す
         let dropped = e.droppedScrollback - projectedDropped
         if dropped > 0 {
@@ -153,8 +163,23 @@ public final class TerminalSession {
             add(t, newline: r < e.rows - 1)
         }
         let from = projectedScrollback == 0 ? 0 : b.lineStart(projectedScrollback)
+        // 書き直す部分にあるポイント・マークは、行と桁で覚えて戻す（copy モードの領域が写しのたびに崩れないように。2026-11-29 に直した）
+        var keep: [(Marker, line: Int, col: Int)] = []
+        if !charMode || b.markActive {
+            var ms: [Marker] = [b.point]
+            if let m = b.mark { ms.append(m) }
+            for w in editor.allWindows where w.buffer === b { ms += [w.point, w.start] }
+            for m in ms where m.position >= from {
+                let l = b.line(of: m.position)
+                keep.append((m, l, m.position - b.lineStart(l)))
+            }
+        }
         b.delete(from..<b.count)
         b.insert(text, at: from, styles: ids)
+        for (m, l, c) in keep {
+            if l < b.lineCount { m.position = min(b.lineStart(l) + c, b.lineEnd(l)) }
+            else { m.position = b.count }
+        }
         projectedScrollback = sb.count
         screenStartLine = sb.count
 
@@ -173,15 +198,49 @@ public final class TerminalSession {
 
     // MARK: - キー → バイト列
 
+    /// 矢印・Home/End・Insert/Delete・PageUp/Down・F1〜F12 の xterm の列（修飾は C-・M-・S- をどの順でも）。
+    /// 修飾なしは xterm の素の形、修飾つきは CSI 1;m X / CSI n;m ~（m = 1 + Shift 1 + Meta 2 + Ctrl 4）。2026-11-29 に足した
+    static func xtermKeyBytes(_ key: String, appCursor: Bool) -> [UInt8]? {
+        var rest = Substring(key)
+        var bits = 0
+        while rest.count > 2, rest.dropFirst().first == "-", let c = rest.first {
+            switch c {
+            case "S": bits |= 1
+            case "M": bits |= 2
+            case "C": bits |= 4
+            default: return nil
+            }
+            rest = rest.dropFirst(2)
+        }
+        let m = 1 + bits
+        guard rest.hasPrefix("<"), rest.hasSuffix(">") else { return nil }
+        let name = rest.dropFirst().dropLast()
+        let letters: [Substring: Character] = ["up": "A", "down": "B", "right": "C", "left": "D", "home": "H", "end": "F"]
+        let fkeys: [Substring: Character] = ["f1": "P", "f2": "Q", "f3": "R", "f4": "S"]
+        let tilde: [Substring: Int] = ["insert": 2, "deletechar": 3, "prior": 5, "next": 6,
+                                       "f5": 15, "f6": 17, "f7": 18, "f8": 19, "f9": 20, "f10": 21, "f11": 23, "f12": 24]
+        func s(_ x: String) -> [UInt8] { Array(x.utf8) }
+        if let ch = letters[name] {
+            return m == 1 ? s((appCursor ? "\u{1B}O" : "\u{1B}[") + String(ch)) : s("\u{1B}[1;\(m)" + String(ch))
+        }
+        if let ch = fkeys[name] {
+            return m == 1 ? s("\u{1B}O" + String(ch)) : s("\u{1B}[1;\(m)" + String(ch))
+        }
+        if let n = tilde[name] {
+            return m == 1 ? s("\u{1B}[\(n)~") : s("\u{1B}[\(n);\(m)~")
+        }
+        return nil
+    }
+
     /// Emacs 表記のキーを端末へ送るバイト列にする
     public static func bytes(forKey key: String, appCursor: Bool) -> [UInt8]? {
+        if let x = xtermKeyBytes(key, appCursor: appCursor) { return x }
         var k = key
         var meta = false
         if k.hasPrefix("C-M-") { meta = true; k = "C-" + k.dropFirst(4) }
         else if k.hasPrefix("M-") && k.count > 2 { meta = true; k = String(k.dropFirst(2)) }
         let esc: [UInt8] = [0x1B]
         let csi = "\u{1B}["
-        let ss3 = "\u{1B}O"
         func s(_ x: String) -> [UInt8] { Array(x.utf8) }
         var out: [UInt8]?
         switch k {
@@ -193,19 +252,6 @@ public final class TerminalSession {
         case "ESC": out = esc
         case "SPC": out = [0x20]
         case "<backtab>": out = s(csi + "Z")
-        case "<up>": out = s((appCursor ? ss3 : csi) + "A")
-        case "<down>": out = s((appCursor ? ss3 : csi) + "B")
-        case "<right>": out = s((appCursor ? ss3 : csi) + "C")
-        case "<left>": out = s((appCursor ? ss3 : csi) + "D")
-        case "<home>": out = s((appCursor ? ss3 : csi) + "H")
-        case "<end>": out = s((appCursor ? ss3 : csi) + "F")
-        case "<deletechar>": out = s(csi + "3~")
-        case "<prior>": out = s(csi + "5~")
-        case "<next>": out = s(csi + "6~")
-        case "C-<up>": out = s(csi + "1;5A")
-        case "C-<down>": out = s(csi + "1;5B")
-        case "C-<right>": out = s(csi + "1;5C")
-        case "C-<left>": out = s(csi + "1;5D")
         case "C-SPC", "C-@": out = [0x00]
         case "C-[": out = esc
         case "C-\\": out = [0x1C]
@@ -215,16 +261,12 @@ public final class TerminalSession {
         default:
             if k.hasPrefix("C-"), k.count == 3, let c = k.last, c.isASCII, c.isLetter {
                 out = [UInt8(c.lowercased().utf8.first! & 0x1F)]
-            } else if !k.hasPrefix("C-") && !k.hasPrefix("<") {
+            } else if !k.hasPrefix("C-") && !k.hasPrefix("<") && !k.hasPrefix("S-<") {
                 out = s(k)
             }
         }
         guard let o = out else { return nil }
-        if meta {
-            // 修飾つきの矢印は CSI 1;3x
-            if k.hasPrefix("<"), o.count == 3, o[0] == 0x1B { return s(csi + "1;3") + [o[2]] }
-            return esc + o
-        }
+        if meta { return esc + o }
         return o
     }
 }

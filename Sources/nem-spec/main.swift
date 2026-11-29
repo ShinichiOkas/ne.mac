@@ -17,6 +17,9 @@ let outDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "docs/
 
 let e = Editor()
 let js = Scripting(editor: e)
+// コアが宣言した項目は、同梱の JS が環境に合わせて既定値を変えても（grep.js が rg を見つけたときの grep-command）、
+// コアの宣言のまま出す（機械出力が、その機械に何が入っているかで変わらないように）
+let coreOptions = e.options
 if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
 Assistant.install(on: e)
 
@@ -70,7 +73,7 @@ let commands: [[String: Any]] = e.commands.values.sorted { $0.name < $1.name }.m
     return o
 }
 
-let options: [[String: Any]] = e.options.values.sorted { $0.name < $1.name }.map { o in
+let options: [[String: Any]] = e.options.values.map { coreOptions[$0.name] ?? $0 }.sorted { $0.name < $1.name }.map { o in
     ["name": o.name, "type": o.type.rawValue, "default": json(o.defaultValue), "doc": o.doc,
      "scope": o.scope.rawValue, "group": o.group]
 }

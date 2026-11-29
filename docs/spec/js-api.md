@@ -209,7 +209,7 @@ nem のコマンドの引数・戻り値・設定の値は **JSON と同じ 6 �
 作業の窓のポイントのある行の番号（0 始まり）。作業のバッファで数える（§3.0）。
 
 #### `nem.charCount(text: string): number`
-`text` を**位置の単位（書記素クラスタ）**で数えた長さ（**必須**。2026-11-29 に足した）。`nem.charCount("a😀é👨‍👩‍👧")` は 4（`.length` は 11）。JS の文字列から位置を求めるときに使う（`nem.lineStart(l) + nem.charCount(prefix)`）。誤り: なし。nem.win も同じ数え方（Unicode の拡張書記素クラスタ。Windows では ICU の `ubrk` か同等のもの）で数える。
+`text` を**位置の単位（書記素クラスタ）**で数えた長さ（**必須**。2026-11-29 に足した）。`nem.charCount("a😀é👨‍👩‍👧")` は 4（`.length` は 12。é が合成済みの 1 字のとき）。JS の文字列から位置を求めるときに使う（`nem.lineStart(l) + nem.charCount(prefix)`）。誤り: なし。nem.win も同じ数え方（Unicode の拡張書記素クラスタ。Windows では ICU の `ubrk` か同等のもの）で数える。
 
 #### `nem.lineStart(line: number): number`
 `line` 行目の先頭の位置。範囲の外は端の行に寄せる。
@@ -668,6 +668,7 @@ nem.win は**この 5 つのファイルを書き換えずに読み込める**�
 - 即時関数の中だけで動く。`list-options` で `grep-command` の宣言を読み、`nem.platform` ごとの場所（mac: `/opt/homebrew/bin/rg`・`/usr/local/bin/rg`・`~/.cargo/bin/rg`、win: `C:/ProgramData/chocolatey/bin/rg.exe`）を `nem.fileExists` で順に探し、見つかれば同じ型・doc・組で `grep-command` を**宣言し直して既定値を** `"<rg> -n --no-heading --color=never -e"` にする（2026-11-29 に直した）。
 - 利用者の値（custom.json・`set-option`・init.js）は全体の値なので、既定値より勝つ。既定値は custom.json に保存されないので、`save-options`・customize で OS ごとのパスが custom.json に書かれず、`~/.nem` を mac と Windows で共有できる（以前は全体の値を書き換えていたので、保存すると mac のパスが custom.json に入った）。
 - nem.win での条件: `list-options` が `{name, type, value, default, doc, scope, group}` を返すこと。
+- 機械出力（`generated/options.md`・`registry.json`）の `grep-command` の既定値は、コアの宣言のまま（`nem-spec` はコアが宣言した項目をコアの宣言で出す。rg の有無で出力が変わらないように）。
 
 ### 7.4 `markdown.js`
 - グローバルに出すもの: `mdToHtml`（Markdown → HTML の本文）だけ。ほかの関数・定数（`mdSyntax`・`mdInline`・`mdPage` など）は即時関数の中だけ（2026-11-29 から）
@@ -792,7 +793,7 @@ nem.addHook("conf-mode-hook", "my-conf", function () { nem.setOption("tab-width"
 4. ~~**`init.js` の誤りの出し方**~~（2026-11-29 に直した）: `init.js` の誤りも、同梱の誤り・捨てた設定の値と一緒に 1 つの文言にまとめて出す（§2.2・§5）。
 5. **`nem.insert` の副作用**（そのまま）: 対話の経路（`self-insert-command` を `run`）を通るため、electric・auto-fill が効き、前置きの途中なら 1 文字がキーとして解釈され、読み取り専用の誤りが例外にならない。`nem.call("insert")` と意味が違う。拡張の作者には分かりにくい。
 6. ~~**`setFace`**~~（2026-11-29 に直した）: `bg` も `fg` と同じ検査で例外、`strike` を受ける、文言とコメントに `"@名前"` を書いた（§3.6）。
-7. ~~**全体を黙って捨てる型の変換**~~（2026-11-29 に直した）: `keys`・`keywords` の不正な値はどの値かを言う例外（§3.4）。`nem.call` の小数は `引数 <鍵> の <値>（数は整数だけ）`（§3.2）。**残り**: モードの `options` の変換できない値は今も null になる。
+7. ~~**全体を黙って捨てる型の変換**~~（2026-11-29 に直した）: `keys`・`keywords` の不正な値はどの値かを言う例外（§3.4）。`nem.call` の小数は `引数 <鍵> の <値>（数は整数だけ）`（§3.2）。**残り**: モードの `options` の変換できない値は今も null になる。`extensions`・`filePatterns`・`defineProjectType` の `markers`・`defineAIPreset` の `tools` に文字列でない要素があると、配列全体を黙って無視する（または「要ります」の例外になる）。
 8. ~~**`defineProjectType` の置き換えで順が変わる**~~（2026-11-29 に直した）: 同じ位置で置き換える（§3.7）。
 9. ~~**`currentLine` の基準**~~（2026-11-29 に直した）: ポイントも作業の窓のものを使い、行と同じバッファで数える（§3.0）。**残り**: `nem.point()` は選ばれている窓（ミニバッファ）のままなので、ミニバッファの最中は `nem.point()` と `nem.lineStart(nem.currentLine())` の基準が違う。
 10. ~~**mac 固有の中身が同梱のファイルにある**~~（2026-11-29 に直した）: `nem.platform`（§3.10）を足し、`ai-presets.js` の文言・`grep.js` の rg の場所・`project-types.js` の xcode と gradle・`markdown.js` のフォントを分けた（mac の中身は同じ）。`grep.js` は `grep-command` の全体の値ではなく既定値を変えるようにし、custom.json に mac のパスが保存されなくなった（§7.3）。
