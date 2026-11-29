@@ -1,70 +1,79 @@
 ne.defineCommand("hanoi", function(args) {
-    const numDisks = args && args.numDisks !== undefined ? args.numDisks : 3;
-    const bufferName = "*Hanoi*";
-    const delay = 300;
-    let moveCount = 0;
-
-    ne.call("switch-to-buffer", {name: bufferName});
-    ne.call("erase-buffer", {});
-
-    const state = {
-        pegs: [[], [], []],
-        numDisks: numDisks
-    };
-
+    const numDisks = args && args.disks ? args.disks : 3;
+    const pegs = [[], [], []];
     for (let i = numDisks; i > 0; i--) {
-        state.pegs[0].push(i);
+        pegs[0].push(i);
     }
 
+    const bufferName = "*Hanoi*";
+    
     function draw() {
-        const width = numDisks * 2 + 1;
-        let lines = [];
-        for (let r = numDisks - 1; r >= 0; r--) {
-            let row = "";
+        let output = "";
+        const height = numDisks;
+        for (let r = height - 1; r >= 0; r--) {
+            let line = "";
             for (let p = 0; p < 3; p++) {
-                const disk = state.pegs[p][r];
+                const disk = pegs[p][r];
                 if (disk) {
-                    const dWidth = disk * 2 + 1;
-                    const side = (width - dWidth) / 2;
-                    row += " ".repeat(side) + "=".repeat(dWidth) + " ".repeat(side) + "  ";
+                    const width = disk;
+                    const padding = " ".repeat(Math.max(0, 3 - width));
+                    const diskStr = "=".repeat(width * 2);
+                    line += padding + diskStr + padding + "  ";
                 } else {
-                    const side = (width - 1) / 2;
-                    row += " ".repeat(side) + "|" + " ".repeat(side) + "  ";
+                    line += "   |   " + "  ";
                 }
             }
-            lines.push(row);
+            output += line + "\n";
         }
-        
-        const base = " ".repeat(Math.floor(width / 2)) + "_" + " ".repeat(Math.floor(width / 2));
-        lines.push(base + "  " + base + "  " + base);
-        lines.push("   Peg 1       Peg 2       Peg 3");
-        
-        ne.call("erase-buffer", {});
-        ne.insert(lines.join("\n"));
+        output += "  Peg 0   Peg 1   Peg 2  \n";
+        ne.setBufferText(bufferName, output);
     }
 
-    function move(from, to) {
-        const disk = state.pegs[from].pop();
-        state.pegs[to].push(disk);
-        moveCount++;
+    let steps = 0;
+    function move(n, from, to, aux) {
+        if (n === 0) return;
+        move(n - 1, from, aux, to);
+        
+        const disk = pegs[from].pop();
+        pegs[to].push(disk);
+        steps++;
+        
         draw();
-    }
-
-    function runSolve(n, from, to, aux, callback) {
-        if (n === 0) {
-            callback();
-            return;
-        }
-        runSolve(n - 1, from, aux, to, function() {
-            ne.setTimeout(function() {
-                move(from, to);
-                runSolve(n - 1, aux, to, from, callback);
-            }, delay);
+        
+        return new Promise(resolve => {
+            ne.setTimeout(() => {
+                move(n - 1, aux, to, from).then(resolve);
+            }, 500);
         });
     }
 
+    // Initial draw
     draw();
-    runSolve(numDisks, 0, 2, 1, function() {
-        ne.message("Hanoi completed in " + moveCount + " moves.");
-    });
+    ne.call("switch-to-buffer", {name: bufferName});
+
+    // We need to wrap the recursive move in a way that handles the async sequence
+    // Since ne.setTimeout is available, we'll use a helper.
+    
+    async function runHanoi() {
+        await solve(numDisks, 0, 2, 1);
+        ne.message(`Hanoi finished in ${steps} steps.`);
+    }
+
+    async function solve(n, from, to, aux) {
+        if (n === 0) return;
+        await solve(n - 1, from, aux, to);
+        
+        const disk = pegs[from].pop();
+        pegs[to].push(disk);
+        steps++;
+        draw();
+        
+        await new Promise(resolve => {
+            ne.setTimeout(resolve, 500);
+        });
+        
+        await solve(n - 1, aux, to, from);
+    }
+
+    runHanoi();
 });
