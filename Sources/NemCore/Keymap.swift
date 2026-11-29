@@ -12,7 +12,8 @@ public final class Keymap {
 
     /// "C-x C-f" のような列に名前を割り当てる
     public func bind(_ sequence: String, _ command: String) {
-        let keys = Keymap.parse(sequence)
+        // 入力の側と同じ書き方にそろえる（"M-C-s" も "C-M-s" として効く。2026-11-29 に直した）
+        let keys = Keymap.parse(sequence).map(Keymap.normalize)
         guard !keys.isEmpty else { return }
         var map = self
         for k in keys.dropLast() {
@@ -52,6 +53,18 @@ public final class Keymap {
             }
         }
         return nil
+    }
+
+    /// キーの名前の修飾を決まった順（C- M- S- s-）にそろえる（"M-C-s" → "C-M-s"）。重なった修飾は 1 つにする
+    public static func normalize(_ key: String) -> String {
+        var mods = Set<Character>()
+        var rest = Substring(key)
+        while rest.count > 2, let c = rest.first, "CMSs".contains(c), rest.dropFirst().first == "-" {
+            mods.insert(c)
+            rest = rest.dropFirst(2)
+        }
+        if mods.isEmpty { return key }
+        return "CMSs".filter { mods.contains($0) }.map { "\($0)-" }.joined() + rest
     }
 
     public static func parse(_ s: String) -> [String] {

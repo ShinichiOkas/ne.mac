@@ -67,7 +67,11 @@ final class FrameView: NSView, NSTextInputClient {
 
     /// IME を通さずに受けるキー（前置きキーの途中、C-u の後の数字）
     private func bypassIME(_ event: NSEvent) -> String? {
-        guard editor.keySequencePending || editor.prefixPending, let k = InputSource.asciiKey(for: event) else { return nil }
+        guard editor.keySequencePending || editor.prefixPending else { return nil }
+        // メニューに無い ⌘ の組は s-（Emacs の super の書き方）を付けて渡す。前置きには続かず「… is undefined」で
+        // 前置きが取り消される（以前は ⌘ を無視した文字として前置きに続いていた。2026-11-29 に直した）
+        if event.modifierFlags.contains(.command) { return "s-" + (InputSource.asciiKey(for: event) ?? "<key\(event.keyCode)>") }
+        guard let k = InputSource.asciiKey(for: event) else { return nil }
         if editor.keySequencePending { return k }
         return k.count == 1 && (k.first!.isNumber || k == "-") ? k : nil
     }

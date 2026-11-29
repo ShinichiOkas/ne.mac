@@ -141,7 +141,8 @@ Editor（1 つ）
 - **必須**: 読み取り専用のバッファでは、本文を書き換えるコマンドを誤り `Buffer is read-only: <バッファ名>` で拒む。どのコマンドを拒むかは [commands.md §7](commands.md#7-読み取り専用のバッファで拒むコマンド)。
 - **必須**: `read-only-mode`（`C-x C-q`）はバッファの読み取り専用を入り切りするマイナーモード。メッセージは `Buffer is read-only`／`Buffer is writable`。端末のバッファでは誤り（端末は `C-c C-j`／`C-c C-k` で切り替える）。
 - **必須**: 親をたどって `special-mode` に属するメジャーモード（help・completion-list・dired・compilation・customize・grep など）にすると、バッファは読み取り専用になる。
-- **必須**: 読み取り専用はコマンドの口で効く。nem 自身がバッファの中身を作り直す処理（`*Help*` を書く・Dired を読み直す）は読み取り専用でも書ける。
+- **必須**: 読み取り専用はコマンドの口で効く。コマンドの実行の間に読み取り専用のバッファが書き換えられたら、書き換えを戻して誤りにする（名前の一覧に無いコマンド・JS のコマンドも。commands.md §5.2 の 5a。2026-11-29 に直した）。nem 自身が表示のために書く処理（`*Help*` を書く・Dired を読み直す・Dired の印・*compilation* への追記）は、中身の作り直し・読み取り専用を一時的に外す・`withInhibitReadOnly`（Emacs の `inhibit-read-only`）のどれかで書くので、読み取り専用でも書ける。
+- **必須**: 読み取り専用のモード（`special-mode` の子）から読み取り専用でないモードへ変えると、モードが付けた読み取り専用は外れる。利用者が `read-only-mode` で付けたもの、モードの外で付けたもの（*AI* など）は残る（2026-11-29 に直した。以前は外れなかった）。
 - **必須**: 読み取り専用のバッファでも、ポイントの移動・マーク・`kill-ring-save`（コピー）・検索はできる。
 
 ### 2.8 カレントディレクトリ（default-directory）
@@ -250,8 +251,7 @@ Editor（1 つ）
 | `mark-whole-buffer`（`C-x h`） | 末尾（ポイントは先頭） | なる |
 | `mark-paragraph`（`M-h`） | 段落の後ろ | なる |
 | `beginning-of-buffer`・`end-of-buffer` | 動く前の位置 | ならない |
-| `search-forward`・`search-backward` | 動く前の位置 | ならない |
-| `re-search-forward`・`re-search-backward` | **置かない**（nem.mac の現状。Emacs は置く。→ §14） | — |
+| `search-forward`・`search-backward`・`re-search-forward`・`re-search-backward` | 動く前の位置。**対話で呼んだとき（キー・M-x・マクロの再生）だけ**。構造化の呼び出し（外の口・JS・ツール）では置かない | ならない |
 | インクリメンタル検索を抜けたとき（動いていれば） | 検索を始めた位置 | ならない。`Mark saved where search started` |
 | `yank` | 貼った文字列の頭 | ならない |
 | `insert-register` | 入れた文字列の後ろ（ポイントは頭） | ならない |
@@ -325,7 +325,7 @@ Editor（1 つ）
 
 ### 6.2 取り消す
 
-- **必須**: `undo`（`C-/`・`C-_`・`C-x u`）は直近の 1 回分を戻し、ポイントを戻した所に置く（挿入を消したならその位置、削除を戻したなら戻した文字列の後ろ）。`count` 回くり返す。記録が尽きたら誤り `No further undo information`。
+- **必須**: `undo`（`C-/`・`C-_`・`C-x u`）は直近の 1 回分を戻し、ポイントを戻した所に置く（挿入を消したならその位置、削除を戻したなら戻した文字列の後ろ）。`count` 回くり返す（1 未満は 1。逆向きは無い）。記録が尽きたら誤り `No further undo information`。
 - **必須**: 取り消しそのものは記録しない。続けて `undo` すると、さらに古い回へ戻っていく。**「取り消しの取り消し」（Emacs の undo の連鎖）と `redo` は無い**（`redo` は未実装）。
 - **必須**: 取り消しは読み取り専用のバッファでは拒む。
 - **必須**: 取り消しで元に戻っても変更の印は下りない（§2.6）。
@@ -600,10 +600,10 @@ nem.mac の現状で、バグらしいもの・Emacs と違うもの・決めて
 
 1. **`kill-line {count: 0}` が落ちる**（バグ）。ポイントが行の頭でないとき、範囲が `p..<lineStart(l)`（上端が下端より小さい）になり、Swift の Range の作成で止まる（`Range requires lowerBound <= upperBound` を確かめた）。`C-u 0 C-k` でも起きる。Emacs の `C-u 0 C-k` は行の頭からポイントまでを消す。（根拠: Sources/NemCore/Builtins.swift `kill-line`）
 2. **取り消しで元に戻っても変更の印が下りない**（§2.6）。Emacs は保存した時点まで戻ると下ろす。
-3. **`re-search-forward`・`re-search-backward` はマークを置かない**が、`search-forward`・`search-backward` は置く（§4.2）。どちらかに揃えるのが自然（Emacs は両方置く）。
+3. ~~`re-search-*` はマークを置かないが `search-*` は置く~~ → **2026-11-29 に直した**。どちらも対話で呼んだときだけ置く（§4.2）。
 4. **位置のレジスタがバッファを名前で覚える**（§11）。閉じて同名で作り直したバッファに、古い目印の位置で飛ぶ。
 5. **変更のあるバッファを `kill-buffer` で閉じても確かめない**（§2.5）。
 6. **連続入力の結合に上限が無い**（§6.1）。長く打ち続けると `undo` 1 回で全部消える（Emacs は 20 文字ごとに区切る）。
-7. **対話の `query-replace` は取り消しの区切りを入れない**。対話の処理（ミニバッファ → 応答のキー）が本体の実行（execute）を通らないため、置換の全体が直前の編集と同じ取り消しの回にまとまる（例: 文字を打った直後に `M-%` で置換すると、`undo` 1 回で置換と打った文字がまとめて戻る）。構造化して呼んだとき（マクロの再生・call）は区切りが入る。（根拠: Sources/NemCore/QueryReplace.swift の interactive、CommandSystem.swift `execute`。動かしての確認はしていない）
+7. ~~対話の `query-replace` は取り消しの区切りを入れない~~ → **2026-11-29 に直した**。始まりが共通の手順（execute）を通るので、直前の編集と区切られ、対話の全体が 1 回の取り消しで戻る。読み取り専用では尋ねる前に拒む（commands.md §6.1）。
 8. **CRLF が 1 つの書記素になる**（§3.3）。ファイル以外の入口（貼り付け・挿入）から `\r\n` が入るとそのまま残る。入口で LF に直すかどうか未決。
 9. **`*Messages*` が無い**（§2.2・§10）。外のエージェントは `current-message` で最後の 1 つしか読めない。

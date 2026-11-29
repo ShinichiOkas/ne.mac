@@ -55,6 +55,12 @@ extension Editor {
     @discardableResult
     public func call(_ inv: Invocation) throws -> Value { try call(inv.name, inv.args) }
 
+    /// マクロの再生: 構造化して呼ぶが、本体には対話で呼ばれたように見せる（calledInteractively）
+    func callReplaying(_ inv: Invocation) throws {
+        guard let c = commands[inv.name] else { throw EditorError("\(inv.name) は定義されていません") }
+        _ = try execute(c, validate(c, inv.args), interactive: false, called: true)
+    }
+
     /// 対話で呼ぶ（キー・M-x）。前置引数を使い、足りない引数はミニバッファで集める。
     public func run(_ name: String) {
         let prefix = consumePrefix(for: name)
@@ -113,8 +119,16 @@ extension Editor {
         return Args(out)
     }
 
-    /// 本体を実行する（取り消しの区切り・領域の解除・記録の口を通す）
-    func execute(_ c: Command, _ args: Args, interactive: Bool) throws -> Value {
+    /// 本体を実行する（取り消しの区切り・領域の解除・記録の口を通す）。
+    /// called: 「対話で呼ばれた」と本体に見せるか（calledInteractively。省略で interactive と同じ。マクロの再生は true）
+    func execute(_ c: Command, _ args: Args, interactive: Bool, called: Bool? = nil) throws -> Value {
+        try perform(c, args, interactive: interactive, called: called) { try c.body(self, args) }
+    }
+
+    /// コマンドとしての前後の処理（読み取り専用の検査・取り消しの区切り・記録・直前のコマンド）を通して body を走らせる。
+    /// 対話の query-replace の始まりのように、本体を別の形で走らせるものもここを通す
+    func perform(_ c: Command, _ args: Args, interactive: Bool, called: Bool? = nil, record shouldRecord: Bool = true,
+                 _ body: () throws -> Value) throws -> Value {
         if !c.implemented { throw EditorError("未実装: \(c.name)") }
         let b = currentBuffer
         if b.readOnly && Editor.modifyingCommands.contains(c.name) {
@@ -129,7 +143,7 @@ extension Editor {
             b.undoBoundary()
         }
         // マクロの記録口: 対話で呼ばれた、記録してよいコマンドの、いちばん外側の呼び出しだけ
-        let observe = interactive && c.recordable && recordableDepth == 0 && !minibufferActive
+        let observe = shouldRecord && interactive && c.recordable && recordableDepth == 0 && !minibufferActive
         // 記録には、既定値のままの引数を入れない（マクロの中身を読みやすく・AI のツールコールと同じ形に）
         if observe {
             let given = args.values.filter { k, v in c.params.first { $0.name == k }?.defaultValue != v }
@@ -141,8 +155,31 @@ extension Editor {
         let saved = thisCommand
         thisCommand = c.name
         defer { thisCommand = saved }
+        let savedCalled = calledInteractively
+        calledInteractively = called ?? interactive
+        defer { calledInteractively = savedCalled }
         let tickBefore = b.changeTick
-        let result = try c.body(self, args)
+        // 読み取り専用の見張り（2026-11-29）: 名前の一覧に頼らず、本体が読み取り専用のバッファを書き換えたら
+        // 書き換えを戻して誤りにする（JS のコマンド・yank-pop・fill-paragraph なども漏れない）。
+        // 入れ子の内側で破ったときは内側が戻す。外側が控えを持っていればそれは外側のもの
+        let outerSnapshot = b.readOnlySnapshot != nil
+        b.readOnlyGuardDepth += 1
+        let result: Value
+        do {
+            result = try body()
+        } catch {
+            b.readOnlyGuardDepth -= 1
+            if !outerSnapshot && b.readOnlySnapshot != nil {
+                b.restoreReadOnlySnapshot()
+                throw EditorError("Buffer is read-only: \(b.name)")
+            }
+            throw error
+        }
+        b.readOnlyGuardDepth -= 1
+        if !outerSnapshot && b.readOnlySnapshot != nil {
+            b.restoreReadOnlySnapshot()
+            throw EditorError("Buffer is read-only: \(b.name)")
+        }
         // バッファを書き換えたら領域の強調をやめる（transient-mark-mode。JS のコマンドも）
         if b.changeTick != tickBefore && b.terminal == nil && !["set-mark-command", "exchange-point-and-mark"].contains(c.name) {
             b.markActive = false
@@ -267,7 +304,8 @@ extension Editor {
     static let modifyingCommands: Set<String> = [
         "self-insert-command", "insert", "newline", "open-line", "indent-for-tab-command", "delete-char",
         "delete-backward-char", "delete-region", "kill-line", "kill-word", "backward-kill-word", "kill-region",
-        "undo", "siri", "llm",
+        "undo", "siri", "llm", "query-replace", "query-replace-regexp", "yank-pop", "insert-register", "fill-paragraph",
+        "comment-line", "comment-dwim", "dabbrev-expand", "erase-buffer",
     ]
 }
 

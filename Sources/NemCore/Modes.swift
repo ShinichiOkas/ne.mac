@@ -59,6 +59,7 @@ extension Editor {
             do { compiled.append(try NSRegularExpression(pattern: p, options: [.caseInsensitive])) }
             catch { throw EditorError("\(m.name): ファイル名の正規表現が読めません: \(p)") }
         }
+        try checkModeOptionDefaults([m])
         majorModes[m.name] = m
         autoModes.removeAll { $0.mode == m.name }
         autoModes.append(contentsOf: compiled.map { (pattern: $0, mode: m.name) })
@@ -76,9 +77,27 @@ extension Editor {
                params: [Param("arg", .int, "1 で入れる、0 で切る", default: .null)]) { e, a in
             let b = e.currentBuffer
             let on = a["arg"]?.intValue.map { $0 > 0 } ?? !e.minorModeEnabled(b, m.name)
+            // 入り切りの処理が誤り・自分の文言を出したら、それを残す（以前は直後の enabled/disabled で上書きしていた。2026-11-29 に直した）
+            e.echo = ""
             try e.setMinorMode(b, m.name, on)
-            e.message("\(m.name) \(on ? "enabled" : "disabled")")
+            if e.echo.isEmpty { e.message("\(m.name) \(on ? "enabled" : "disabled")") }
             return .null
+        }
+    }
+
+    /// モードの optionDefaults を検める: 登録済みの項目なら型が合うこと、バッファごとに持てる項目であること。
+    /// まだ登録されていない項目は（後で宣言されうるので）ここでは見ない。入るときに未登録なら入れない（従来どおり）
+    func checkModeOptionDefaults(_ chain: [MajorMode]) throws {
+        for m in chain {
+            for (k, v) in m.optionDefaults.sorted(by: { $0.key < $1.key }) {
+                guard let o = options[k] else { continue }
+                if !o.type.accepts(v) {
+                    throw EditorError("\(m.name): 設定 \(k) の値 \(v.jsonString) は \(o.type.rawValue) ではありません")
+                }
+                if o.scope == .global {
+                    throw EditorError("\(m.name): 設定 \(k) は全体の項目なので、モードの既定にできません")
+                }
+            }
         }
     }
 
@@ -100,11 +119,23 @@ extension Editor {
     /// バッファのメジャーモードを変える（バッファごとの値を消し、モードの既定を入れ、フックを走らせる）
     public func setMajorMode(_ b: Buffer, _ name: String) throws {
         guard majorModes[name] != nil else { throw EditorError("モードがありません: \(name)") }
-        b.localOptions = [:]
         let chain = modeChain(name)
+        // モードの既定の値の型を検める（2026-11-29 に直した。以前は型違いの値もバッファごとの値に入った）。
+        // 設定項目がモードより後に宣言されることがあるので、定義のときだけでなく入るときにも検める
+        try checkModeOptionDefaults(chain)
+        b.localOptions = [:]
         for m in chain { for (k, v) in m.optionDefaults where options[k] != nil { b.localOptions[k] = v } }
+        let wasReadOnlyMode = modeChain(b.majorMode).contains(where: \.readOnly)
         b.majorMode = name
-        if b.terminal == nil && chain.contains(where: \.readOnly) { b.readOnly = true }
+        if b.terminal == nil {
+            if chain.contains(where: \.readOnly) {
+                b.readOnly = true
+            } else if wasReadOnlyMode && !b.readOnlyByUser {
+                // 読み取り専用のモード（special-mode の子）が付けた読み取り専用は、そうでないモードへ移ったら外す。
+                // 利用者が read-only-mode で付けたものは残す（2026-11-29 に直した）
+                b.readOnly = false
+            }
+        }
         b.syntaxChanged()
         // フックは親 → 子の順（prog-mode-hook は c-mode のバッファでも走る）。最後にどのモードでも走るフック
         for m in chain { runHooks("\(m.name)-hook", b) }
@@ -129,6 +160,7 @@ extension Editor {
     public func setMinorMode(_ b: Buffer, _ name: String, _ on: Bool) throws {
         guard let m = minorModes[name] else { throw EditorError("マイナーモードがありません: \(name)") }
         if on == minorModeEnabled(b, name) { return }
+        let savedGlobal = globalMinorModes, savedLocal = b.minorModes
         if m.isEnabled == nil {
             if m.global {
                 if on { globalMinorModes.append(name) } else { globalMinorModes.removeAll { $0 == name } }
@@ -136,8 +168,13 @@ extension Editor {
                 if on { b.minorModes.append(name) } else { b.minorModes.removeAll { $0 == name } }
             }
         }
+        // 入り切りの処理が誤りを出したら、入り切りを無かったことにして誤りを伝える（フックは走らせない。2026-11-29 に直した）
         do { try m.toggled?(self, b, on) }
-        catch let err as EditorError { message("\(name): \(err.message)") }
+        catch {
+            globalMinorModes = savedGlobal
+            b.minorModes = savedLocal
+            throw error
+        }
         runHooks("\(name)-hook", b)
     }
 
@@ -271,8 +308,9 @@ extension Editor {
         }
         define("mode-info", doc: "いまのバッファのモードを返す", returns: "{major, lighter, minor: [名前]}", recordable: false) { e, _ in
             let b = e.currentBuffer
+            // 有効なマイナーモードを全部（バッファごと・全体・自分で答えるもの〈read-only-mode〉。2026-11-29 に直した）
             return .object(["major": .string(b.majorMode), "lighter": .string(e.modeLineName(b)),
-                            "minor": .list(b.minorModes.map { .string($0) })])
+                            "minor": .list(e.activeMinorModes(b).map { .string($0.name) })])
         }
     }
 }

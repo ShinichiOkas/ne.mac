@@ -34,7 +34,8 @@ extension Editor {
         var i = 0
         while n <= 0 ? i < 100_000 : i < n {
             do {
-                for inv in m { try call(inv) }
+                // 再生は対話で打ったのと同じに扱う（検索のマークなど。Emacs のマクロはキーを打ち直す）
+                for inv in m { try callReplaying(inv) }
             } catch {
                 if n <= 0 { break }
                 throw error

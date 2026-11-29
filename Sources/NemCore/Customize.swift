@@ -241,7 +241,10 @@ extension Editor {
         define("customize-option", doc: "設定項目を一つだけ出す", params: [Param("name", .string, "設定項目の名前")],
                recordable: false,
                interactive: { e, _, proceed in
-                   e.readString("Customize option: ", completion: .list(Array(e.options.keys), requireMatch: true)) { proceed(["name": .string($0)]) }
+                   // set-option・describe-option と同じ補完（英字入力に切り替える・SPC で補完・履歴 option。2026-11-29 に直した）
+                   let names = CompletionTable(candidates: { [unowned e] _ in Array(e.options.keys) }, spaceCompletes: true, requireMatch: true)
+                       .with { $0.history = "option"; $0.asciiOnly = true }
+                   e.readString("Customize option: ", completion: names) { proceed(["name": .string($0)]) }
                }) { e, a in
             _ = try e.requireOption(a.string("name"))
             e.openCustomize(group: nil, only: a.string("name")); return .null

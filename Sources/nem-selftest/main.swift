@@ -764,7 +764,7 @@ do {
     check(js.evaluate("hooked") == "2" && !e.echo.contains("bad"), "failing hook removed")
     _ = js.evaluate("nem.defineMinorMode({name: 'demo-mode', lighter: 'Demo', keys: {'C-c d': 'end-of-buffer'}, toggled: function(on){ nem.message('demo ' + on); }})")
     _ = try? e.call("demo-mode")
-    check(b.minorModes == ["demo-mode"] && e.modeLineName(b) == "C Demo" && e.echo.contains("enabled"), "minor mode on")
+    check(b.minorModes == ["demo-mode"] && e.modeLineName(b) == "C Demo" && e.echo == "demo true", "minor mode on (toggled の文言が残る・Emacs と同じ)")
     e.point = 0; e.feedKeys("C-c d")
     check(e.point == b.count, "minor mode key")
     _ = try? e.call("demo-mode")
@@ -2061,6 +2061,8 @@ do {
     check(e.currentBuffer.string.hasPrefix("// nem"), "scratch says nem")
 }
 
+// 端末の不具合の直し（TerminalFixes.swift）
+terminalFixTests()
 
 // MARK: JS の API を nem.win と揃える（同じファイルのまま動くように・2026-11-29 docs/spec/js-api.md §9）
 do {
@@ -2221,9 +2223,6 @@ do {
     try? FileManager.default.removeItem(at: outg)
 }
 
-// 端末の不具合の直し（TerminalFixes.swift）
-terminalFixTests()
-
 // MARK: 2026-11-29 に直したもの（共通仕様の洗い出しで見つかった不具合）
 do {
     // 1. apply-patch: 塊の中の「--- x」「+++ x」は中身（-- で始まる行を消す・++ で始まる行を足す）。ファイルの見出しは塊の外でだけ飛ばす
@@ -2357,6 +2356,9 @@ do {
     _ = try? e.call("fill-paragraph")
     check(f.string == "// aaa bbb ccc ddd\n// eee fff\n", "one-line paragraph keeps the 1st line's prefix (\(f.string.debugDescription))")
 }
+
+// 中核の不具合の直し（CoreFixes.swift）
+coreFixTests()
 
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

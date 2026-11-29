@@ -135,13 +135,13 @@ nem で AI を使う道は三つあり、この章は ② を受け持つ。
 3. `neverCommands` に入っていない。
 4. `readCommands` に入っている、**または** 設定 `remote-allow-write` が `t`。
 
-**readCommands**（既定で外から呼べる・読むだけ。**必須**: この 25 個の名前を揃える）:
+**readCommands**（既定で外から呼べる・読むだけ。**必須**: この 26 個の名前を揃える。`buffer-string` は 2026-11-29 に足した）:
 
 ```
 buffer-list buffer-info buffer-lines search-lines buffer-substring buffer-name point region
 window-list frame-list current-message mode-info describe-command get-option list-options
 project-info dired-list kbd-macro-contents ai-status pwd terminal-screen minibuffer-history
-completing-read-candidates describe-coding-system sleep-for
+completing-read-candidates describe-coding-system sleep-for buffer-string
 ```
 
 **neverCommands**（書き換えを許しても外からは呼ばせない。**必須**）:
@@ -383,5 +383,6 @@ nem 本体（待ち受け）と nem-mcp（接続）は、次の同じ規則で�
 ## 7. 未決・気になる点（ソースから）
 
 - 2026-11-29 に nem.mac で直した（この章は直した後の振る舞いを書いている）: `call-command` で包むと never のコマンドが通った／生きているソケットを二つ目の nem が奪った／整数でない数の `args` が黙って `{}` になった／nem-mcp が真偽を `1`・`0` の文字で返した（いまは `true`・`false`）。
+- 2026-11-29 に直した（中核の不具合）: `buffer-string` は読むだけなので readCommands に入れた。`describe-command` は外から呼ぶと窓を変えずに説明の文を返す（以前は `*Help*` を出して窓を分けた。commands.md §11.4）。
 - **`sleep-for` の秒数**: ソケットの特別扱いは `seconds` を整数としてだけ読む（`1.5` は `1` 秒）。
 - 二つ目の nem は、外からの口を開けずに起動を続ける（エコー領域に理由を出す）。二つ目の口をどうするか（別の名前で開くか）は未決。

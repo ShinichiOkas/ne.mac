@@ -113,6 +113,9 @@ public final class Editor {
     var macroRepeatArmed = false
     public internal(set) var lastCommand: String?
     public internal(set) var thisCommand: String?
+    /// いま走っているコマンドが対話（キー・M-x・マクロの再生）で呼ばれたか（Emacs の called-interactively-p）。
+    /// 外の口・JS・ツールからの呼び出しでは false。検索がマークを置くか・describe-command が窓を変えるかに使う
+    public internal(set) var calledInteractively = false
     /// self-insert-command が挿入する文字列
     var pendingInsert: String = ""
 
@@ -256,10 +259,12 @@ public final class Editor {
         buffers.reversed().first { $0 !== b } ?? buffers[0]
     }
 
-    /// ファイルを開く（既に開いていればそのバッファ）
-    public func findFile(_ path: String) throws -> Buffer {
+    /// ファイルを開く（既に開いていればそのバッファ）。
+    /// display を渡すと、新しいバッファを先に窓に出してから、モードのフックと find-file-hook を走らせる
+    /// （フックの中の「いまのバッファ」が開いたバッファになる。2026-11-29 に直した。以前は出す前に走らせていた）
+    public func findFile(_ path: String, display: ((Buffer) -> Void)? = nil) throws -> Buffer {
         let url = URL(fileURLWithPath: expandPath(path)).standardizedFileURL
-        if let b = buffers.first(where: { $0.fileURL == url }) { return b }
+        if let b = buffers.first(where: { $0.fileURL == url }) { display?(b); return b }
         var text = ""
         var coding = FileCoding()
         var exists = false
@@ -274,6 +279,7 @@ public final class Editor {
         let b = createBuffer(url.lastPathComponent, text: text)
         b.coding = coding
         b.setFile(url)
+        display?(b)
         setModeFromFileName(b)
         runHooks("find-file-hook", b)
         if !exists { message("(New file)") }
@@ -351,9 +357,8 @@ public final class Editor {
 
     /// 修飾つきのキー・特殊キー（"C-f", "RET" など）を 1 つ処理する
     public func handleKey(_ rawKey: String) {
-        var key = rawKey
-        // ESC C-s は M-C-s、Ctrl+Option は C-M- と書く（C-M- にそろえる）
-        if key.hasPrefix("M-C-") { key = "C-M-" + key.dropFirst(4) }
+        // 修飾の順をそろえる（Ctrl+Option も M-C- も C-M- に。割り当ての側も同じ。Keymap.normalize）
+        var key = Keymap.normalize(rawKey)
         minibufferNote = ""
         if pendingKeys.isEmpty && !minibufferActive && !prefixPending { echo = "" }
 
@@ -376,32 +381,31 @@ public final class Editor {
             return
         }
 
-        // ESC は Meta の前置き
-        if key == "ESC" && pendingKeys.last != "ESC" {
-            pendingKeys.append("ESC")
-            echo = (pendingKeys.dropLast().map { $0 + " " }.joined()) + "ESC-"
+        // 前置きの途中の C-g は前置きを静かに取り消す（Emacs と同じ。以前は「… is undefined」だった。2026-11-29 に直した）
+        if key == "C-g" && !pendingKeys.isEmpty {
+            pendingKeys.removeAll()
+            prefixState = nil
+            message("Quit")
+            beepHandler?()
             return
         }
-        if pendingKeys.last == "ESC" && key != "ESC" && !key.hasPrefix("M-") {
-            pendingKeys.removeLast()
-            key = key.hasPrefix("C-") && !key.hasPrefix("C-M-") ? "C-M-" + key.dropFirst(2) : "M-" + key
+        // ESC は Meta の前置き（ESC x → M-x）
+        guard let k = foldEscape(&pendingKeys, key) else {
+            echo = (prefixPending ? prefixEcho.dropLast() + " " : "") + pendingKeys.joined(separator: " ") + "-"
+            return
         }
+        key = k
         pendingKeys.append(key)
         lastKey = key
 
-        let inMinibuffer = minibufferActive && selectedWindow === minibufferWindow
-        let inTerminal = !inMinibuffer && currentBuffer.terminal != nil
-        let binding = (inMinibuffer ? minibufferMap.lookup(sequence: pendingKeys) : nil)
-            ?? (inTerminal ? terminalMap.lookup(sequence: pendingKeys) : nil)
-            ?? (inMinibuffer ? nil : modeLookup(currentBuffer, pendingKeys))
-            ?? globalMap.lookup(sequence: pendingKeys)
+        let binding = resolveBinding(pendingKeys)
 
         switch binding {
         case .prefix?:
             echo = (prefixPending ? prefixEcho.dropLast() + " " : "") + pendingKeys.joined(separator: " ") + "-"
         case .command(let name)?:
             pendingKeys.removeAll()
-            if !minibufferActive || inMinibuffer { if echo.hasSuffix("-") { echo = "" } }
+            if !minibufferActive || selectedWindow === minibufferWindow { if echo.hasSuffix("-") { echo = "" } }
             run(name)
         case nil:
             let seq = pendingKeys.joined(separator: " ")
@@ -414,10 +418,41 @@ public final class Editor {
             } else if seq == "C-g" {
                 run("keyboard-quit")
             } else {
+                // 割り当ての無い列は前置引数も捨てる（Emacs と同じ）
+                prefixState = nil
                 message("\(seq) is undefined")
                 beepHandler?()
             }
         }
+    }
+
+    /// ESC を Meta の前置きとして畳む（handleKey と describe-key で同じ規則。2026-11-29 に直した）。
+    /// 前置きとして待つなら nil（keys の末尾に "ESC" を足す）、そうでなければ引くべきキーを返す。
+    /// - ESC の後の普通のキーは M- を付ける。C-x → C-M-x。すでに Meta のもの（M-x・C-M-x）はそのまま（Meta は重ならない）
+    /// - ESC ESC は M-ESC（Emacs と同じ。ESC ESC ESC が keyboard-escape-quit、ESC ESC : が eval-expression）
+    /// - ESC を足した列に割り当てがあれば（M-ESC ESC など）、ESC はそのキーとして引く
+    func foldEscape(_ keys: inout [String], _ key: String) -> String? {
+        if keys.last == "ESC" {
+            keys.removeLast()
+            if key == "ESC" { return "M-ESC" }
+            if key.hasPrefix("M-") || key.hasPrefix("C-M-") { return key }
+            return key.hasPrefix("C-") ? "C-M-" + key.dropFirst(2) : "M-" + key
+        }
+        if key == "ESC" && resolveBinding(keys + ["ESC"]) == nil {
+            keys.append("ESC")
+            return nil
+        }
+        return key
+    }
+
+    /// キー列に割り当てられたものを引く（ミニバッファ → 端末 → モード → 全体）。handleKey と describe-key が共に使う
+    func resolveBinding(_ keys: [String]) -> Keymap.Binding? {
+        let inMinibuffer = minibufferActive && selectedWindow === minibufferWindow
+        let inTerminal = !inMinibuffer && currentBuffer.terminal != nil
+        return (inMinibuffer ? minibufferMap.lookup(sequence: keys) : nil)
+            ?? (inTerminal ? terminalMap.lookup(sequence: keys) : nil)
+            ?? (inMinibuffer ? nil : modeLookup(currentBuffer, keys))
+            ?? globalMap.lookup(sequence: keys)
     }
 
     /// IME・通常の文字入力

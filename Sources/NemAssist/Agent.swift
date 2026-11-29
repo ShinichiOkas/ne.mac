@@ -295,7 +295,7 @@ final class AILog {
 
     func append(_ s: String) {
         let follow = editor.allWindows.filter { $0.buffer === buffer && $0.point.position >= buffer.count - 1 }
-        buffer.insert(s, at: buffer.count)
+        buffer.withInhibitReadOnly { buffer.insert(s, at: buffer.count) }
         buffer.modified = false
         for w in follow { w.goto(buffer.count) }
     }

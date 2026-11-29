@@ -95,11 +95,14 @@ extension Editor {
     }
 
     /// re-search-forward / backward の本体。移った位置を返す
-    func reSearch(_ pattern: String, forward: Bool, count: Int) throws -> Int {
+    /// count が負なら逆向き、0 なら動かない。マークは対話で呼ばれたときだけ置く（search-* と同じ規則。2026-11-29 に直した）
+    func reSearch(_ pattern: String, forward fwd: Bool, count: Int) throws -> Int {
         let re = try Editor.compileRegex(pattern)
+        if count == 0 { return point }
+        let forward = count < 0 ? !fwd : fwd
         let t = RegexText(currentBuffer.chars)
         var p = point
-        for _ in 0..<max(1, count) {
+        for _ in 0..<abs(count) {
             guard let m = Editor.findRegex(re, in: t, from: p, forward: forward) else {
                 throw EditorError("Search failed: \"\(pattern)\"")
             }
@@ -107,6 +110,7 @@ extension Editor {
             // 空の一致で止まらないように 1 文字進める
             p = forward ? (r.isEmpty && r.upperBound == p ? r.upperBound + 1 : r.upperBound) : r.lowerBound
         }
+        if calledInteractively { currentBuffer.mark = currentBuffer.makeMarker(point) }
         point = min(p, currentBuffer.count)
         return point
     }

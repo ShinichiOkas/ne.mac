@@ -12,9 +12,15 @@ extension Editor {
     /// キー列を読んでいる途中ならキーを受ける。受けたら true
     func feedKeyDescriber(_ key: String) -> Bool {
         guard var d = keyDescriber else { return false }
-        if key == "C-g" && d.keys.isEmpty { keyDescriber = nil; message("Quit"); return true }
-        d.keys.append(key)
-        let binding = modeLookup(currentBuffer, d.keys) ?? globalMap.lookup(sequence: d.keys)
+        if key == "C-g" { keyDescriber = nil; message("Quit"); return true }
+        // handleKey と同じ引き方（ESC を Meta に畳む・ミニバッファ・端末・モード・全体。2026-11-29 に直した）
+        guard let k = foldEscape(&d.keys, Keymap.normalize(key)) else {
+            keyDescriber = d
+            message(d.prompt + d.keys.joined(separator: " ") + "-")
+            return true
+        }
+        d.keys.append(k)
+        let binding = resolveBinding(d.keys)
         switch binding {
         case .prefix?:
             keyDescriber = d
@@ -42,7 +48,7 @@ extension Editor {
         define("describe-key", doc: "キー列に割り当てられたコマンドの説明を *Help* に出す（<f1> k）", recordable: false) { e, _ in
             e.readKeySequence("Describe the following key: ") { k, c in
                 guard let c else { e.message("\(k) is undefined"); return }
-                _ = try? e.call("describe-command", ["name": .string(c)])
+                if let t = try? e.describeCommandText(c) { e.showHelp(t) }
                 e.message("\(k) runs the command \(c)")
             }
             return .null

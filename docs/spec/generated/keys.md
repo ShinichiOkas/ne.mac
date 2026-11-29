@@ -120,6 +120,8 @@
 | `M-<` | `beginning-of-buffer` |
 | `M->` | `end-of-buffer` |
 | `M-DEL` | `backward-kill-word` |
+| `M-ESC :` | `eval-expression` |
+| `M-ESC ESC` | `keyboard-escape-quit` |
 | `M-b` | `backward-word` |
 | `M-c` | `capitalize-word` |
 | `M-d` | `kill-word` |

@@ -50,6 +50,15 @@ extension Editor {
         lastClipboardRead = killRing.last!
     }
 
+    /// n 語を切り取る。正なら後ろへ、負なら前へ（kill ring には前に付ける）、0 なら何もしない（Emacs の kill-word）
+    func killWords(_ n: Int) throws {
+        guard n != 0 else { return }
+        var q = point
+        for _ in 0..<abs(n) { q = n > 0 ? forwardWord(q) : backwardWord(q) }
+        let r = min(q, point)..<max(q, point)
+        kill(currentBuffer.delete(r), prepend: n < 0)
+    }
+
     func regionRange() -> Range<Int>? {
         guard let m = currentBuffer.mark else { return nil }
         return min(m.position, point)..<max(m.position, point)
@@ -130,6 +139,8 @@ extension Editor {
             ("M-c", "capitalize-word"), ("M-u", "upcase-word"), ("M-l", "downcase-word"),
             ("M-q", "fill-paragraph"), ("C-u", "universal-argument"), ("M-g g", "goto-line"), ("M-g M-g", "goto-line"), ("M--", "negative-argument"),
             ("M-x", "execute-extended-command"), ("M-:", "eval-expression"),
+            // ESC ESC は M-ESC の前置き（Emacs と同じ。2026-11-29）
+            ("M-ESC ESC", "keyboard-escape-quit"), ("M-ESC :", "eval-expression"),
             ("C-x C-f", "find-file"), ("C-x C-s", "save-buffer"), ("C-x C-w", "write-file"),
             ("C-x C-c", "save-buffers-kill-terminal"),
             ("C-x b", "switch-to-buffer"), ("C-x k", "kill-buffer"), ("C-x C-b", "list-buffers"),

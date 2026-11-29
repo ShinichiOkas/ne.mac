@@ -147,7 +147,7 @@
       "returns" : ""
     },
     {
-      "doc" : "前の count 語を切り取る",
+      "doc" : "前の count 語を切り取る（負なら後ろの語）",
       "implemented" : true,
       "interactive" : false,
       "keys" : [
@@ -309,7 +309,7 @@
 
       ],
       "recordable" : false,
-      "remote" : "write",
+      "remote" : "read",
       "returns" : "全文"
     },
     {
@@ -1023,7 +1023,7 @@
       "returns" : "{coding, eol, bom, name}"
     },
     {
-      "doc" : "コマンドの説明・引数・キーを *Help* に出す",
+      "doc" : "コマンドの説明・引数・キーを返す。対話（<f1> x・M-x）では *Help* にも出す（外の口・JS から呼んだときは窓を変えない）",
       "implemented" : true,
       "interactive" : true,
       "keys" : [
@@ -1041,7 +1041,7 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : ""
+      "returns" : "説明の文"
     },
     {
       "doc" : "最後のマクロの中身を *Help* に出す（コマンドと引数の列）",
@@ -1449,7 +1449,8 @@
       "implemented" : true,
       "interactive" : true,
       "keys" : [
-        "M-:"
+        "M-:",
+        "M-ESC :"
       ],
       "name" : "eval-expression",
       "params" : [
@@ -1973,6 +1974,21 @@
       "returns" : "[{name, args}]"
     },
     {
+      "doc" : "いまの「状態」を抜ける（ESC ESC ESC）: ミニバッファを閉じる・領域の強調をやめる・ほかの窓を閉じる、のどれか一つ（Emacs と同じ順）",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "M-ESC ESC"
+      ],
+      "name" : "keyboard-escape-quit",
+      "params" : [
+
+      ],
+      "recordable" : false,
+      "remote" : "write",
+      "returns" : ""
+    },
+    {
       "doc" : "いまの操作をやめる",
       "implemented" : true,
       "interactive" : false,
@@ -2076,7 +2092,7 @@
       "returns" : ""
     },
     {
-      "doc" : "count 語を切り取る",
+      "doc" : "count 語を切り取る（負なら前の語）",
       "implemented" : true,
       "interactive" : false,
       "keys" : [
@@ -2661,7 +2677,7 @@
       "params" : [
         {
           "default" : 1,
-          "doc" : "繰り返し回数。負なら逆向き（C-u の前置引数）",
+          "doc" : "繰り返し回数（C-u の前置引数）。0 なら何もしない。負は誤り（Emacs と同じ）",
           "name" : "count",
           "required" : false,
           "type" : "integer"
@@ -2743,7 +2759,7 @@
       "params" : [
         {
           "default" : 1,
-          "doc" : "繰り返し回数。負なら逆向き（C-u の前置引数）",
+          "doc" : "繰り返し回数（C-u の前置引数）。0 なら何もしない。負は誤り（Emacs と同じ）",
           "name" : "count",
           "required" : false,
           "type" : "integer"
@@ -3399,7 +3415,7 @@
         },
         {
           "default" : 1,
-          "doc" : "繰り返し回数。負なら逆向き（C-u の前置引数）",
+          "doc" : "繰り返し回数（C-u の前置引数）。0 なら何もしない。負は誤り（Emacs と同じ）",
           "name" : "count",
           "required" : false,
           "type" : "integer"
@@ -3921,7 +3937,7 @@
       "params" : [
         {
           "default" : 1,
-          "doc" : "繰り返し回数。負なら逆向き（C-u の前置引数）",
+          "doc" : "取り消す回数（C-u の前置引数）。1 未満は 1（負の逆向きは無い）",
           "name" : "count",
           "required" : false,
           "type" : "integer"
@@ -4791,6 +4807,14 @@
       {
         "command" : "backward-kill-word",
         "key" : "M-DEL"
+      },
+      {
+        "command" : "eval-expression",
+        "key" : "M-ESC :"
+      },
+      {
+        "command" : "keyboard-escape-quit",
+        "key" : "M-ESC ESC"
       },
       {
         "command" : "backward-word",
@@ -5663,6 +5687,7 @@
       "buffer-lines",
       "buffer-list",
       "buffer-name",
+      "buffer-string",
       "buffer-substring",
       "completing-read-candidates",
       "current-message",

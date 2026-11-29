@@ -57,16 +57,16 @@ Param {
   | `buffer` | string | 対象のバッファ名。既定 `null`＝いまのバッファ |
   | `text`・`string`・`regexp` | string | 挿入する文字列・探す文字列・正規表現（ICU） |
 
-  `count` の 0 と負（**必須**。現状の写し。根拠: Sources/NemCore/Builtins.swift・Commands.swift・EditingExtras.swift・Macros.swift・Frames.swift）:
+  `count` の 0 と負（**必須**。Emacs に合わせる。2026-11-29 に直した。根拠: Sources/NemCore/Builtins.swift・Commands.swift・RegexSearch.swift・EditingExtras.swift・Macros.swift・Frames.swift）:
 
   | 扱い | コマンド |
   |---|---|
-  | 負なら逆向き | `forward-char`・`backward-char`・`next-line`・`previous-line`・`forward-word`・`backward-word`・`delete-char`・`delete-backward-char`・`other-window`・`other-frame`・`yank-pop`・`kill-line`（負なら前の行） |
-  | 0 以下は 0（何もしない） | `self-insert-command`・`newline`・`open-line` |
-  | 1 未満は 1（負でも前向きに 1 回） | `kill-word`・`backward-kill-word`・`undo`・`search-forward`・`search-backward`・`re-search-forward`・`re-search-backward` |
+  | 負なら逆向き（共通の宣言 `Param.count`「負なら逆向き」） | `forward-char`・`backward-char`・`next-line`・`previous-line`・`forward-word`・`backward-word`・`delete-char`・`delete-backward-char`・`other-window`・`other-frame`・`yank-pop`・`kill-line`（負なら前の行）・`kill-word`（負なら前の語。kill ring には前に付ける）・`backward-kill-word`（負なら後ろの語）・`search-forward`・`search-backward`・`re-search-forward`・`re-search-backward`（負なら逆向きに探す。0 なら動かずポイントを返す） |
+  | 0 なら何もしない・負は誤り `Negative repetition argument <n>` | `self-insert-command`・`newline`・`open-line`（引数の説明もそう書く） |
+  | 1 未満は 1（逆向きは無い） | `undo`（引数の説明もそう書く） |
   | 0 以下は「誤りが出るまで」 | `call-last-kbd-macro`・`kmacro-end-or-call-macro`・名前を付けたマクロ |
 
-  共通の宣言 `Param.count` の説明は「負なら逆向き」だが、上のとおり全部がそうではない（→ §12 気になる点）。
+  以前（2026-11-29 より前）は `kill-word`・`backward-kill-word`・検索が負を 1 に、`self-insert-command`・`newline`・`open-line` が負を 0 にしていた。
 
 ### 2.1 定義の三つの形
 
@@ -209,7 +209,9 @@ Param {
   2. いまのバッファが読み取り専用で、コマンドが「書き換えるコマンド」（§7）なら誤り `Buffer is read-only: <バッファ名>`。
   3. 取り消しの区切りを入れる（連続入力の結合を除く。concepts.md §6.1）。
   4. マクロの記録の口に流す（run で、条件を満たすときだけ。§9.2）。**本体の前に**記録する。
-  5. 本体を実行する。
+  5. 本体を実行する。本体の間は「対話で呼ばれたか」（`calledInteractively`。run とマクロの再生は真、call・外の口・JS は偽）を本体から見られる。
+  5a. **読み取り専用の見張り**（2026-11-29 に直した）: 本体の実行中に、始めのいまのバッファが読み取り専用のまま書き換えられたら（端末のバッファを除く）、書き換えを全部元に戻して（本文・見た目・取り消しの記録・変更の印・目印）誤り `Buffer is read-only: <バッファ名>` にする。本体が別の誤りを出したときも同じ。入れ子の内側で破ったときは内側が戻して誤りにする（外側の本体がその誤りを飲み込めば、外側は誤りにならない）。名前の一覧（§7）に無いコマンド（JS のコマンドなど）も、これで漏れない。
+     - 正当な書き換え（表示のための作り直し）は見張りの外: ① 中身の作り直し（`setText`。Dired・*Help*・*Customize*・*Completions* の生成）、② 書く間だけ読み取り専用を外すもの（`nem.setBufferText`・`help-with-tutorial`）、③ `withInhibitReadOnly` で包んだ書き換え（Emacs の `inhibit-read-only`。Dired の印・*compilation* と *AI* への追記）。nem.win も同じ三つを用意する。
   6. いまのバッファの本文が変わっていれば領域を無効にする、など（concepts.md §4.3）。
   7. いちばん外側の実行なら「直前のコマンド」（`lastCommand`）をこのコマンドの名前にする。ただし `keyboard-quit`・`universal-argument`・`digit-argument`・`negative-argument` は変えない。
 - **必須**: 「いちばん外側」とは、別のコマンドの本体の中から呼ばれたのではないこと。コマンドの中から `call` した内側のコマンドは、「直前のコマンド」を変えない。
@@ -231,7 +233,11 @@ Param {
 
 - **必須**: 対話の処理は「前置引数を受け取り、ミニバッファなどで引数を集め、集め終えたら続き（proceed）を呼ぶ」。ミニバッファで尋ねる場合、続きは RET のときに呼ばれる（非同期）。`C-g` で中止したら呼ばれない（コマンドは実行されず、記録もされない）。
 - **必須**: 集めた引数は、call と同じ検査（§4）を通ってから本体へ渡る。
-- **必須（現状の写し）**: 例外として、対話の `query-replace`・`query-replace-regexp` は、続きを呼ばずに対話の処理の中で置換を始め、応答のキーで進める。本体（§5.2 の execute）を通らないので、読み取り専用の検査・取り消しの区切り・本体の前の記録が無い（記録は終えたときに結果として流す。§9.3。取り消しは concepts.md §14 の 7）。
+- **必須**: 例外として、対話の `query-replace`・`query-replace-regexp` は、続きを呼ばずに対話の処理の中で置換を始め、応答のキーで進める。
+  - 読み取り専用のバッファでは、**尋ねる前に**誤り `Buffer is read-only: <バッファ名>`（Emacs と同じ）。
+  - 置換の始まりは §5.2 の共通の手順（読み取り専用の検査・取り消しの区切り・直前のコマンド）を通る。ただし本体の前の記録はしない（記録は終えたときに応答の列ごと流す。§9.3）。
+  - 応答のキー（`y`・`n`・`!` …）は手順の外で受ける。取り消しは対話の全体で 1 回（Emacs と同じ）。直前に打った文字とはまとまらない。
+  - （2026-11-29 に直した。以前は始まりも共通の手順を通らず、読み取り専用の検査と取り消しの区切りが無かった）
 - **推奨**: よくある型:
   - 文字列を 1 つ尋ねる（`ask`）。尋ねた文字列を値に変えられなければ誤り `値が読めません: <入力>`。
   - 前置引数があればそれを、無ければ数を尋ねる（`prefixOrAsk`。`goto-line`・`goto-char`）。数でなければ誤り `数ではありません: <入力>`。
@@ -258,10 +264,10 @@ Param {
 （根拠: Sources/NemCore/CommandSystem.swift `modifyingCommands`、Builtins.swift `yank`・`erase-buffer`、PartialEdit.swift、ShellCommand.swift）
 
 - **必須**: 次のコマンドは、いまのバッファ（`buffer` 引数を持つものはそのバッファ）が読み取り専用なら、何もせずに誤り `Buffer is read-only: <バッファ名>` を返す。
-  - 共通の手順（§5.2 の 2）で拒むもの: `self-insert-command`・`insert`・`newline`・`open-line`・`indent-for-tab-command`・`delete-char`・`delete-backward-char`・`delete-region`・`kill-line`・`kill-word`・`backward-kill-word`・`kill-region`・`undo`・`siri`・`llm`
+  - 共通の手順（§5.2 の 2）で、本体の前に拒むもの: `self-insert-command`・`insert`・`newline`・`open-line`・`indent-for-tab-command`・`delete-char`・`delete-backward-char`・`delete-region`・`kill-line`・`kill-word`・`backward-kill-word`・`kill-region`・`undo`・`siri`・`llm`・`query-replace`・`query-replace-regexp`・`yank-pop`・`insert-register`・`fill-paragraph`・`comment-line`・`comment-dwim`・`dabbrev-expand`・`erase-buffer`
   - 本体で拒むもの: `yank`（端末の char モードを除く）・`erase-buffer`・`apply-patch`・`replace-text`・`create-file`・`shell-command-on-region`（`replace` が真のとき）
 - **必須**: `kill-ring-save`・移動・検索・状態を読むコマンドは拒まない。
-- **推奨**: nem.mac の現状では、次のコマンドは読み取り専用の検査を通らずに書き換えられる: `yank-pop`・`insert-register`・`fill-paragraph`・`comment-line`・`comment-dwim`・`dabbrev-expand`・`query-replace`・`query-replace-regexp`・JS で定義したコマンド。→ §12 気になる点。nem.win は**拒む側**に揃えるのが望ましい。nem.mac も直す方向（未決）。
+- **必須**: 上の一覧に無いコマンド（JS で定義したコマンドを含む）が読み取り専用のバッファを書き換えたら、§5.2 の 5a の見張りが書き換えを戻して同じ誤りにする。一覧は「前に拒む」（kill ring などの副作用を起こさない）ためのもので、漏れても書き換えは通らない（2026-11-29 に直した。以前は `yank-pop`・`insert-register`・`fill-paragraph`・`comment-line`・`comment-dwim`・`dabbrev-expand`・`query-replace(-regexp)`・JS のコマンドが読み取り専用のバッファを書き換えた）。
 
 ---
 
@@ -471,9 +477,9 @@ Param {
 | `insert {text}` | integer: 挿入後のポイント | `{"text": "hello world"}` → `11` |
 | `goto-char {position}` | integer: 移った位置 | 範囲の外は丸める |
 | `goto-line {line}` | integer: 移った位置 | 1 始まり。範囲の外は丸める |
-| `search-forward {string, count}` | integer: 一致の後ろ | 見つからなければ誤り `Search failed: "<string>"`。小文字だけの文字列は大小を区別しない。動く前の位置にマーク |
+| `search-forward {string, count}` | integer: 一致の後ろ | 見つからなければ誤り `Search failed: "<string>"`。小文字だけの文字列は大小を区別しない。**対話で呼んだとき（キー・M-x・マクロの再生）だけ**動く前の位置にマーク。構造化の呼び出し（外の口・JS）では置かない（re-search-* と同じ規則。2026-11-29 に直した） |
 | `search-backward {string, count}` | integer: 一致の頭 | 同上 |
-| `re-search-forward {regexp, count}`・`re-search-backward` | integer | 正規表現は ICU（`^`・`$` は行の頭・終わり）。空の一致で止まらないよう 1 文字進める |
+| `re-search-forward {regexp, count}`・`re-search-backward` | integer | 正規表現は ICU（`^`・`$` は行の頭・終わり）。空の一致で止まらないよう 1 文字進める。マークは search-* と同じ規則（対話でだけ置く。以前は置かなかった） |
 | `delete-region {start, end}` | string: 消した文字列 | kill ring に入れない。`{"start": 5, "end": 11}` → `" world"` |
 | `forward-char {count}` ほか移動 | null | 端を越えると端まで動いて誤り |
 | `find-file {path}` | string: バッファ名 | ディレクトリなら Dired のバッファ名。無いファイルは新しいバッファ（`(New file)`） |
@@ -502,17 +508,17 @@ Param {
 
 ### 11.4 describe-command
 
-- **推奨**: `describe-command {name}` は `*Help*` に次を出す（戻り値は null）: 名前（未実装なら `（未実装）`）、doc、キー、引数（`名前 (型, 省略可 既定 <JSON>) — 説明`）、戻り値、マクロに記録するか、ツール定義（§3.2 の JSON）。
+- **推奨**: `describe-command {name}` は説明の文を返す（2026-11-29 に直した。以前は null）。対話で呼んだとき（`<f1> x`・M-x・マクロの再生）だけ、同じ文を `*Help*` にも出す。外の口・JS から呼んだときは窓を変えない（remote の `read` に分類しているため）。文の中身: 名前（未実装なら `（未実装）`）、doc、キー、引数（`名前 (型, 省略可 既定 <JSON>) — 説明`）、戻り値、マクロに記録するか、ツール定義（§3.2 の JSON）。
 
 ---
 
 ## 12. 気になる点（ソースで見つけたもの）
 
 1. **`call-command` が外の口の `never` を素通りする**（バグらしい）。ソケットは `call-command` 自身が許されるかしか見ない（`RemoteServer.allowed`）。`remote-allow-write` が t のとき、`{"command": "call-command", "args": {"name": "save-buffers-kill-terminal"}}` で終了の処理まで届く。読むだけの既定（`remote-allow-write` が nil）でも、`call-command` は `write` なので塞がっている。nem.win は中の名前も `never`・`read` の判定にかけるのが望ましい。（根拠: Sources/NemCore/RemoteServer.swift `allowed`・`handle`、CommandSystem.swift `registerCallCommand`）
-2. **読み取り専用の検査の抜け**（§7）。`yank-pop`・`insert-register`・`fill-paragraph`・`comment-line`・`comment-dwim`・`dabbrev-expand`・`query-replace(-regexp)`・JS のコマンドは、読み取り専用のバッファも書き換える。`execute` の「本文が変わったか」の検査（changeTick）を使えば、名前の一覧に頼らず拒める（ただし書いた後に分かるので、前に拒むには一覧か宣言〈`modifies: true`〉が要る。未決）。
-3. **`count` の意味がコマンドごとに違う**（§2 の注）。共通の宣言 `Param.count` は「負なら逆向き」と説明するが、`kill-word`・`undo`・検索は負を 1 に、`self-insert-command` などは 0 にする。説明を直すか振る舞いを揃えるか未決。
+2. ~~読み取り専用の検査の抜け~~ → **2026-11-29 に直した**。名前の一覧に加え、execute が本体の間の書き換えを見張り、読み取り専用を破ったら戻して誤りにする（§5.2 の 5a・§7）。
+3. ~~`count` の意味がコマンドごとに違う~~ → **2026-11-29 に直した**。Emacs に合わせて `kill-word`・`backward-kill-word`・検索は負で逆向き、`self-insert-command`・`newline`・`open-line` は負を誤りに、`undo` は説明を「1 未満は 1」に直した（§2 の注）。
 4. **整数でない数がソケットで黙って捨てられる**（§3.1）。`args` に `1.5` が一つでもあると、`args` 全体が `{}` になり、既定値で実行される（例 `forward-char {"count": 1.5}` が 1 文字進む）。誤りにすべき。
 5. **誤りを出したコマンドもマクロに残る**（§9.2）。記録が本体の前なので、`C-f` を末尾で押して誤りになった呼び出しも記録され、再生ではそこで止まる。Emacs と挙動が違いうる（未決）。
 6. **再生の中で「直前のコマンド」が変わらない**（§9.5）。マクロの中の `C-k C-k` は kill ring でつながらず、`C-y M-y` の `M-y` は `Previous command was not a yank` になりうる。
-7. **読むだけ（`read`）に分類した `describe-command` が窓を変える**。`*Help*` を出すために窓を分ける・中身を替える。逆に `buffer-string` は読むだけなのに `write` に分類されている（全文が大きいため外したのかもしれない。意図は未確認）。（根拠: Sources/NemCore/RemoteServer.swift `readCommands`）
+7. ~~`describe-command` が窓を変える・`buffer-string` が `write`~~ → **2026-11-29 に直した**。`describe-command` は外の口・JS からは窓を変えずに説明の文を返す（§11.4）。`buffer-string` は `read` に入れた（remote-mcp.md）。
 8. **古いコメント**: Sources/NemCore/Editor.swift の `stateDirectory` の説明が `~/.ne` のまま（改名前の名残。振る舞いには影響しない）。

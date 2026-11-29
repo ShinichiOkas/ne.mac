@@ -184,11 +184,21 @@ extension Editor {
         func interactive(_ regexp: Bool) -> Interactive {
             { e, _, proceed in
                 let label = regexp ? "Query replace regexp" : "Query replace"
+                let name = regexp ? "query-replace-regexp" : "query-replace"
+                // Emacs と同じく、読み取り専用なら尋ねる前に拒む（2026-11-29）
+                if e.currentBuffer.readOnly { e.signal(EditorError("Buffer is read-only: \(e.currentBuffer.name)")); return }
                 e.readString("\(label): ", history: regexp ? "replace-regexp" : "replace") { from in
                     guard !from.isEmpty else { return }
                     e.readString("\(label) \(from) with: ", history: regexp ? "replace-regexp" : "replace") { to in
-                        do { try e.queryReplaceStart(from: from, to: to, regexp: regexp) }
-                        catch { e.signal(error as? EditorError ?? EditorError("\(error)")) }
+                        // 始まりはコマンドの実行（execute と同じ前後の処理）を通す: 読み取り専用の検査・取り消しの区切り・直前のコマンド。
+                        // 応答のキー（y・n・!）はこの後で受けるが、取り消しは対話の全体で 1 回（Emacs と同じ）。
+                        // 記録の口へは終えたときに応答の列ごと流す（qrFinish）ので、ここでは記録しない（2026-11-29 に直した）
+                        guard let c = e.commands[name] else { return }
+                        do {
+                            _ = try e.perform(c, Args(["from": .string(from), "to": .string(to)]), interactive: true, record: false) {
+                                try e.queryReplaceStart(from: from, to: to, regexp: regexp); return .null
+                            }
+                        } catch { e.signal(error as? EditorError ?? EditorError("\(error)")) }
                     }
                 }
             }

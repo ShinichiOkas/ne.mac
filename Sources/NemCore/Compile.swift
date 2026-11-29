@@ -142,7 +142,7 @@ extension Editor {
         let s = FileCoding.decodeOutput(Data(chunk))
             .replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
         let follow = allWindows.filter { $0.buffer === b && $0.point.position == b.count }
-        b.insert(s, at: b.count)
+        b.withInhibitReadOnly { b.insert(s, at: b.count) }
         b.modified = false
         for w in follow { w.goto(b.count) }
         redisplayHandler?()
@@ -158,12 +158,12 @@ extension Editor {
         if run.label == "Grep" {
             // grep は 1 件も無いと終了コード 1
             let how = killed ? "interrupted" : errs > 0 ? "finished with \(errs) match\(errs == 1 ? "" : "es") found" : status <= 1 ? "finished with no matches found" : "exited abnormally with code \(status)"
-            b.insert("\nGrep \(how) at \(df.string(from: Date()))\n", at: b.count)
+            b.withInhibitReadOnly { b.insert("\nGrep \(how) at \(df.string(from: Date()))\n", at: b.count) }
             b.modified = false
             message(errs > 0 ? "Grep: \(errs) 件（C-x ` で次へ）" : "Grep: 見つかりません")
             redisplayHandler?(); return
         }
-        b.insert("\nCompilation \(how) at \(df.string(from: Date())), duration \(secs) s\n", at: b.count)
+        b.withInhibitReadOnly { b.insert("\nCompilation \(how) at \(df.string(from: Date())), duration \(secs) s\n", at: b.count) }
         b.modified = false
         message("Compilation \(killed ? "interrupted" : status == 0 ? "finished" : "exited abnormally")\(errs > 0 ? "（エラー・警告 \(errs) 件。C-x ` で次へ）" : "")")
         redisplayHandler?()

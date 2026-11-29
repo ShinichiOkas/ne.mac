@@ -59,18 +59,37 @@ extension Editor {
         return min(s, t)..<max(s, t)
     }
 
-    func search(_ q: String, forward: Bool, count: Int) throws -> Int {
+    /// search-forward / backward の本体。count が負なら逆向き、0 なら動かない（Emacs と同じ。2026-11-29 に直した）。
+    /// マークは対話で呼ばれたときだけ置く（re-search-* と同じ規則）
+    func search(_ q: String, forward fwd: Bool, count: Int) throws -> Int {
         guard !q.isEmpty else { throw EditorError("検索する文字列が空です") }
+        if count == 0 { return point }
+        let forward = count < 0 ? !fwd : fwd
         var p = point
-        for _ in 0..<max(1, count) {
+        for _ in 0..<abs(count) {
             guard let r = Editor.find(Array(q), in: currentBuffer.chars, from: p, forward: forward) else {
                 throw EditorError("Search failed: \"\(q)\"")
             }
             p = forward ? r.upperBound : r.lowerBound
         }
-        currentBuffer.mark = currentBuffer.makeMarker(point)
+        if calledInteractively { currentBuffer.mark = currentBuffer.makeMarker(point) }
         point = p
         return p
+    }
+
+    /// describe-command の説明の文
+    func describeCommandText(_ n: String) throws -> String {
+        guard let c = commands[n] else { throw EditorError("\(n) は定義されていません") }
+        var t = "\(c.name)\(c.implemented ? "" : "（未実装）")\n\n\(c.doc)\n"
+        if let k = keysFor(n) { t += "\nキー: \(k)\n" }
+        if !c.params.isEmpty {
+            t += "\n引数:\n" + c.params.map { p in
+                "  \(p.name) (\(p.type.rawValue)\(p.required ? "" : ", 省略可\(p.defaultValue.flatMap { $0 == .null ? nil : " 既定 \($0.jsonString)" } ?? "")")) — \(p.doc)"
+            }.joined(separator: "\n") + "\n"
+        }
+        if !c.returns.isEmpty { t += "\n戻り値: \(c.returns)\n" }
+        t += "\nマクロに記録: \(c.recordable ? "する" : "しない")\n\nツール定義:\n\(schema(c).jsonString)\n"
+        return t
     }
 
     /// *Help* に出す
@@ -97,6 +116,12 @@ extension Editor {
 
     func registerBuiltinCommands() {
         let count = Param.count
+        // 負を逆向きにできないもの（2026-11-29: Param.count の説明「負なら逆向き」と食い違っていたので分けた）
+        let repeatCount = Param("count", .int, "繰り返し回数（C-u の前置引数）。0 なら何もしない。負は誤り（Emacs と同じ）", default: 1)
+        func nonNegative(_ a: Args) throws -> Int {
+            guard a.count >= 0 else { throw EditorError("Negative repetition argument \(a.count)") }
+            return a.count
+        }
         let start = Param("start", .int, "範囲の始め（0 始まりの文字位置）")
         let end = Param("end", .int, "範囲の終わり（この位置の手前まで）")
 
@@ -159,9 +184,9 @@ extension Editor {
 
         // MARK: 挿入・削除
         define("self-insert-command", doc: "打った文字 text を count 回挿入する",
-               params: [Param("text", .string, "挿入する文字列"), count]) { e, a in
+               params: [Param("text", .string, "挿入する文字列"), repeatCount]) { e, a in
             let t = a.string("text")
-            e.insertAtPoint(String(repeating: t, count: max(0, a.count)))
+            e.insertAtPoint(String(repeating: t, count: try nonNegative(a)))
             e.autoFillIfNeeded()
             // モードの electric な文字（"}" など）は行を字下げし直す
             if t.count == 1, let c = t.first, e.majorMode(of: e.currentBuffer).map({ e.modeChain($0.name).contains { $0.electricChars.contains(c) } }) ?? false {
@@ -173,17 +198,17 @@ extension Editor {
                interactive: ask("text", { _ in "Insert: " })) { e, a in
             e.insertAtPoint(a.string("text")); return .int(e.point)
         }
-        define("newline", doc: "改行を count 個挿入する", params: [count]) { e, a in
-            e.insertAtPoint(String(repeating: "\n", count: max(0, a.count)))
+        define("newline", doc: "改行を count 個挿入する", params: [repeatCount]) { e, a in
+            e.insertAtPoint(String(repeating: "\n", count: try nonNegative(a)))
             // モードに字下げがあれば新しい行を字下げする（electric-indent）
             if a.count > 0 && e.hasIndent(e.currentBuffer) {
                 do { try e.indentCurrentLine() } catch { e.message("indent: \((error as? EditorError)?.message ?? "\(error)")") }
             }
             return .null
         }
-        define("open-line", doc: "ポイントの後ろに改行を count 個入れる（ポイントは動かない）", params: [count]) { e, a in
+        define("open-line", doc: "ポイントの後ろに改行を count 個入れる（ポイントは動かない）", params: [repeatCount]) { e, a in
             let p = e.point
-            e.currentBuffer.insert(String(repeating: "\n", count: max(0, a.count)), at: p)
+            e.currentBuffer.insert(String(repeating: "\n", count: try nonNegative(a)), at: p)
             e.point = p; return .null
         }
         define("indent-for-tab-command", doc: "モードの規則で行を字下げする（モードに字下げが無ければタブを挿入する）") { e, _ in
@@ -230,15 +255,12 @@ extension Editor {
             }
             e.kill(b.delete(r)); return .null
         }
-        define("kill-word", doc: "count 語を切り取る", params: [count]) { e, a in
-            var q = e.point
-            for _ in 0..<max(1, a.count) { q = e.forwardWord(q) }
-            e.kill(e.currentBuffer.delete(e.point..<q)); return .null
+        // 負なら逆向き（kill-word -1 は backward-kill-word 1 と同じ。2026-11-29 に直した。以前は負を 1 にしていた）
+        define("kill-word", doc: "count 語を切り取る（負なら前の語）", params: [count]) { e, a in
+            try e.killWords(a.count); return .null
         }
-        define("backward-kill-word", doc: "前の count 語を切り取る", params: [count]) { e, a in
-            var q = e.point
-            for _ in 0..<max(1, a.count) { q = e.backwardWord(q) }
-            e.kill(e.currentBuffer.delete(q..<e.point), prepend: true); return .null
+        define("backward-kill-word", doc: "前の count 語を切り取る（負なら後ろの語）", params: [count]) { e, a in
+            try e.killWords(-a.count); return .null
         }
 
         // MARK: マークと領域
@@ -292,7 +314,8 @@ extension Editor {
             e.yankIndex = e.killRing.count - 1
             return .null
         }
-        define("undo", doc: "count 回取り消す", params: [count]) { e, a in
+        define("undo", doc: "count 回取り消す",
+               params: [Param("count", .int, "取り消す回数（C-u の前置引数）。1 未満は 1（負の逆向きは無い）", default: 1)]) { e, a in
             for _ in 0..<max(1, a.count) {
                 guard let p = e.currentBuffer.undoOnce() else { throw EditorError("No further undo information") }
                 e.point = p
@@ -314,6 +337,20 @@ extension Editor {
                 e.message("Quit")
             }
             e.beepHandler?(); return .null
+        }
+
+        define("keyboard-escape-quit", doc: "いまの「状態」を抜ける（ESC ESC ESC）: ミニバッファを閉じる・領域の強調をやめる・ほかの窓を閉じる、のどれか一つ（Emacs と同じ順）",
+               recordable: false) { e, _ in
+            e.pendingKeys.removeAll()
+            e.prefixState = nil
+            if e.minibufferActive {
+                e.exitMinibuffer(abort: true)
+            } else if e.currentBuffer.markActive {
+                e.currentBuffer.markActive = false
+            } else if e.layout.windows.count > 1 {
+                e.deleteOtherWindows()
+            }
+            return .null
         }
 
         // MARK: 状態を読む（AD-1: ツールが見るための操作）
@@ -358,8 +395,8 @@ extension Editor {
             if FileManager.default.fileExists(atPath: e.expandPath(a.string("path")), isDirectory: &isDir), isDir.boolValue {
                 return .string(try e.dired(a.string("path")).name)
             }
-            let b = try e.findFile(a.string("path"))
-            e.switchTo(b); return .string(b.name)
+            let b = try e.findFile(a.string("path"), display: e.switchTo)
+            return .string(b.name)
         }
         define("save-buffer", doc: "バッファを保存する。ファイルが無ければ path に",
                params: [Param("path", .string, "保存先（ファイルの無いバッファだけ）", default: .null)],
@@ -530,21 +567,13 @@ extension Editor {
             let r = h(a.string("code"))
             e.message(r); return .string(r)
         }
-        define("describe-command", doc: "コマンドの説明・引数・キーを *Help* に出す",
-               params: [Param("name", .string, "コマンド名")], recordable: false,
+        define("describe-command", doc: "コマンドの説明・引数・キーを返す。対話（<f1> x・M-x）では *Help* にも出す（外の口・JS から呼んだときは窓を変えない）",
+               params: [Param("name", .string, "コマンド名")], returns: "説明の文", recordable: false,
                interactive: ask("name", { _ in "Describe command: " }, completion: { .commands($0) })) { e, a in
-            let n = a.string("name")
-            guard let c = e.commands[n] else { throw EditorError("\(n) は定義されていません") }
-            var t = "\(c.name)\(c.implemented ? "" : "（未実装）")\n\n\(c.doc)\n"
-            if let k = e.keysFor(n) { t += "\nキー: \(k)\n" }
-            if !c.params.isEmpty {
-                t += "\n引数:\n" + c.params.map { p in
-                    "  \(p.name) (\(p.type.rawValue)\(p.required ? "" : ", 省略可\(p.defaultValue.flatMap { $0 == .null ? nil : " 既定 \($0.jsonString)" } ?? "")")) — \(p.doc)"
-                }.joined(separator: "\n") + "\n"
-            }
-            if !c.returns.isEmpty { t += "\n戻り値: \(c.returns)\n" }
-            t += "\nマクロに記録: \(c.recordable ? "する" : "しない")\n\nツール定義:\n\(e.schema(c).jsonString)\n"
-            e.showHelp(t); return .null
+            let t = try e.describeCommandText(a.string("name"))
+            // 2026-11-29 に直した: 外から読むだけ（remote の read）で呼ばれても窓を分けない
+            if e.calledInteractively { e.showHelp(t) }
+            return .string(t)
         }
 
         // MARK: 前置引数

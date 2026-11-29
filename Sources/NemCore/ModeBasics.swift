@@ -32,6 +32,7 @@ extension Editor {
         ro.toggled = { e, b, on in
             if b.terminal != nil { throw EditorError("端末のバッファは C-c C-j / C-c C-k で切り替える") }
             b.readOnly = on
+            b.readOnlyByUser = on
             e.message(on ? "Buffer is read-only" : "Buffer is writable")
         }
         defineMinorMode(ro)

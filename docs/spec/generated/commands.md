@@ -1,6 +1,6 @@
 <!-- 生成物: swift run nem-spec で作る。手で直さない -->
 
-# コマンドの登録簿（226 個）
+# コマンドの登録簿（227 個）
 
 列の意味は docs/spec/commands.md。remote: read＝既定で外から呼べる／write＝remote-allow-write のときだけ／never＝外からは呼べない。rec＝キーボードマクロに記録する。int＝対話で引数を集める。
 
@@ -13,7 +13,7 @@
 | `apropos-command` | `<f1> a` | **pattern**:string | [コマンド名] | write |  | ✓ | 名前か説明に pattern（正規表現）を含むコマンドを *Apropos* に並べる（<f1> a） |
 | `auto-fill-mode` |  | arg:integer=null |  | write | ✓ |  | Fill を入り切りする（arg: 1 で入れる、0 で切る、省略で反転）。打ちながら fill-column の幅で行を折り返す（日本語は文字の境で） |
 | `backward-char` | `<left>` `C-b` | count:integer=`1` |  | write | ✓ |  | ポイントを count 文字戻す |
-| `backward-kill-word` | `M-DEL` | count:integer=`1` |  | write | ✓ |  | 前の count 語を切り取る |
+| `backward-kill-word` | `M-DEL` | count:integer=`1` |  | write | ✓ |  | 前の count 語を切り取る（負なら後ろの語） |
 | `backward-word` | `M-b` | count:integer=`1` |  | write | ✓ |  | count 語戻す |
 | `beginning-of-buffer` | `M-<` `< (special-mode)` |  |  | write | ✓ |  | バッファの先頭へ（元の位置にマークを置く） |
 | `buffer-info` |  |  | {name, file, modified, size, point, mark, line, column, lines} | read |  |  | いまのバッファの状態を返す |
@@ -22,7 +22,7 @@
 | `buffer-menu-mode` |  |  |  | write | ✓ |  | Buffer Menu モードにする。C-x C-b のバッファの一覧。RET・f でその行のバッファへ、g 作り直す、q 閉じる |
 | `buffer-menu-this-window` | `RET (buffer-menu-mode)` `f (buffer-menu-mode)` |  |  | write | ✓ |  | *Buffer List* のポイントの行のバッファをこの窓に出す（RET・f） |
 | `buffer-name` |  |  | 名前 | read |  |  | いまのバッファの名前を返す |
-| `buffer-string` |  |  | 全文 | write |  |  | バッファの全文を返す |
+| `buffer-string` |  |  | 全文 | read |  |  | バッファの全文を返す |
 | `buffer-substring` |  | **start**:integer<br>**end**:integer | 文字列 | read |  |  | start から end までの文字列を返す |
 | `c++-mode` |  |  |  | write | ✓ |  | C++ モードにする。C++ の編集。 |
 | `c-insert-block` | `C-c C-b (c-mode)` | args:object=null |  | write | ✓ |  | JavaScript で定義 |
@@ -65,7 +65,7 @@
 | `delete-window` | `C-x 0` |  |  | write | ✓ |  | いまの窓を閉じる |
 | `describe-bindings` | `<f1> b` |  |  | write |  |  | いまのバッファで効くキーの一覧を *Help* に出す（<f1> b） |
 | `describe-coding-system` |  |  | {coding, eol, bom, name} | read |  |  | いまのバッファの文字コード・改行を返す |
-| `describe-command` | `<f1> f` `<f1> x` | **name**:string |  | read |  | ✓ | コマンドの説明・引数・キーを *Help* に出す |
+| `describe-command` | `<f1> f` `<f1> x` | **name**:string | 説明の文 | read |  | ✓ | コマンドの説明・引数・キーを返す。対話（<f1> x・M-x）では *Help* にも出す（外の口・JS から呼んだときは窓を変えない） |
 | `describe-kbd-macro` |  |  |  | write |  |  | 最後のマクロの中身を *Help* に出す（コマンドと引数の列） |
 | `describe-key` | `<f1> k` |  |  | write |  |  | キー列に割り当てられたコマンドの説明を *Help* に出す（<f1> k） |
 | `describe-key-briefly` | `<f1> c` |  |  | write |  |  | キー列に割り当てられたコマンドの名前をエコー領域に出す（<f1> c） |
@@ -89,7 +89,7 @@
 | `end-kbd-macro` | `C-x )` |  | 記録したコマンドの数 | write |  |  | キーボードマクロの記録を終える（C-x )） |
 | `end-of-buffer` | `M->` `> (special-mode)` |  |  | write | ✓ |  | バッファの末尾へ（元の位置にマークを置く） |
 | `erase-buffer` |  |  |  | write | ✓ |  | いまのバッファを空にする |
-| `eval-expression` | `M-:` | **code**:string | 結果の文字列 | write | ✓ | ✓ | JavaScript の式 code を評価する |
+| `eval-expression` | `M-:` `M-ESC :` | **code**:string | 結果の文字列 | write | ✓ | ✓ | JavaScript の式 code を評価する |
 | `exchange-point-and-mark` | `C-x C-x` |  |  | write | ✓ |  | ポイントとマークを入れ替える |
 | `execute-extended-command` | `M-x` | **command**:string<br>prefix:integer=null |  | write |  | ✓ | 名前でコマンドを実行する（M-x） |
 | `exit-minibuffer` | `C-j (minibuffer)` `C-m (minibuffer)` `RET (minibuffer)` |  |  | write |  |  | ミニバッファの入力を確定する |
@@ -119,13 +119,14 @@
 | `js-mode` |  |  |  | write | ✓ |  | JavaScript モードにする。JavaScript・TypeScript の編集。 |
 | `jump-to-register` | `C-x r j` | **register**:string |  | write | ✓ | ✓ | レジスタに覚えた位置へ飛ぶ（C-x r j） |
 | `kbd-macro-contents` |  | name:string=null | [{name, args}] | read |  |  | 最後のマクロ（または name のマクロ）の中身を返す。AI のツールコールと同じ形 |
+| `keyboard-escape-quit` | `M-ESC ESC` |  |  | write |  |  | いまの「状態」を抜ける（ESC ESC ESC）: ミニバッファを閉じる・領域の強調をやめる・ほかの窓を閉じる、のどれか一つ（Emacs と同じ順） |
 | `keyboard-quit` | `C-g` `C-g (minibuffer)` |  |  | write |  |  | いまの操作をやめる |
 | `kill-buffer` | `C-x k` | name:string=null |  | write | ✓ | ✓ | バッファを閉じる（省略でいまのバッファ） |
 | `kill-compilation` | `C-c C-k (compilation-mode)` |  |  | write | ✓ |  | 走っているコンパイルを止める（C-c C-k） |
 | `kill-line` | `C-k` | count:integer=null |  | write | ✓ |  | 行末まで切り取る（行末なら改行を）。count を与えると count 行を改行ごと |
 | `kill-region` | `C-w` |  |  | write | ✓ |  | 領域を切り取る |
 | `kill-ring-save` | `M-w` |  |  | write | ✓ |  | 領域をコピーする |
-| `kill-word` | `M-d` | count:integer=`1` |  | write | ✓ |  | count 語を切り取る |
+| `kill-word` | `M-d` | count:integer=`1` |  | write | ✓ |  | count 語を切り取る（負なら前の語） |
 | `kmacro-end-or-call-macro` | `<f4>` | count:integer=`1` |  | write |  |  | 記録中なら終え、そうでなければ最後のマクロを流す（F4） |
 | `kmacro-start-or-end` | `<f3>` |  |  | write |  |  | 記録していなければ始め、記録中なら終える（F3・F4 の口） |
 | `list-buffers` | `C-x C-b` |  |  | write | ✓ |  | バッファの一覧を *Buffer List* に出す（RET・f でその行のバッファへ） |

@@ -109,7 +109,7 @@ extension Editor {
     func diredSetFlag(_ b: Buffer, _ i: Int, _ ch: Character) {
         let p = b.lineStart(Editor.diredHeaderLines + i)
         b.undoEnabled = false
-        b.delete(p..<(p + 1)); b.insert(String(ch), at: p)
+        b.withInhibitReadOnly { b.delete(p..<(p + 1)); b.insert(String(ch), at: p) }
         b.undoEnabled = true
         b.modified = false
     }
@@ -248,7 +248,7 @@ extension Editor {
             let (b, s) = try e.requireDired()
             guard let en = e.diredEntry(b, s)?.entry else { throw EditorError("ファイルの行で使います") }
             let path = ((s.directory as NSString).appendingPathComponent(en.name) as NSString).standardizingPath
-            if en.isDir { try e.dired(path) } else { e.switchTo(try e.findFile(path)) }
+            if en.isDir { try e.dired(path) } else { _ = try e.findFile(path, display: e.switchTo) }
             return .null
         }
         define("dired-up-directory", doc: "一つ上のディレクトリの Dired へ（^）") { e, _ in

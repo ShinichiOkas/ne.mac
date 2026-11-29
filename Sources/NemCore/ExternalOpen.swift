@@ -43,8 +43,7 @@ extension Editor {
     public func open(_ r: OpenRequest) throws -> Buffer {
         var isDir: ObjCBool = false
         if FileManager.default.fileExists(atPath: r.path, isDirectory: &isDir), isDir.boolValue { return try dired(r.path) }
-        let b = try findFile(r.path)
-        switchTo(b)
+        let b = try findFile(r.path, display: switchTo)
         if let l = r.line {
             let line = max(0, min(b.lineCount - 1, l - 1))
             point = min(b.lineEnd(line), b.lineStart(line) + max(0, (r.column ?? 1) - 1))

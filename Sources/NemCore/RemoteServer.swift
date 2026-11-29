@@ -12,7 +12,7 @@ public final class RemoteServer {
         "buffer-list", "buffer-info", "buffer-lines", "search-lines", "buffer-substring", "buffer-name", "point", "region",
         "window-list", "frame-list", "current-message", "mode-info", "describe-command", "get-option", "list-options",
         "project-info", "dired-list", "kbd-macro-contents", "ai-status", "pwd", "terminal-screen", "minibuffer-history",
-        "completing-read-candidates", "describe-coding-system", "sleep-for",
+        "completing-read-candidates", "describe-coding-system", "sleep-for", "buffer-string",
     ]
     /// 書き換えを許しても外からは呼ばせないもの（終了・秘密）
     public static let neverCommands: Set<String> = ["save-buffers-kill-terminal", "llm-set-api-key", "ui-key-event", "ui-mouse-event"]

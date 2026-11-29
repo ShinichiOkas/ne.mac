@@ -81,8 +81,7 @@ extension Editor {
             if FileManager.default.fileExists(atPath: p, isDirectory: &isDir), isDir.boolValue {
                 e.makeFrame(); return .string(try e.dired(p).name)
             }
-            let b = try e.findFile(p)
-            e.makeFrame(showing: b)
+            let b = try e.findFile(p) { e.makeFrame(showing: $0) }
             return .string(b.name)
         }
         define("switch-to-buffer-other-frame", doc: "バッファを新しいフレームで出す（C-x 5 b）",

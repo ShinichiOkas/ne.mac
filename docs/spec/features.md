@@ -382,6 +382,7 @@ M-x name-last-kbd-macro で名前を付けるとコマンドになる。
 - そのほかの 1 文字は鳴らして無視する。そのほかのキー（修飾付きなど）は置換を終えてから、そのキーを普通に処理する。
 - エコー: 「`Query replacing [regexp ]<from> with <to>: (? for help)`」、終わりに「`Replaced N occurrence(s)`」（1 なら単数）。最初の一致が無ければ「`Replaced 0 occurrences`」。ポイントは一致の末尾に置く。
 - 対話で終えたら、`{name: "query-replace"|"query-replace-regexp", args: {from, to, answers: "<記録した文字の列>"}}` として記録の口へ流す（マクロ・AD-2）。
+- 読み取り専用のバッファでは尋ねる前に誤り `Buffer is read-only: <名前>`。対話の始まりはコマンドの共通の手順を通り（取り消しの区切り）、対話の全体が 1 回の `undo` で戻る（commands.md §6.1。2026-11-29 に直した）。
 - 構造化の呼び出し: `answers` の文字を順に流す。尽きて置換が続いていれば、そこで終える（残りは置き換えない）。
   ```json
   {"name": "query-replace", "args": {"from": "foo", "to": "bar", "answers": "yny!"}}
@@ -419,7 +420,7 @@ M-x name-last-kbd-macro で名前を付けるとコマンドになる。
 
 **大小の区別**（必須）: 検索語に**大文字が 1 つも無ければ**大小を区別しない（Unicode の小文字化で比べる）。1 つでもあれば区別する。照合の単位は文字（書記素）。
 
-**search-forward 系の振る舞い**（必須）: `count` 個目の一致へ。前へは一致の末尾、後ろへは一致の頭へ移る。`search-forward`／`search-backward` は移る前の位置にマークを置く（`re-search-forward`／`re-search-backward` は置かない）。見つからなければ誤り「`Search failed: "<語>"`」、空の語は「`検索する文字列が空です`」。`re-search-forward` は空の一致で止まらないように 1 文字進める。
+**search-forward 系の振る舞い**（必須）: `count` 個目の一致へ。前へは一致の末尾、後ろへは一致の頭へ移る。`search-*`・`re-search-*` は、対話で呼んだとき（キー・M-x・マクロの再生）だけ移る前の位置にマークを置く。構造化の呼び出し（外の口・JS）では置かない（2026-11-29 に直した。以前は `search-*` だけがいつも置いた）。`count` が負なら逆向きに探し、0 なら動かない。見つからなければ誤り「`Search failed: "<語>"`」、空の語は「`検索する文字列が空です`」。`re-search-forward` は空の一致で止まらないように 1 文字進める。
 
 **バッファ名**: なし。 **書式**: なし。 **モードのキー**: 上の表（検索の最中だけ）。
 
@@ -562,7 +563,7 @@ isearch・`search-forward` 系・`query-replace`・正規表現（`re-search-*`�
 | `<f1> <f1>`・`<f1> ?`・`<help>` | `help-for-help` |
 
 **振る舞い**（必須）
-- `describe-key`／`describe-key-briefly`: 次に打つキー列を読む（前置キーなら続きを待ち、エコーに `… C-x-` と出す。最初のキーが `C-g` ならやめる）。引く順は有効なマイナーモードのキーマップ → メジャーモードのキーマップの連なり（子→親）→ 全体のキーマップ。割り当てが無い 1 文字の普通の文字は `self-insert-command`。結果: エコー「`<キー> runs the command <名前>`」か「`<キー> is undefined`」。`describe-key` は加えて `describe-command` の内容を `*Help*` に出す。
+- `describe-key`／`describe-key-briefly`: 次に打つキー列を読む（前置キーなら続きを待ち、エコーに `… C-x-` と出す。`C-g` ならやめる）。打鍵の引き方は `handleKey` と同じ（ESC を Meta に畳む・ミニバッファ → 端末 → マイナー → メジャー〈子→親〉→ 全体。keys.md §8.2。2026-11-29 に直した）。割り当てが無い 1 文字の普通の文字は `self-insert-command`。結果: エコー「`<キー> runs the command <名前>`」か「`<キー> is undefined`」。`describe-key` は加えて `describe-command` の内容を `*Help*` に出す。
 - `where-is`（引数 `name`）: 戻り値はキー列（例 `"C-x C-f"`）か `null`。引く順はメジャーモードの連なり（子→親）→ 全体。複数あれば 1 つだけ。エコー「`<名前> is on <キー>`」か「`<名前> is not on any key`」。無いコマンドは誤り「`<名前> は定義されていません`」。
 - `describe-command`（引数 `name`）: `*Help*` に、名前（未実装なら `（未実装）`）・説明・`キー:`・`引数:`（`名前 (型[, 省略可 既定 <JSON>]) — 説明`）・`戻り値:`・`マクロに記録: する／しない`・`ツール定義:`（ツールの JSON）。
 - `describe-option`（引数 `name`）: `*Help*` に `<名前>  (<型>・<全体|バッファごと>・<群>)`・`値:`・`既定値:`・説明・変え方。

@@ -42,6 +42,8 @@ public final class Buffer {
     public var markActive = false
     /// 編集コマンドを受け付けない（端末のバッファなど）
     public var readOnly = false
+    /// 利用者が read-only-mode（C-x C-q）で読み取り専用にした。モードを変えても外さない
+    public internal(set) var readOnlyByUser = false
     /// バッファごとの設定値（モードを変えると消える。Emacs の buffer-local variables）
     public internal(set) var localOptions: [String: Value] = [:]
     /// メジャーモードの名前とマイナーモード（AD-5 の界面 2）
@@ -49,13 +51,13 @@ public final class Buffer {
     public internal(set) var minorModes: [String] = []
     /// ファイルの文字コードと改行（バッファの中は LF）
     public var coding = FileCoding()
-    /// モードラインのモード名の後ろに足す文字（Dired の " by date" など）
-    public internal(set) var majorModeLighterSuffix = ""
     /// 読むときに明示した文字コード（revert-buffer-with-coding-system で指定したもの）。revert-buffer はこれで読み、nil なら判定し直す
     /// （Emacs の buffer-file-coding-system-explicit の car と同じ。2026-11-29）
     public internal(set) var readCodingExplicit: TextEncoding?
     /// 一覧のバッファの行（0 始まり）が指すもの（*Buffer List* の行 → バッファ名）
     public internal(set) var lineItems: [Int: String] = [:]
+    /// モードラインのモード名の後ろに足す文字（Dired の " by date" など）
+    public internal(set) var majorModeLighterSuffix = ""
     /// 見た目を自分で付けるバッファ（*Customize* など。色付けの処理は触れない）
     public internal(set) var ownsStyles = false
     /// g（revert-buffer）で読み直す方法（Dired・*compilation*・*Customize* など。nil ならファイルから）
@@ -80,6 +82,15 @@ public final class Buffer {
     private var markers: [WeakMarker] = []
     var undoList: [UndoRecord] = []
     var undoEnabled = true
+    /// 読み取り専用の見張り（2026-11-29）。コマンドの実行の間（execute が armReadOnlyGuard で立てる）に、
+    /// 読み取り専用のバッファを insert・delete で書き換えたら、最初の書き換えの直前の状態を控える。
+    /// execute はコマンドの後でこれを見て、書き換えを元に戻して「Buffer is read-only」の誤りにする。
+    /// 表示のために書き換える正当な経路（Dired の印・*compilation* の追記など）は withInhibitReadOnly で包むか、
+    /// readOnly を一時的に外す。setText（中身の作り直し）は見張らない
+    var readOnlyGuardDepth = 0
+    /// 正当な書き換えの間（Emacs の inhibit-read-only）
+    var inhibitReadOnlyDepth = 0
+    var readOnlySnapshot: ReadOnlySnapshot?
 
     public init(name: String, text: String = "") {
         self.name = name
@@ -132,6 +143,7 @@ public final class Buffer {
         let p = clamp(pos)
         let new = Array(s)
         guard !new.isEmpty else { return 0 }
+        noteWrite()
         chars.insert(contentsOf: new, at: p)
         if let st, st.contains(where: { $0 != 0 }) || hasStyles {
             if styles.isEmpty { styles = Array(repeating: 0, count: chars.count - new.count) }
@@ -159,6 +171,7 @@ public final class Buffer {
     public func delete(_ range: Range<Int>) -> String {
         let r = clamp(range)
         guard !r.isEmpty else { return "" }
+        noteWrite()
         let removed = String(chars[r])
         chars.removeSubrange(r)
         if hasStyles { styles.removeSubrange(r) }
@@ -187,6 +200,47 @@ public final class Buffer {
         fontChangedFrom = 0
         undoList.removeAll()
         for w in markers { w.marker?.position = 0 }
+    }
+
+    // MARK: - 読み取り専用の見張り
+
+    struct ReadOnlySnapshot {
+        let chars: [Character]
+        let styles: [UInt32]
+        let undoList: [UndoRecord]
+        let modified: Bool
+        let markers: [(Marker, Int)]
+    }
+
+    /// 書き換えの直前に呼ぶ。見張りの中で読み取り専用を破る最初の書き換えなら、元の状態を控える
+    private func noteWrite() {
+        guard readOnly, readOnlyGuardDepth > 0, inhibitReadOnlyDepth == 0, terminal == nil, readOnlySnapshot == nil else { return }
+        // 配列は書き換えるまで写されない（copy-on-write）ので、控えは安い
+        readOnlySnapshot = ReadOnlySnapshot(chars: chars, styles: styles, undoList: undoList, modified: modified,
+                                            markers: markers.compactMap { w in w.marker.map { ($0, $0.position) } })
+    }
+
+    /// 読み取り専用でも書き換えてよい間（表示のための書き換え。Emacs の inhibit-read-only）
+    @discardableResult
+    public func withInhibitReadOnly<T>(_ f: () throws -> T) rethrows -> T {
+        inhibitReadOnlyDepth += 1
+        defer { inhibitReadOnlyDepth -= 1 }
+        return try f()
+    }
+
+    /// 控えた状態へ戻す（読み取り専用を破った書き換えを無かったことにする）
+    func restoreReadOnlySnapshot() {
+        guard let s = readOnlySnapshot else { return }
+        readOnlySnapshot = nil
+        chars = s.chars
+        styles = s.styles
+        undoList = s.undoList
+        modified = s.modified
+        lineStartsCache = nil
+        changeTick += 1
+        fontChangedFrom = 0
+        for (m, p) in s.markers { m.position = p }
+        for w in markers { if let m = w.marker { m.position = clamp(m.position) } }
     }
 
     // MARK: - 見た目（色付け）
