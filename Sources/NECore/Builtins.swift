@@ -573,5 +573,6 @@ extension Editor {
         registerCompileCommands()
         registerDabbrev()
         registerDired()
+        registerCustomize()
     }
 }

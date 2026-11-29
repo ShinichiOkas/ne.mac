@@ -51,6 +51,8 @@ public final class Buffer {
     public var coding = FileCoding()
     /// モードラインのモード名の後ろに足す文字（Dired の " by date" など）
     public internal(set) var majorModeLighterSuffix = ""
+    /// 見た目を自分で付けるバッファ（*Customize* など。色付けの処理は触れない）
+    public internal(set) var ownsStyles = false
     /// このバッファで動いている端末（AD-4）
     public internal(set) var terminal: TerminalSession?
     /// 表示されていないときのポイント（Emacs の buffer の point）

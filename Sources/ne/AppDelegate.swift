@@ -197,6 +197,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         submenu("ne", [
             NSMenuItem(title: "ne について", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""),
             .separator(),
+            item("設定…", "customize", ","),
+            .separator(),
             NSMenuItem(title: "ne を隠す", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
             .separator(),
             quit,

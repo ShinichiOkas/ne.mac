@@ -91,8 +91,14 @@ extension Editor {
     public func saveCustomOptions(to url: URL) throws {
         var out: [String: Value] = [:]
         for (k, v) in globalOptions where options[k].map({ $0.defaultValue != v }) ?? true { out[k] = v }
+        // 顔は既定と違うものだけ "@faces" に
+        var faces: [String: Value] = [:]
+        for (n, st) in Faces.table where Faces.builtin[n] != st { faces[n] = Editor.faceValue(st) }
+        if !faces.isEmpty { out["@faces"] = .object(faces) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Value.object(out).jsonString.write(to: url, atomically: true, encoding: .utf8)
+        savedOptions = out.filter { !$0.key.hasPrefix("@") }
+        savedFaces = Faces.table.filter { Faces.builtin[$0.key] != $0.value }
     }
 
     /// 保存した値を読む（知らない項目は取っておき、後で登録されたときに効く）
@@ -101,10 +107,18 @@ extension Editor {
         guard let d = try? Data(contentsOf: url), let j = try? JSONSerialization.jsonObject(with: d),
               case .object(let o)? = Value(any: j) else { return [] }
         var errors: [String] = []
-        for (k, v) in o {
+        for (k, v) in o where !k.hasPrefix("@") {
             if let opt = options[k], !opt.type.accepts(v) { errors.append(k); continue }
             globalOptions[k] = v
+            savedOptions[k] = v
             optionChanged?(k)
+        }
+        if case .object(let faces)? = o["@faces"] {
+            for (n, v) in faces {
+                guard let st = Editor.faceStyle(v) else { errors.append("@faces.\(n)"); continue }
+                setFace(n, st)
+                savedFaces[n] = st
+            }
         }
         return errors
     }

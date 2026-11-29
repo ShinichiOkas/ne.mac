@@ -1262,5 +1262,53 @@ do {
     try? fm.removeItem(atPath: root)
 }
 
+// MARK: M-x customize
+do {
+    let e = Editor()
+    let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ne-cust-\(getpid())/custom.json")
+    e.customFile = url
+    e.feedKeys("M-x"); e.insertText("customize"); e.feedKeys("RET")
+    let b = e.currentBuffer
+    check(b.name == "*Customize*" && b.majorMode == "customize-mode" && b.string.contains("■ display") && b.string.contains("■ faces"),
+          "customize buffer lists groups and faces")
+    func lineOf(_ s: String) -> Int { (0..<b.lineCount).first { b.lineText($0).hasPrefix("  " + s + ":") }! }
+    // 整数の項目を RET で変える
+    e.point = b.lineStart(lineOf("tab-width")) + 3
+    e.feedKeys("RET"); e.feedKeys("C-a C-k"); e.insertText("4"); e.feedKeys("RET")
+    check(e.option("tab-width") == .int(4) && b.lineText(lineOf("tab-width")).contains("[変更（未保存）]"), "set int, state modified")
+    // 説明の行からでも、真偽値は RET で切り替え
+    e.point = b.lineStart(lineOf("indent-tabs-mode") + 1)
+    e.feedKeys("RET")
+    check(e.option("indent-tabs-mode") == .bool(true), "toggle bool from doc line")
+    // n / p
+    e.point = b.lineStart(lineOf("font-family")); e.feedKeys("n")
+    check(b.lineText(b.line(of: e.point)).hasPrefix("  font-size:"), "n next item")
+    // 顔を変える（サンプルにその色が付く）
+    e.point = b.lineStart(lineOf("keyword"))
+    e.feedKeys("RET C-a C-k"); e.insertText("fg=#c03030 bold"); e.feedKeys("RET")
+    let kl = lineOf("keyword")
+    let sampleStyle = StyleTable.shared.style(b.styles[b.lineStart(kl) + "  keyword: ".count])
+    check(sampleStyle.fg == .rgb(0xc0, 0x30, 0x30) && sampleStyle.bold && b.lineText(kl).contains("fg=#c03030 bold"), "face edited and sample styled")
+    e.feedKeys("RET C-a C-k"); e.insertText("fg=zzz"); e.feedKeys("RET")
+    check(e.echo.contains("色が読めません"), "bad face spec rejected")
+    // 保存（C-c C-c）→ 保存済み
+    e.feedKeys("C-c C-c")
+    check(b.lineText(lineOf("tab-width")).contains("[保存済み]") && b.lineText(lineOf("keyword")).contains("[保存済み]"), "saved state")
+    let saved = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    check(saved.contains("\"tab-width\":4") && saved.contains("@faces") && saved.contains("#c03030"), "custom.json written (\(saved))")
+    // r で既定に戻す → 未保存
+    e.point = b.lineStart(lineOf("tab-width")); e.feedKeys("r")
+    check(e.option("tab-width") == .int(8) && b.lineText(lineOf("tab-width")).contains("[変更（未保存）]"), "r resets to default")
+    // 別のエディタで読み込むと顔も戻る
+    let e2 = Editor()
+    _ = e2.loadCustomOptions(from: url)
+    check(Faces.table["keyword"]?.fg == .rgb(0xc0, 0x30, 0x30) && e2.option("indent-tabs-mode") == .bool(true), "load faces + options")
+    e.setFace("keyword", Faces.builtin["keyword"]!)
+    // customize-option で一つだけ
+    _ = try? e.call("customize-option", ["name": "font-size"])
+    check(e.currentBuffer.name == "*Customize Option: font-size*" && !e.currentBuffer.string.contains("tab-width"), "customize-option")
+    try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

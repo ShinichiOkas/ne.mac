@@ -52,12 +52,14 @@ enum LineState: UInt8 { case normal = 0, blockComment = 1 }
 
 /// 顔（face）: 名前付きの見た目。既定は 16 色の番号（明暗の外観に合わせて表示側が色を決める）
 public enum Faces {
-    public static var table: [String: CellStyle] = {
+    /// 既定の顔（customize の「既定に戻す」に使う）
+    public static let builtin: [String: CellStyle] = {
         func f(_ i: UInt8, italic: Bool = false) -> CellStyle { var s = CellStyle(); s.fg = .indexed(i); s.italic = italic; return s }
         return ["comment": f(8, italic: true), "string": f(2), "keyword": f(5), "type": f(6), "constant": f(3),
                 "number": f(3), "function-name": f(4), "preprocessor": f(1), "builtin": f(6), "variable": f(4),
                 "error": f(1), "warning": f(3), "error-location": { var s = f(4); s.underline = true; return s }()]
     }()
+    public static var table: [String: CellStyle] = builtin
     static var ids: [String: UInt32] = [:]
 
     public static func id(_ name: String) -> UInt32 {
@@ -84,7 +86,7 @@ extension Editor {
     /// 行 lastLine まで色を付ける（描画の前に、見えている範囲で呼ぶ）。付けた行の数を返す
     @discardableResult
     public func fontify(_ b: Buffer, through lastLine: Int) -> Int {
-        guard b.terminal == nil else { return 0 }
+        guard b.terminal == nil, !b.ownsStyles else { return 0 }
         guard let rules = syntax(of: b) else {
             if b.hasStyles { b.clearStyles() }
             b.fontMode = nil

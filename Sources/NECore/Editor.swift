@@ -51,6 +51,9 @@ public final class Editor {
     /// 設定項目の登録簿と全体の値（AD-5 の界面 1）
     public internal(set) var options: [String: Option] = [:]
     var globalOptions: [String: Value] = [:]
+    /// custom.json に保存してある値（customize の「保存済み」の判定）
+    var savedOptions: [String: Value] = [:]
+    var savedFaces: [String: CellStyle] = [:]
     /// モードの登録簿（AD-5 の界面 2）
     public internal(set) var majorModes: [String: MajorMode] = [:]
     public internal(set) var minorModes: [String: MinorMode] = [:]
@@ -107,6 +110,8 @@ public final class Editor {
     var dabbrev: DabbrevState?
     /// Dired のバッファの状態
     var diredStates: [ObjectIdentifier: DiredState] = [:]
+    /// *Customize* のバッファの状態
+    var customizeStates: [ObjectIdentifier: CustomizeState] = [:]
     /// 強調して見せる一致（isearch・query-replace）
     public var searchHighlight: Range<Int>? { isearch?.match ?? queryReplace?.match }
 
@@ -195,6 +200,7 @@ public final class Editor {
 
     public func killBuffer(_ b: Buffer) {
         diredStates[ObjectIdentifier(b)] = nil
+        customizeStates[ObjectIdentifier(b)] = nil
         b.terminal?.terminate()
         b.terminal = nil
         buffers.removeAll { $0 === b }

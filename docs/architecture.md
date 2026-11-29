@@ -166,6 +166,7 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 ### 状態（S004・2026-11-29）
 | # | 実装 | 場所 |
 |---|---|---|
+| 1' | M-x customize（*Customize* のバッファ・⌘,）: 設定項目と顔を並べて変え、custom.json（顔は "@faces"）に保存。状態（既定・変更（未保存）・保存済み）を出す | `NECore/Customize.swift` |
 | 1 | 設定項目の登録簿（型・既定値・全体／バッファごと）。`set-option`・`get-option`・`describe-option`・`list-options`・`save-options`。読み込み順は 既定値 → `~/.ne/custom.json` → `~/.ne/init.js`。JS: `ne.defineOption`・`setOption`・`getOption`。コアの項目: `font-size`・`font-family`・`tab-width`・`indent-tabs-mode` | `NECore/Options.swift` |
 | 2 | メジャー／マイナーモードの登録簿・親子・キーの優先順位（ミニバッファ → 端末 → マイナー → メジャー → 親 → 全体）・ファイル名の表・モードを変えるとバッファごとの値を消す・フック（誤りを出したフックは外す）・TAB/RET/electric の字下げ（字下げの桁は JS、空白の書き換えは Swift）。JS: `ne.defineMajorMode`・`defineMinorMode`・`addHook` | `NECore/Modes.swift` |
 | 3 | 色付けの処理本体（行ごとの状態を持ち、見えている行まで付ける jit-lock。変更の行から付け直す）。規則は JS の宣言（コメント・文字列・キーワード・正規表現）で、定義の時点で正規表現を検める。顔は 16 色の番号（外観に合わせる）。JS: `ne.setFace` | `NECore/Highlight.swift` |
