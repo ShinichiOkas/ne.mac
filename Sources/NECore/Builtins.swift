@@ -344,6 +344,11 @@ extension Editor {
         let path = Param("path", .string, "ファイルのパス（~ 可）")
         define("find-file", doc: "ファイルを開いて表示する（無ければ新しいバッファ）", params: [path], returns: "バッファ名",
                interactive: ask("path", { _ in "Find file: " }, initial: { $0.defaultDirectory() }, completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })) { e, a in
+            // ディレクトリなら Dired で開く
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: e.expandPath(a.string("path")), isDirectory: &isDir), isDir.boolValue {
+                return .string(try e.dired(a.string("path")).name)
+            }
             let b = try e.findFile(a.string("path"))
             e.switchTo(b); return .string(b.name)
         }
@@ -558,7 +563,7 @@ extension Editor {
         registerOptionCommands()
         registerHistoryCommands()
         for name in ["transpose-chars", "capitalize-word", "upcase-word", "downcase-word",
-                     "redo", "dired"] {
+                     "redo"] {
             defineUnimplemented(name)
         }
         registerEditingExtras()
@@ -567,5 +572,6 @@ extension Editor {
         registerShellCommands()
         registerCompileCommands()
         registerDabbrev()
+        registerDired()
     }
 }

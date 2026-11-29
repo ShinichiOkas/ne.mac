@@ -105,6 +105,8 @@ public final class Editor {
     var compilationErrorLine: Int?
     /// M-/ の続き
     var dabbrev: DabbrevState?
+    /// Dired のバッファの状態
+    var diredStates: [ObjectIdentifier: DiredState] = [:]
     /// 強調して見せる一致（isearch・query-replace）
     public var searchHighlight: Range<Int>? { isearch?.match ?? queryReplace?.match }
 
@@ -184,7 +186,15 @@ public final class Editor {
             ?? buffers.reversed().first { $0 !== currentBuffer }
     }
 
+    /// バッファを一覧の先頭（最も古い側）へ回す（C-x b の既定にならないように）
+    public func buryBuffer(_ b: Buffer) {
+        guard buffers.contains(where: { $0 === b }) else { return }
+        buffers.removeAll { $0 === b }
+        buffers.insert(b, at: 0)
+    }
+
     public func killBuffer(_ b: Buffer) {
+        diredStates[ObjectIdentifier(b)] = nil
         b.terminal?.terminate()
         b.terminal = nil
         buffers.removeAll { $0 === b }

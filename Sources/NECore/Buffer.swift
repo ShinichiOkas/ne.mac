@@ -49,6 +49,8 @@ public final class Buffer {
     public internal(set) var minorModes: [String] = []
     /// ファイルの文字コードと改行（バッファの中は LF）
     public var coding = FileCoding()
+    /// モードラインのモード名の後ろに足す文字（Dired の " by date" など）
+    public internal(set) var majorModeLighterSuffix = ""
     /// このバッファで動いている端末（AD-4）
     public internal(set) var terminal: TerminalSession?
     /// 表示されていないときのポイント（Emacs の buffer の point）

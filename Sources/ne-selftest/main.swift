@@ -1198,5 +1198,69 @@ do {
     check(b.lineText(1) == "東京都庁", "japanese word")
 }
 
+// MARK: Dired（C-x d）
+do {
+    let e = Editor()
+    let fm = FileManager.default
+    let root = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-dired-\(getpid())") as NSString).standardizingPath
+    try? fm.createDirectory(atPath: root + "/sub", withIntermediateDirectories: true)
+    try? fm.createDirectory(atPath: root + "/dest", withIntermediateDirectories: true)
+    for (n, t) in [("b.txt", "B"), ("a.txt", "A"), ("c.md", "CCC")] { fm.createFile(atPath: root + "/" + n, contents: Data(t.utf8)) }
+    try? fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -100)], ofItemAtPath: root + "/a.txt")
+    try? fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 100)], ofItemAtPath: root + "/c.md")
+    _ = try? e.call("cd", ["directory": .string(root)])
+    e.feedKeys("C-x d"); e.feedKeys("RET")
+    let b = e.currentBuffer
+    check(b.majorMode == "dired-mode" && b.name == "ne-dired-\(getpid())/", "C-x d opens dired")
+    func names() -> [String] {
+        if case .object(let o)? = try? e.call("dired-list"), case .list(let l)? = o["entries"] {
+            return l.compactMap { if case .object(let x) = $0 { return x["name"]?.stringValue }; return nil }
+        }
+        return []
+    }
+    check(names() == ["..", "a.txt", "b.txt", "c.md", "dest", "sub"], "sorted by name (\(names()))")
+    check(b.lineText(2).hasSuffix("a.txt") && b.lineText(5).hasSuffix("dest/") && b.column(of: e.point) == 41, "lines and point on name")
+    // s で日付順
+    e.feedKeys("s")
+    check(names()[1] == "c.md" && e.modeLineName(b).contains("by date"), "s sorts by date")
+    e.feedKeys("s")
+    // d・u・x（テストではゴミ箱に入れずに消す）
+    _ = try? e.call("set-option", ["name": "delete-by-moving-to-trash", "value": false])
+    e.feedKeys("M-<"); e.feedKeys("n n")   // 見出し → .. → a.txt
+    e.feedKeys("d")
+    check(b.lineText(2).hasPrefix("D") && b.line(of: e.point) == 3, "d flags and moves")
+    e.feedKeys("d")                         // b.txt
+    e.feedKeys("p u")                       // b.txt の印を外す
+    check(!b.lineText(3).hasPrefix("D"), "u unflags")
+    e.feedKeys("x"); e.insertText("yes"); e.feedKeys("RET")
+    check(!fm.fileExists(atPath: root + "/a.txt") && fm.fileExists(atPath: root + "/b.txt") && !names().contains("a.txt"), "x deletes flagged")
+    // C で写す（行き先がディレクトリならその中へ）
+    e.point = b.lineStart(names().firstIndex(of: "c.md")! + 1)
+    e.feedKeys("C"); e.feedKeys("C-a C-k"); e.insertText(root + "/dest"); e.feedKeys("RET")
+    check((try? String(contentsOfFile: root + "/dest/c.md", encoding: .utf8)) == "CCC", "C copies into directory")
+    // RET でディレクトリ → dired、^ で戻る、f でファイルを開く
+    e.point = b.lineStart(names().firstIndex(of: "sub")! + 1)
+    e.feedKeys("RET")
+    check(e.currentBuffer.name == "sub/" && e.currentBuffer.majorMode == "dired-mode", "RET on dir opens dired")
+    e.feedKeys("^")
+    check(e.currentBuffer === b && b.lineText(b.line(of: e.point)).hasSuffix("sub/"), "^ goes up and keeps position")
+    e.point = b.lineStart(names().firstIndex(of: "b.txt")! + 1)
+    e.feedKeys("f")
+    check(e.currentBuffer.name == "b.txt" && e.currentBuffer.string == "B", "f visits file")
+    // 外で増えたファイルは g で
+    e.switchTo(b)
+    fm.createFile(atPath: root + "/new.txt", contents: Data())
+    e.feedKeys("g")
+    check(names().contains("new.txt"), "g refreshes")
+    // C-x C-f でディレクトリ → dired・q で閉じる
+    _ = try? e.call("find-file", ["path": .string(root + "/dest")])
+    check(e.currentBuffer.majorMode == "dired-mode" && e.currentBuffer.name == "dest/", "find-file on directory opens dired")
+    e.feedKeys("q")
+    check(e.currentBuffer.name != "dest/", "q quits window")
+    e.switchTo(b); e.feedKeys("x")
+    check(e.echo == "(No deletions requested)", "x without flags")
+    try? fm.removeItem(atPath: root)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

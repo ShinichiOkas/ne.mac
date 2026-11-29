@@ -39,7 +39,7 @@ ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival
 |  | M-C-s・M-C-r（正規表現の isearch。書き方は ICU） | ✅ |
 | Tags | M-.・M-,・M-x tags-query-replace | ⏸ 保留（後で LSP） |
 | Compiling | M-x compile・C-c C-c・C-x `（今風に: 既定のコマンドはプロジェクトの種類から。make -k ではない。師匠 2026-11-29） | ✅ |
-| Dired | C-x d・d・u・x・C・g・f・s | ❌ 口だけ |
+| Dired | C-x d・d・u・x・C・g・f・s（ほかに RET・n・p・^・q。x は今風にゴミ箱へ移す） | ✅ |
 |  | `~`（バックアップに印） | ⏸ 保留 |
 | Mail | M-x rmail・q・h・d・x・C-x m・C-c C-c・C-c C-f C-c | ⛔ 基本から外す |
 | Miscellaneous | M-q・M-x revert-buffer | ✅ |

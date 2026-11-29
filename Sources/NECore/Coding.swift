@@ -126,7 +126,11 @@ extension Editor {
             let (c, _) = try parse(a)
             try e.revert(e.currentBuffer, as: c); return .null
         }
-        define("revert-buffer", doc: "ファイルの内容で読み直す（編集は捨てる）") { e, _ in
+        define("revert-buffer", doc: "ファイルの内容で読み直す（編集は捨てる。Dired では一覧を読み直す・g）") { e, _ in
+            if let s = e.diredState(e.currentBuffer) {
+                try e.diredRefresh(e.currentBuffer, s, keep: e.diredEntry(e.currentBuffer, s)?.entry.name)
+                return .null
+            }
             try e.revert(e.currentBuffer, as: e.currentBuffer.coding.encoding); return .null
         }
         define("describe-coding-system", doc: "いまのバッファの文字コード・改行を返す", returns: "{coding, eol, bom, name}",
