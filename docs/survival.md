@@ -2,7 +2,9 @@
 
 **師匠の決定（2026-11-29・原文）**: 「あと、基本的なemacsの操作とは一体何？と言うのが曖昧なので、docs/survival.pdfに書いてある操作を基本としよう」
 
-ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival Card for version 31）に載っている操作とする。キーも同じにする。下の表が対応状況（✅ 済・⚠ 一部・❌ まだ・⛔ 基本から外す）。
+ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival Card for version 31）に載っている操作とする。キーも同じにする。下の表が対応状況（✅ 済・⚠ 一部・❌ まだ・⏸ 保留・⛔ 基本から外す）。
+
+**原則（2026-11-29 師匠・原文）**: 「Emacsの流儀で古すぎて今の流儀に合わないことは無理せず保留する。ispellなども今の流儀に合わないでしょう。他にもあれば問いにしてください判断します」→ 古い流儀の項目は ⏸ にし、該当しそうなものは師匠に問いとして出して判断を取る
 
 **カードと違える点（2026-11-29 師匠の決定「1.そのまま。2.基本からはずす 3. OK」）**
 1. **C-h は後ろの 1 文字を消すまま**（macOS の慣習）。ヘルプの前置きは `<f1>`（Emacs でも `<f1>` は C-h と同じヘルプの前置き）。カードの `C-h t` などは `<f1> t` で打つ
@@ -32,7 +34,7 @@ ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival
 | Rectangles | C-x r r・k・y・t・o・c | ❌ |
 | Shells | M-x shell | ⚠ M-x terminal はある（shell は口だけ） |
 |  | M-!・M-\|・C-u M-\| | ❌ |
-| Spelling Check | M-$・M-x ispell-region・ispell-buffer | ❌（macOS の綴りの検査を使う） |
+| Spelling Check | M-$・M-x ispell-region・ispell-buffer | ⏸ 保留（今の流儀に合わない・師匠 2026-11-29） |
 | International | C-\・C-x RET C-\・list-input-methods（IME の切り替え） | ❌ |
 |  | C-x RET c・find-file-literally・coding system の各コマンド | ❌（いまは UTF-8 だけ） |
 | Keyboard Macros | C-x (・C-x )・C-x e・C-u C-x (・name-last-kbd-macro | ❌（記録の口は AD-2 で済み） |
