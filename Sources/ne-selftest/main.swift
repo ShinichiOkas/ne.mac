@@ -1771,5 +1771,22 @@ do {
     check(((try? e.aiPreset("tiny").system(e)) ?? "").hasPrefix("cwd=") && (try? e.aiPreset("nope")) == nil, "custom preset")
 }
 
+// MARK: JS のコマンドの誤りはコマンドの誤りになる（AI に見えるように）・引数を受ける
+do {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    _ = js.evaluate("ne.defineCommand('js-boom', function(args){ return args.missing.x; });" +
+                    "ne.defineCommand('js-async-boom', async function(args){ throw new Error('async bad'); });" +
+                    "ne.defineCommand('js-args', function(args){ return 'n=' + (args.n || 3); }, 'doc of js-args');")
+    var msg = ""
+    do { _ = try e.call("js-boom") } catch let err as EditorError { msg = err.message } catch {}
+    check(msg.contains("JS error") && msg.contains("undefined"), "sync JS error propagates (\(msg))")
+    msg = ""
+    do { _ = try e.call("call-command", ["name": "js-async-boom"]) } catch let err as EditorError { msg = err.message } catch {}
+    check(msg.contains("async bad"), "async rejection propagates (\(msg))")
+    check((try? e.call("js-args")) == .string("n=3") && (try? e.call("js-args", ["args": ["n": 5]])) == .string("n=5"), "args object and return value")
+    check(e.commands["js-args"]?.doc == "doc of js-args", "doc from JS")
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

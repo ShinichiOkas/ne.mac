@@ -11,7 +11,7 @@ ne.defineAIPreset({
     "find-file", "save-buffer", "write-file", "switch-to-buffer", "buffer-info", "buffer-list",
     "buffer-lines", "search-lines", "apply-patch", "replace-text", "insert", "erase-buffer",
     "goto-line", "shell-command", "cd", "pwd", "load-file", "eval-expression", "sleep-for",
-    "describe-command", "call-command",
+    "describe-command", "call-command", "current-message",
   ],
   system: function (ctx) {
     return [
@@ -39,7 +39,9 @@ ne.defineAIPreset({
       "  ne.insert(text) / ne.message(text) / ne.bufferString() / ne.point() / ne.gotoChar(n)",
       "  ne.setTimeout(fn, ms) / ne.clearTimeout(id)   timers for animation (the screen is redrawn after each callback)",
       "To build an extension: write the .js file, save-buffer, load-file {path} (reports JS errors with line numbers),",
-      "run it with call-command {name}, then VERIFY.",
+      "run it with call-command {name} (errors thrown by your command are returned as the tool result), then VERIFY.",
+      "Errors inside ne.setTimeout callbacks are shown in the echo area: read them with current-message.",
+      "A command function receives one argument: an object (empty when called without args).",
       "",
       "Verification rules:",
       "- Check the actual result, not your intention. For animations, sleep-for {seconds} until it should be finished,",

@@ -8,7 +8,7 @@ import NECore
 ///   ne.insert("text")                ポイントに挿入
 ///   ne.point() / ne.gotoChar(n)      ポイントの取得・移動
 ///   ne.bufferString() / ne.bufferName()
-///   ne.defineCommand("name", fn)     コマンドを定義（M-x で呼べる）
+///   ne.defineCommand("name", fn(args), doc)  コマンドを定義（M-x で呼べる。誤りはコマンドの誤りになる）
 ///   ne.bindKey("C-c h", "name")      キーに割り当て
 ///   ne.call("name", {arg: 1})        コマンドを構造化して呼び、戻り値を返す（誤りは例外）
 ///   ne.commands()                    全コマンドのツール定義（name・description・input_schema）
@@ -322,9 +322,25 @@ public final class Scripting {
             } else { throwJS("defineAIPreset: system は文字列か関数"); return }
             e.defineAIPreset(AIPreset(name: name, doc: o["doc"] as? String ?? "", tools: tools, system: system))
         } as @convention(block) (JSValue) -> Void)
-        fn("defineCommand", { (name: String, f: JSValue) in
-            e.defineCommand(name, doc: "JavaScript で定義") { _ in f.call(withArguments: []) }
-        } as @convention(block) (String, JSValue) -> Void)
+        // JS のコマンド。誤り（async の失敗も）はコマンドの誤りとして返す（AI のツールやマクロから見えるように）
+        fn("defineCommand", { [unowned self] (name: String, f: JSValue, doc: JSValue) in
+            let d = doc.isString ? doc.toString() ?? "" : "JavaScript で定義"
+            e.define(name, doc: d, params: [Param("args", .object, "コマンドに渡す引数（JS の関数の第 1 引数）", default: .null)]) { [unowned self] _, a in
+                var arg: Any = [String: Any]()
+                if case .object(let o)? = a["args"] { arg = Value.object(o).any }
+                let r = try self.callJS(f, [arg])
+                // async function: Promise が失敗していれば拾う（失敗は返す前に決まっていることが多い）
+                if let r, r.isObject, r.hasProperty("then"), let ctx = r.context {
+                    var rejected: String?
+                    let onReject: @convention(block) (JSValue) -> Void = { err in rejected = err.toString() }
+                    _ = r.invokeMethod("catch", withArguments: [JSValue(object: onReject, in: ctx) as Any])
+                    if let why = rejected { throw EditorError("JS error（async）: \(why)") }
+                    return .null
+                }
+                if let r, !r.isUndefined, !r.isNull, let v = Value(any: r.toObject()) { return v }
+                return .null
+            }
+        } as @convention(block) (String, JSValue, JSValue) -> Void)
 
         context.setObject(ne, forKeyedSubscript: "ne" as NSString)
         // console.log はエコー領域へ（Node の癖で書かれても困らないように）
