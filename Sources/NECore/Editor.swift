@@ -51,6 +51,12 @@ public final class Editor {
     /// 設定項目の登録簿と全体の値（AD-5 の界面 1）
     public internal(set) var options: [String: Option] = [:]
     var globalOptions: [String: Value] = [:]
+    /// モードの登録簿（AD-5 の界面 2）
+    public internal(set) var majorModes: [String: MajorMode] = [:]
+    public internal(set) var minorModes: [String: MinorMode] = [:]
+    /// ファイル名 → モード（auto-mode-alist）
+    var autoModes: [(pattern: NSRegularExpression, mode: String)] = []
+    var hooks: [String: [(id: String, run: (Editor, Buffer) throws -> Void)]] = [:]
     /// 設定項目が変わったとき（表示側がフォントなどを当て直す）
     public var optionChanged: ((String) -> Void)?
     /// customize の書き先（アプリが ~/.ne/custom.json を与える。検証では与えない）
@@ -186,6 +192,8 @@ public final class Editor {
         }
         let b = createBuffer(url.lastPathComponent, text: text)
         b.setFile(url)
+        setModeFromFileName(b)
+        runHooks("find-file-hook", b)
         if !exists { message("(New file)") }
         return b
     }
@@ -195,6 +203,7 @@ public final class Editor {
         try b.string.write(to: url, atomically: true, encoding: .utf8)
         b.modified = false
         message("Wrote \(url.path)")
+        runHooks("after-save-hook", b)
     }
 
     // MARK: - 窓
@@ -292,6 +301,7 @@ public final class Editor {
         let inTerminal = !inMinibuffer && currentBuffer.terminal != nil
         let binding = (inMinibuffer ? minibufferMap.lookup(sequence: pendingKeys) : nil)
             ?? (inTerminal ? terminalMap.lookup(sequence: pendingKeys) : nil)
+            ?? (inMinibuffer ? nil : modeLookup(currentBuffer, pendingKeys))
             ?? globalMap.lookup(sequence: pendingKeys)
 
         switch binding {

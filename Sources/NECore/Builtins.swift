@@ -156,21 +156,39 @@ extension Editor {
         // MARK: 挿入・削除
         define("self-insert-command", doc: "打った文字 text を count 回挿入する",
                params: [Param("text", .string, "挿入する文字列"), count]) { e, a in
-            e.insertAtPoint(String(repeating: a.string("text"), count: max(0, a.count))); return .null
+            let t = a.string("text")
+            e.insertAtPoint(String(repeating: t, count: max(0, a.count)))
+            // モードの electric な文字（"}" など）は行を字下げし直す
+            if t.count == 1, let c = t.first, e.majorMode(of: e.currentBuffer).map({ e.modeChain($0.name).contains { $0.electricChars.contains(c) } }) ?? false {
+                do { try e.indentCurrentLine() } catch { e.message("indent: \((error as? EditorError)?.message ?? "\(error)")") }
+            }
+            return .null
         }
         define("insert", doc: "ポイントに text を挿入し、ポイントをその後ろへ", params: [Param("text", .string, "挿入する文字列")],
                interactive: ask("text", { _ in "Insert: " })) { e, a in
             e.insertAtPoint(a.string("text")); return .int(e.point)
         }
         define("newline", doc: "改行を count 個挿入する", params: [count]) { e, a in
-            e.insertAtPoint(String(repeating: "\n", count: max(0, a.count))); return .null
+            e.insertAtPoint(String(repeating: "\n", count: max(0, a.count)))
+            // モードに字下げがあれば新しい行を字下げする（electric-indent）
+            if a.count > 0 && e.hasIndent(e.currentBuffer) {
+                do { try e.indentCurrentLine() } catch { e.message("indent: \((error as? EditorError)?.message ?? "\(error)")") }
+            }
+            return .null
         }
         define("open-line", doc: "ポイントの後ろに改行を count 個入れる（ポイントは動かない）", params: [count]) { e, a in
             let p = e.point
             e.currentBuffer.insert(String(repeating: "\n", count: max(0, a.count)), at: p)
             e.point = p; return .null
         }
-        define("indent-for-tab-command", doc: "タブを挿入する") { e, _ in e.insertAtPoint("\t"); return .null }
+        define("indent-for-tab-command", doc: "モードの規則で行を字下げする（モードに字下げが無ければタブを挿入する）") { e, _ in
+            do {
+                if try e.indentCurrentLine() { return .null }
+            } catch {
+                e.message("indent: \((error as? EditorError)?.message ?? "\(error)")")
+            }
+            e.insertAtPoint("\t"); return .null
+        }
         define("delete-char", doc: "ポイントの後ろの count 文字を消す（負なら前）", params: [count]) { e, a in
             let p = e.point, n = a.count
             let r = n >= 0 ? p..<(p + n) : (p + n)..<p
@@ -331,6 +349,7 @@ extension Editor {
                 let url = URL(fileURLWithPath: e.expandPath(p)).standardizedFileURL
                 b.setFile(url)
                 b.name = e.uniqueBufferName(url.lastPathComponent)
+                e.setModeFromFileName(b)
             } else if b.fileURL == nil {
                 throw EditorError("Buffer has no file（path を与える）")
             } else if !b.modified {
@@ -344,6 +363,7 @@ extension Editor {
             let url = URL(fileURLWithPath: e.expandPath(a.string("path"))).standardizedFileURL
             b.setFile(url)
             b.name = e.uniqueBufferName(url.lastPathComponent)
+            e.setModeFromFileName(b)
             try e.save(b); return .null
         }
         define("save-buffers-kill-terminal", doc: "終了する（未保存があれば確かめる）", recordable: false) { e, _ in
@@ -508,6 +528,7 @@ extension Editor {
 
         // まだ口だけのもの（UI ファースト: 呼ぶと「未実装」と答える）
         registerCompletionCommands()
+        registerModeCommands()
         registerCoreOptions()
         registerOptionCommands()
         registerHistoryCommands()

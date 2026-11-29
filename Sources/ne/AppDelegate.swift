@@ -84,7 +84,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         view.applyFontOptions()
 
-        _ = scripting
+        // 同梱のモード（JS）→ custom.json の値は登録された時点で効く → init.js
+        if let dir = Scripting.bundledModesDirectory { scripting.loadDirectory(dir) }
+        if !scripting.loadErrors.isEmpty { editor.message("モードの読み込みで誤り: \(scripting.loadErrors.joined(separator: " / "))") }
         if !snapshotMode {
             let initURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ne/init.js")
             scripting.load(initURL)

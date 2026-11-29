@@ -708,5 +708,79 @@ do {
     if case .list(let l)? = try? e.call("list-options") { check(l.count >= 5, "list-options") }
 }
 
+// MARK: モード（AD-5 の界面 2）
+do {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    let n = Scripting.bundledModesDirectory.map { js.loadDirectory($0) } ?? 0
+    check(n >= 1 && js.loadErrors.isEmpty, "bundled modes load (\(js.loadErrors))")
+    check(e.modeFor(fileName: "a.c") == "c-mode" && e.modeFor(fileName: "Main.JAVA") == "java-mode"
+          && e.modeFor(fileName: "x.txt") == "fundamental-mode", "auto-mode by file name")
+    let dir = NSTemporaryDirectory() + "ne-mode-\(getpid())/"
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    let src = "int main(void) {\nreturn 0;\n}\n"
+    try? src.write(toFile: dir + "m.c", atomically: true, encoding: .utf8)
+    _ = try? e.call("find-file", ["path": .string(dir + "m.c")])
+    let b = e.currentBuffer
+    check(b.majorMode == "c-mode" && e.modeLineName(b) == "C", "find-file sets c-mode")
+    check(e.option("tab-width") == .int(4) && e.option("c-basic-offset") == .int(4), "mode option defaults")
+    // TAB で字下げ
+    e.point = b.lineStart(1)
+    e.feedKeys("TAB")
+    check(b.lineText(1) == "    return 0;" && e.point == b.lineStart(1) + 4, "TAB indents by mode")
+    e.feedKeys("TAB")
+    check(b.lineText(1) == "    return 0;", "TAB is idempotent")
+    // RET で次の行を字下げ、} で戻す
+    e.point = b.lineEnd(1)
+    e.feedKeys("RET"); e.insertText("if (x) {"); e.feedKeys("RET")
+    check(b.lineText(3) == "        " , "RET indents new line inside block")
+    e.insertText("}")
+    check(b.lineText(3) == "    }", "electric } reindents")
+    // モードのキー（C-c C-b は c-mode だけ）
+    e.point = b.count
+    e.feedKeys("C-c C-b")
+    check(b.string.hasSuffix("{\n    \n}"), "mode-local key (\(b.string.suffix(12).debugDescription))")
+    // 子のモードは親のキーと字下げを受け継ぎ、既定は子で上書き
+    _ = try? e.call("js-mode")
+    check(b.majorMode == "js-mode" && e.option("c-basic-offset") == .int(2), "derived mode overrides option")
+    e.point = b.lineStart(1); e.feedKeys("TAB")
+    check(b.lineText(1) == "  return 0;", "derived mode indent")
+    // バッファごとの値はモードを変えると消える
+    _ = try? e.call("set-option", ["name": "tab-width", "value": 3, "local": true])
+    _ = try? e.call("fundamental-mode")
+    check(e.option("tab-width") == .int(8) && e.modeLineName(b) == "Fundamental", "mode change resets locals")
+    let lenBefore = b.count
+    e.feedKeys("C-c C-b")
+    check(b.count == lenBefore, "mode key gone in fundamental")
+    e.point = b.lineStart(1); e.feedKeys("TAB")
+    check(b.lineText(1).hasPrefix("\t"), "fundamental TAB inserts tab")
+    // フック（誤りを出したら外れる）・マイナーモード
+    _ = js.evaluate("var hooked = 0; ne.addHook('c-mode-hook', 't', function(n){ hooked++; });" +
+                    "ne.addHook('c-mode-hook', 'bad', function(n){ throw new Error('boom'); });")
+    _ = try? e.call("c-mode")
+    check(js.evaluate("hooked") == "1" && e.echo.contains("bad"), "hook runs, failing hook reported")
+    e.message("")
+    _ = try? e.call("c-mode")
+    check(js.evaluate("hooked") == "2" && !e.echo.contains("bad"), "failing hook removed")
+    _ = js.evaluate("ne.defineMinorMode({name: 'demo-mode', lighter: 'Demo', keys: {'C-c d': 'end-of-buffer'}, toggled: function(on){ ne.message('demo ' + on); }})")
+    _ = try? e.call("demo-mode")
+    check(b.minorModes == ["demo-mode"] && e.modeLineName(b) == "C Demo" && e.echo.contains("enabled"), "minor mode on")
+    e.point = 0; e.feedKeys("C-c d")
+    check(e.point == b.count, "minor mode key")
+    _ = try? e.call("demo-mode")
+    check(b.minorModes.isEmpty, "minor mode toggles off")
+    // 字下げの関数が誤りを出してもタブを入れて続ける
+    _ = js.evaluate("ne.defineMajorMode({name: 'broken-mode', lighter: 'B', indent: function(l){ throw new Error('x'); }})")
+    _ = try? e.call("broken-mode")
+    let before = b.count
+    e.feedKeys("TAB")
+    check(b.count == before + 1 && e.echo.contains("indent"), "indent error falls back to tab")
+    // write-file で拡張子が変わればモードも
+    _ = try? e.call("write-file", ["path": .string(dir + "x.java")])
+    check(b.majorMode == "java-mode", "write-file re-selects mode")
+    if case .object(let o)? = try? e.call("mode-info") { check(o["major"] == "java-mode", "mode-info") }
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

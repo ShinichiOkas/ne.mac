@@ -1,0 +1,242 @@
+import Foundation
+
+/// メジャーモード（AD-5 の界面 2）。仕組み（登録簿・キーの優先順位・フック・ファイル名の表・バッファごとの値）はコア、
+/// 各モードの中身（キー・設定の既定・インデント・文法）は JS で定義する
+public final class MajorMode {
+    public let name: String
+    /// モードラインに出す名前（"C" など）
+    public var lighter: String
+    public var doc: String
+    /// 親のモード（キー・設定の既定・フック・インデントを受け継ぐ）
+    public var parent: String?
+    public let keymap = Keymap()
+    /// モードに入ったときのバッファごとの設定値
+    public var optionDefaults: [String: Value] = [:]
+    /// 行 line の字下げの桁を返す（TAB・RET のときだけ呼ぶ。nil なら変えない）
+    public var indent: ((Editor, Buffer, Int) throws -> Int?)?
+    /// 打つと行を字下げし直す文字（"}" など）
+    public var electricChars: Set<Character> = []
+    /// 色付けの規則（段 3）
+    public var syntax: SyntaxRules?
+
+    public init(name: String, lighter: String, doc: String = "", parent: String? = nil) {
+        self.name = name; self.lighter = lighter; self.doc = doc; self.parent = parent
+    }
+}
+
+/// マイナーモード（バッファごとに入り切りする）
+public final class MinorMode {
+    public let name: String
+    public var lighter: String
+    public var doc: String
+    public let keymap = Keymap()
+    /// 入れた・切ったときに呼ぶ
+    public var toggled: ((Editor, Buffer, Bool) throws -> Void)?
+
+    public init(name: String, lighter: String, doc: String = "") {
+        self.name = name; self.lighter = lighter; self.doc = doc
+    }
+}
+
+extension Editor {
+    // MARK: - 登録
+
+    /// メジャーモードを登録し、同じ名前のコマンド（c-mode など）を定義する。patterns はファイル名の正規表現
+    public func defineMajorMode(_ m: MajorMode, filePatterns: [String] = []) throws {
+        if let p = m.parent, majorModes[p] == nil { throw EditorError("\(m.name): 親のモードがありません: \(p)") }
+        var compiled: [NSRegularExpression] = []
+        for p in filePatterns {
+            do { compiled.append(try NSRegularExpression(pattern: p, options: [.caseInsensitive])) }
+            catch { throw EditorError("\(m.name): ファイル名の正規表現が読めません: \(p)") }
+        }
+        majorModes[m.name] = m
+        autoModes.removeAll { $0.mode == m.name }
+        autoModes.append(contentsOf: compiled.map { (pattern: $0, mode: m.name) })
+        define(m.name, doc: "\(m.lighter) モードにする。\(m.doc)") { e, _ in
+            try e.setMajorMode(e.currentBuffer, m.name); return .null
+        }
+        // 同じモードのバッファには新しい定義を当て直す（モードの定義を読み直したとき）
+        for b in buffers where b.majorMode == m.name { try? setMajorMode(b, m.name) }
+    }
+
+    /// マイナーモードを登録し、入り切りのコマンドを定義する
+    public func defineMinorMode(_ m: MinorMode) {
+        minorModes[m.name] = m
+        define(m.name, doc: "\(m.lighter.isEmpty ? m.name : m.lighter) を入り切りする（arg: 1 で入れる、0 で切る、省略で反転）。\(m.doc)",
+               params: [Param("arg", .int, "1 で入れる、0 で切る", default: .null)]) { e, a in
+            let b = e.currentBuffer
+            let on = a["arg"]?.intValue.map { $0 > 0 } ?? !b.minorModes.contains(m.name)
+            try e.setMinorMode(b, m.name, on)
+            e.message("\(m.name) \(on ? "enabled" : "disabled")")
+            return .null
+        }
+    }
+
+    /// 親からたどったモードの列（親が先）
+    func modeChain(_ name: String) -> [MajorMode] {
+        var out: [MajorMode] = []
+        var n: String? = name
+        var seen = Set<String>()
+        while let c = n, let m = majorModes[c], !seen.contains(c) {
+            seen.insert(c); out.insert(m, at: 0); n = m.parent
+        }
+        return out
+    }
+
+    public func majorMode(of b: Buffer) -> MajorMode? { majorModes[b.majorMode] }
+
+    // MARK: - 切り替え
+
+    /// バッファのメジャーモードを変える（バッファごとの値を消し、モードの既定を入れ、フックを走らせる）
+    public func setMajorMode(_ b: Buffer, _ name: String) throws {
+        guard majorModes[name] != nil else { throw EditorError("モードがありません: \(name)") }
+        b.localOptions = [:]
+        let chain = modeChain(name)
+        for m in chain { for (k, v) in m.optionDefaults where options[k] != nil { b.localOptions[k] = v } }
+        b.majorMode = name
+        b.syntaxChanged()
+        for m in chain { runHooks("\(m.name)-hook", b) }
+    }
+
+    public func setMinorMode(_ b: Buffer, _ name: String, _ on: Bool) throws {
+        guard let m = minorModes[name] else { throw EditorError("マイナーモードがありません: \(name)") }
+        if on == b.minorModes.contains(name) { return }
+        if on { b.minorModes.append(name) } else { b.minorModes.removeAll { $0 == name } }
+        do { try m.toggled?(self, b, on) }
+        catch let err as EditorError { message("\(name): \(err.message)") }
+        runHooks("\(name)-hook", b)
+    }
+
+    /// ファイル名からモードを選ぶ（auto-mode-alist。後から登録したものが先）
+    public func modeFor(fileName: String) -> String {
+        let ns = fileName as NSString
+        let r = NSRange(location: 0, length: ns.length)
+        for (p, mode) in autoModes.reversed() where p.firstMatch(in: fileName, range: r) != nil { return mode }
+        return "fundamental-mode"
+    }
+
+    /// ファイルを結び付けたバッファのモードを、ファイル名から決め直す
+    func setModeFromFileName(_ b: Buffer) {
+        guard b.terminal == nil, let url = b.fileURL else { return }
+        let m = modeFor(fileName: url.lastPathComponent)
+        if m != b.majorMode || b.majorMode == "fundamental-mode" { try? setMajorMode(b, m) }
+    }
+
+    /// モードラインに出す名前（メジャーの名前＋マイナーの名前）
+    public func modeLineName(_ b: Buffer) -> String {
+        var s = majorMode(of: b)?.lighter ?? b.majorMode
+        for n in b.minorModes { if let l = minorModes[n]?.lighter, !l.isEmpty { s += " " + l } }
+        return s
+    }
+
+    // MARK: - キー
+
+    /// いまのバッファのモードの割り当てを引く（マイナー → メジャー → その親）
+    func modeLookup(_ b: Buffer, _ keys: [String]) -> Keymap.Binding? {
+        for n in b.minorModes.reversed() {
+            if let x = minorModes[n]?.keymap.lookup(sequence: keys) { return x }
+        }
+        for m in modeChain(b.majorMode).reversed() {
+            if let x = m.keymap.lookup(sequence: keys) { return x }
+        }
+        return nil
+    }
+
+    // MARK: - フック
+
+    /// フックを足す。id が同じものは置き換える（読み直しても重ならない）
+    public func addHook(_ name: String, id: String, _ f: @escaping (Editor, Buffer) throws -> Void) {
+        hooks[name, default: []].removeAll { $0.id == id }
+        hooks[name, default: []].append((id: id, run: f))
+    }
+
+    public func removeHook(_ name: String, id: String) { hooks[name]?.removeAll { $0.id == id } }
+
+    /// フックを走らせる。誤りを出したフックはその場で外し、エディタは止めない
+    public func runHooks(_ name: String, _ b: Buffer) {
+        for h in hooks[name] ?? [] {
+            do { try h.run(self, b) }
+            catch {
+                removeHook(name, id: h.id)
+                message("\(name) のフック \(h.id) を外しました: \((error as? EditorError)?.message ?? "\(error)")")
+            }
+        }
+    }
+
+    // MARK: - 字下げ
+
+    /// 行の字下げの桁を、モードの関数に尋ねる（無ければ nil）
+    func indentTarget(_ b: Buffer, line: Int) throws -> Int? {
+        guard let f = modeChain(b.majorMode).reversed().lazy.compactMap(\.indent).first else { return nil }
+        return try f(self, b, line)
+    }
+
+    /// 行の頭の空白を col 桁に書き換える（tab-width・indent-tabs-mode に従う）。ポイントは字下げの中なら字下げの後ろへ
+    func indentLine(_ b: Buffer, line: Int, to col: Int) {
+        let ls = b.lineStart(line), le = b.lineEnd(line)
+        var end = ls
+        while end < le, let c = b.char(at: end), c == " " || c == "\t" { end += 1 }
+        let tw = max(1, intOption("tab-width", in: b) ?? 8)
+        let ws = boolOption("indent-tabs-mode", in: b)
+            ? String(repeating: "\t", count: col / tw) + String(repeating: " ", count: col % tw)
+            : String(repeating: " ", count: max(0, col))
+        let p = b === currentBuffer ? point : b.point.position
+        let offsetFromEnd = p - end
+        if b.text(ls..<end) != ws {
+            b.delete(ls..<end)
+            b.insert(ws, at: ls)
+        }
+        if b === currentBuffer {
+            point = offsetFromEnd < 0 ? ls + ws.count : ls + ws.count + offsetFromEnd
+        }
+    }
+
+    /// モードの規則で行を字下げする。モードに字下げが無ければ false
+    @discardableResult
+    func indentCurrentLine() throws -> Bool {
+        let b = currentBuffer
+        let line = b.line(of: point)
+        guard let col = try indentTarget(b, line: line) else { return false }
+        indentLine(b, line: line, to: max(0, col))
+        return true
+    }
+
+    /// モードの字下げを持つか
+    func hasIndent(_ b: Buffer) -> Bool { modeChain(b.majorMode).contains { $0.indent != nil } }
+
+    func registerModeCommands() {
+        let fundamental = MajorMode(name: "fundamental-mode", lighter: "Fundamental", doc: "特別な扱いの無いモード")
+        try? defineMajorMode(fundamental)
+        define("describe-mode", doc: "いまのバッファのモードの説明とキーを *Help* に出す", recordable: false) { e, _ in
+            let b = e.currentBuffer
+            var t = "メジャーモード: \(b.majorMode)（\(e.modeLineName(b))）\n"
+            for m in e.modeChain(b.majorMode).reversed() {
+                t += "\n\(m.name): \(m.doc)\n"
+                for (k, c) in m.keymap.flatten() { t += "  \(k.padding(toLength: 14, withPad: " ", startingAt: 0)) \(c)\n" }
+                if !m.optionDefaults.isEmpty {
+                    t += "  設定: " + m.optionDefaults.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.description)" }.joined(separator: " ") + "\n"
+                }
+            }
+            if !b.minorModes.isEmpty { t += "\nマイナーモード: \(b.minorModes.joined(separator: " "))\n" }
+            e.showHelp(t); return .null
+        }
+        define("mode-info", doc: "いまのバッファのモードを返す", returns: "{major, lighter, minor: [名前]}", recordable: false) { e, _ in
+            let b = e.currentBuffer
+            return .object(["major": .string(b.majorMode), "lighter": .string(e.modeLineName(b)),
+                            "minor": .list(b.minorModes.map { .string($0) })])
+        }
+    }
+}
+
+extension Keymap {
+    /// 割り当ての一覧（"C-c C-c" → コマンド名）
+    public func flatten(prefix: String = "") -> [(String, String)] {
+        table.sorted { $0.key < $1.key }.flatMap { k, b -> [(String, String)] in
+            let key = prefix.isEmpty ? k : prefix + " " + k
+            switch b {
+            case .command(let c): return [(key, c)]
+            case .prefix(let sub): return sub.flatten(prefix: key)
+            }
+        }
+    }
+}

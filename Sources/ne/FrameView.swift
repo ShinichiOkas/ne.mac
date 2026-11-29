@@ -171,14 +171,7 @@ final class FrameView: NSView, NSTextInputClient {
             if !t.running { return "Term:exited" }
             return t.charMode ? "Term:char" : "Term:copy"
         }
-        switch b.fileURL?.pathExtension.lowercased() {
-        case "swift": return "Swift"
-        case "js", "mjs": return "JavaScript"
-        case "md": return "Markdown"
-        case "c", "h": return "C"
-        case "py": return "Python"
-        default: return "Fundamental"
-        }
+        return editor.modeLineName(b)
     }
 
     private func drawMinibuffer(in r: CGRect) {

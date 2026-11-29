@@ -44,6 +44,9 @@ public final class Buffer {
     public var readOnly = false
     /// バッファごとの設定値（モードを変えると消える。Emacs の buffer-local variables）
     public internal(set) var localOptions: [String: Value] = [:]
+    /// メジャーモードの名前とマイナーモード（AD-5 の界面 2）
+    public internal(set) var majorMode = "fundamental-mode"
+    public internal(set) var minorModes: [String] = []
     /// このバッファで動いている端末（AD-4）
     public internal(set) var terminal: TerminalSession?
     /// 表示されていないときのポイント（Emacs の buffer の point）

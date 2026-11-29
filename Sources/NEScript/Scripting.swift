@@ -17,6 +17,10 @@ import NECore
 ///   ne.findFile(path)                ファイルを開く
 ///   ne.defineOption({name, type, default, doc, scope: "global"|"buffer", group})  設定項目を宣言
 ///   ne.setOption(name, value, local) / ne.getOption(name)                            設定項目の値
+///   ne.defineMajorMode({name, lighter, doc, parent, extensions, filePatterns, options, keys, electric, indent(line), syntax})
+///   ne.defineMinorMode({name, lighter, doc, keys, toggled(on)})
+///   ne.addHook(hookName, id, fn(bufferName)) / ne.removeHook(hookName, id)   例: "c-mode-hook"・"find-file-hook"・"after-save-hook"
+///   ne.lineText(n) / ne.lineCount() / ne.currentLine()                      字下げの計算用
 public final class Scripting {
     public let context: JSContext
     unowned let editor: Editor
@@ -50,8 +54,45 @@ public final class Scripting {
     @discardableResult
     public func load(_ url: URL) -> Bool {
         guard let src = try? String(contentsOf: url, encoding: .utf8) else { return false }
+        lastException = nil
         context.evaluateScript(src, withSourceURL: url)
+        if let exc = lastException {
+            lastException = nil
+            loadErrors.append("\(url.lastPathComponent): \(exc.toString() ?? "?")")
+        }
         return true
+    }
+
+    /// 読み込みで出た誤り（ファイル名: 文言）
+    public private(set) var loadErrors: [String] = []
+
+    /// ディレクトリの *.js を名前の順に読む（同梱のモードなど）。読んだ数を返す
+    @discardableResult
+    public func loadDirectory(_ dir: URL) -> Int {
+        let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "js" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        for f in files { load(f) }
+        return files.count
+    }
+
+    /// 同梱のモードの場所（ne.app の Contents/Resources/modes。無ければソースの Resources/modes）
+    public static var bundledModesDirectory: URL? {
+        let fm = FileManager.default
+        if let r = Bundle.main.resourceURL?.appendingPathComponent("modes"), fm.fileExists(atPath: r.path) { return r }
+        let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources/modes")
+        return fm.fileExists(atPath: src.path) ? src : nil
+    }
+
+    /// JS の関数を呼ぶ。例外は EditorError にして投げる
+    func callJS(_ f: JSValue, _ args: [Any]) throws -> JSValue? {
+        lastException = nil
+        let r = f.call(withArguments: args)
+        if let exc = lastException {
+            lastException = nil
+            throw EditorError("JS error: \(exc.toString() ?? "?")")
+        }
+        return r
     }
 
     private func install() {
@@ -121,6 +162,49 @@ public final class Scripting {
             guard e.options[name] != nil else { throwJS("設定項目がありません: \(name)"); return JSValue(undefinedIn: ctx) }
             return JSValue(object: e.option(name).any, in: ctx)
         } as @convention(block) (String) -> JSValue)
+        // モード（AD-5 の界面 2）
+        fn("lineText", { (n: Int) in e.workingBuffer.lineText(n) } as @convention(block) (Int) -> String)
+        fn("lineCount", { e.workingBuffer.lineCount } as @convention(block) () -> Int)
+        fn("currentLine", { e.workingBuffer.line(of: e.point) } as @convention(block) () -> Int)
+        fn("defineMajorMode", { [unowned self] (spec: JSValue) in
+            let o = spec.toDictionary() ?? [:]
+            guard let name = o["name"] as? String else { throwJS("defineMajorMode: name が要ります"); return }
+            let m = MajorMode(name: name, lighter: o["lighter"] as? String ?? name, doc: o["doc"] as? String ?? "",
+                              parent: o["parent"] as? String)
+            for (k, v) in (o["options"] as? [String: Any]) ?? [:] { m.optionDefaults[k] = Value(any: v) ?? .null }
+            for (k, c) in (o["keys"] as? [String: String]) ?? [:] { m.keymap.bind(k, c) }
+            if let el = o["electric"] as? String { m.electricChars = Set(el) }
+            let indent = spec.objectForKeyedSubscript("indent")
+            if let indent, indent.isObject, !indent.isUndefined {
+                m.indent = { [unowned self] _, _, line in
+                    guard let r = try self.callJS(indent, [line]), r.isNumber else { return nil }
+                    return Int(r.toInt32())
+                }
+            }
+            if let syn = o["syntax"] as? [String: Any] {
+                do { m.syntax = try SyntaxRules(json: syn) } catch let err as EditorError { throwJS("\(name): \(err.message)"); return } catch {}
+            }
+            var patterns = (o["filePatterns"] as? [String]) ?? []
+            for ext in (o["extensions"] as? [String]) ?? [] {
+                patterns.append("\\." + NSRegularExpression.escapedPattern(for: ext.hasPrefix(".") ? String(ext.dropFirst()) : ext) + "$")
+            }
+            do { try e.defineMajorMode(m, filePatterns: patterns) }
+            catch let err as EditorError { throwJS(err.message) } catch {}
+        } as @convention(block) (JSValue) -> Void)
+        fn("defineMinorMode", { [unowned self] (spec: JSValue) in
+            let o = spec.toDictionary() ?? [:]
+            guard let name = o["name"] as? String else { throwJS("defineMinorMode: name が要ります"); return }
+            let m = MinorMode(name: name, lighter: o["lighter"] as? String ?? "", doc: o["doc"] as? String ?? "")
+            for (k, c) in (o["keys"] as? [String: String]) ?? [:] { m.keymap.bind(k, c) }
+            if let f = spec.objectForKeyedSubscript("toggled"), f.isObject {
+                m.toggled = { [unowned self] _, _, on in _ = try self.callJS(f, [on]) }
+            }
+            e.defineMinorMode(m)
+        } as @convention(block) (JSValue) -> Void)
+        fn("addHook", { [unowned self] (name: String, id: String, f: JSValue) in
+            e.addHook(name, id: id) { [unowned self] _, b in _ = try self.callJS(f, [b.name]) }
+        } as @convention(block) (String, String, JSValue) -> Void)
+        fn("removeHook", { (name: String, id: String) in e.removeHook(name, id: id) } as @convention(block) (String, String) -> Void)
         fn("defineCommand", { (name: String, f: JSValue) in
             e.defineCommand(name, doc: "JavaScript で定義") { _ in f.call(withArguments: []) }
         } as @convention(block) (String, JSValue) -> Void)
