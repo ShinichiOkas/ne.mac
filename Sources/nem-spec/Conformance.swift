@@ -14,6 +14,7 @@ func runConformance(_ args: [String]) -> Int32 {
     guard let names = try? fm.contentsOfDirectory(atPath: dir).filter({ $0.hasSuffix(".json") }).sorted() else {
         print("台本のディレクトリがありません: \(dir)"); return 2
     }
+    for k in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "XAI_API_KEY", "OLLAMA_HOST"] { unsetenv(k) }
     var failed = 0, passed = 0
     for name in names {
         let path = (dir as NSString).appendingPathComponent(name)
@@ -35,7 +36,12 @@ func runConformance(_ args: [String]) -> Int32 {
                 fm.createFile(atPath: p, contents: bytes)
             }
         }
+        // 隔離: OS のクリップボードの代わりに、空から始まるメモリ上のクリップボード。
+        // 利用者の状態（~/.nem・stateDirectory）は与えない。AI の鍵の環境変数は消してある（runConformance の頭）
         let e = Editor()
+        var clip: String? = nil
+        e.clipboardWrite = { clip = $0 }
+        e.clipboardRead = { clip }
         let js = Scripting(editor: e)
         if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
         Assistant.install(on: e)
@@ -77,6 +83,10 @@ func runConformance(_ args: [String]) -> Int32 {
                 do {
                     let r = try e.call(cmd, a)
                     let got = untmp(r.any)
+                    // 戻り値は登録簿の returnType に合うこと（必須）
+                    if let c = e.commands[cmd], !Editor.value(r, matches: e.returnType(of: c)) {
+                        print("FAIL \(label): \(cmd) の戻り値 \(r.jsonString) は returnType \(e.returnType(of: c)) に合いません"); ok = false
+                    }
                     if record {
                         step.removeValue(forKey: "error")
                         if r != .null || step["expect"] != nil { step["expect"] = got }

@@ -300,6 +300,48 @@ extension Editor {
 }
 
 extension Editor {
+    /// 戻り値の型（機械で読める形。docs/spec/commands.md「戻り値の型」）。
+    /// integer・string・boolean・array・object・any・null と、その「|」つなぎ（例 "object|null"）。
+    /// ここに無いコマンドは、returns の説明が空なら "null"、あれば "any"
+    public static let returnTypes: [String: String] = [
+        "ai": "boolean", "ai-status": "object", "apply-patch": "string", "apropos-command": "array",
+        "buffer-info": "object", "buffer-lines": "string", "buffer-list": "array", "buffer-name": "string",
+        "buffer-string": "string", "buffer-substring": "string", "call-command": "any", "cd": "string",
+        "compile": "object", "completing-read-candidates": "array", "create-file": "string", "current-message": "string",
+        "delete-region": "string", "describe-coding-system": "object", "describe-command": "string", "dired": "string",
+        "dired-do-flagged-delete": "integer", "dired-list": "object", "dired-other-frame": "string",
+        "end-kbd-macro": "integer", "eval-expression": "string", "find-file": "string", "find-file-other-frame": "string",
+        "frame-list": "array", "get-option": "any", "goto-char": "integer", "goto-line": "integer", "grep": "string|null",
+        "insert": "integer", "kbd-macro-contents": "array", "list-kbd-macros": "object", "list-options": "array",
+        "llm-select-provider": "string", "llm-set-model": "string", "load-file": "string", "make-frame": "integer",
+        "minibuffer-history": "array", "mode-info": "object", "point": "integer", "preview-buffer": "boolean",
+        "project-info": "object|null", "pwd": "string", "query-replace": "integer", "query-replace-regexp": "integer",
+        "re-search-backward": "integer", "re-search-forward": "integer", "region": "object|null", "replace-text": "string",
+        "save-options": "string", "search-backward": "integer", "search-forward": "integer", "search-lines": "string",
+        "shell": "string", "shell-command": "object|string", "shell-command-on-region": "object",
+        "switch-to-buffer": "string", "switch-to-buffer-other-frame": "string", "terminal": "string",
+        "terminal-mouse": "boolean", "terminal-screen": "object", "where-is": "string|null", "window-list": "array",
+        "buffer-menu-this-window": "string",
+    ]
+
+    /// コマンドの戻り値の型（returnTypes ＋ 既定の規則）
+    public func returnType(of c: Command) -> String {
+        Editor.returnTypes[c.name] ?? (c.returns.isEmpty ? "null" : "any")
+    }
+
+    /// 値が戻り値の型に合うか
+    public static func value(_ v: Value, matches type: String) -> Bool {
+        type.split(separator: "|").contains { t in
+            switch (t, v) {
+            case ("any", _), ("null", .null), ("integer", .int), ("string", .string), ("boolean", .bool),
+                 ("array", .list), ("object", .object): return true
+            default: return false
+            }
+        }
+    }
+}
+
+extension Editor {
     /// バッファを書き換えるコマンド（読み取り専用のバッファでは拒む）
     static let modifyingCommands: Set<String> = [
         "self-insert-command", "insert", "newline", "open-line", "indent-for-tab-command", "delete-char",

@@ -334,7 +334,7 @@ extension Assistant {
         editor.define("llm-select-provider", doc: "M-x llm・M-x ai で使う LLM の提供元を選び、続けてモデルを選ぶ（どちらも TAB で補完）",
                       params: [Param("provider", .string, "提供元（\(providerNames.joined(separator: "・"))）"),
                                Param("model", .string, "モデル（省略で今のもの）", default: .null)],
-                      recordable: false,
+                      returns: "提供元とモデルの表示", recordable: false,
                       interactive: { e, _, proceed in
                           readProvider(e, "LLM provider") { p in
                               // 切り替えるのはモデルまで選び終えたとき（C-g でやめたら変えない）
@@ -351,7 +351,7 @@ extension Assistant {
             return .string(label(p))
         }
         editor.define("llm-set-model", doc: "選んでいる LLM のモデルを変える（提供元にあるモデルを TAB で補完）",
-                      params: [Param("model", .string, "モデル（空で既定に戻す）")], recordable: false,
+                      params: [Param("model", .string, "モデル（空で既定に戻す）")], returns: "提供元とモデルの表示", recordable: false,
                       interactive: { e, _, proceed in
                           readModel(e, LLMSettings.provider) { m in if let m { proceed(["model": .string(m)]) } else { e.message("モデルは今のまま") } }
                       }) { e, a in

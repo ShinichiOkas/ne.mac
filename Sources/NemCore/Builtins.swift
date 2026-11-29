@@ -172,11 +172,11 @@ extension Editor {
         define("recenter-top-bottom", doc: "ポイントの行を窓の中央に") { e, _ in
             e.selectedWindow.recenterRequested = true; return .null
         }
-        define("goto-char", doc: "位置 position へ移る", params: [Param("position", .int, "0 始まりの文字位置")],
+        define("goto-char", doc: "位置 position へ移る", params: [Param("position", .int, "0 始まりの文字位置")], returns: "移った位置（バッファの範囲に寄せたもの）",
                interactive: prefixOrAsk("position", "Goto char: ")) { e, a in
             e.point = a.int("position"); return .int(e.point)
         }
-        define("goto-line", doc: "line 行目（1 始まり）の行頭へ移る", params: [Param("line", .int, "1 始まりの行番号")],
+        define("goto-line", doc: "line 行目（1 始まり）の行頭へ移る", params: [Param("line", .int, "1 始まりの行番号")], returns: "移った位置",
                interactive: prefixOrAsk("line", "Goto line: ")) { e, a in
             let b = e.currentBuffer
             e.point = b.lineStart(max(0, min(b.lineCount - 1, a.int("line") - 1))); return .int(e.point)
@@ -194,7 +194,7 @@ extension Editor {
             }
             return .null
         }
-        define("insert", doc: "ポイントに text を挿入し、ポイントをその後ろへ", params: [Param("text", .string, "挿入する文字列")],
+        define("insert", doc: "ポイントに text を挿入し、ポイントをその後ろへ", params: [Param("text", .string, "挿入する文字列")], returns: "挿入した後の位置",
                interactive: ask("text", { _ in "Insert: " })) { e, a in
             e.insertAtPoint(a.string("text")); return .int(e.point)
         }
@@ -497,7 +497,7 @@ extension Editor {
             list.modified = false
             e.showInOtherWindow(list); return .null
         }
-        define("buffer-menu-this-window", doc: "*Buffer List* のポイントの行のバッファをこの窓に出す（RET・f）") { e, _ in
+        define("buffer-menu-this-window", doc: "*Buffer List* のポイントの行のバッファをこの窓に出す（RET・f）", returns: "バッファ名") { e, _ in
             let b = e.currentBuffer
             guard let n = b.lineItems[b.line(of: e.point)] else { throw EditorError("この行にバッファはありません") }
             guard let t = e.buffer(named: n) else { throw EditorError("No such buffer: \(n)") }

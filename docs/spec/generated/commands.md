@@ -20,7 +20,7 @@
 | `buffer-lines` |  | start:integer=`1`<br>count:integer=`200`<br>buffer:string=null | 「行番号\| 本文」の行と、全体の行数 | read |  |  | バッファの行を行番号（1 始まり）つきで一部だけ返す（大きなファイルを部分ごとに読む） |
 | `buffer-list` |  |  | [{name, file, modified, size}] | read |  |  | 開いているバッファの一覧を返す |
 | `buffer-menu-mode` |  |  |  | write | ✓ |  | Buffer Menu モードにする。C-x C-b のバッファの一覧。RET・f でその行のバッファへ、g 作り直す、q 閉じる |
-| `buffer-menu-this-window` | `RET (buffer-menu-mode)` `f (buffer-menu-mode)` |  |  | write | ✓ |  | *Buffer List* のポイントの行のバッファをこの窓に出す（RET・f） |
+| `buffer-menu-this-window` | `RET (buffer-menu-mode)` `f (buffer-menu-mode)` |  | バッファ名 | write | ✓ |  | *Buffer List* のポイントの行のバッファをこの窓に出す（RET・f） |
 | `buffer-name` |  |  | 名前 | read |  |  | いまのバッファの名前を返す |
 | `buffer-string` |  |  | 全文 | read |  |  | バッファの全文を返す |
 | `buffer-substring` |  | **start**:integer<br>**end**:integer | 文字列 | read |  |  | start から end までの文字列を返す |
@@ -101,15 +101,15 @@
 | `frame-list` |  |  | [{id, buffer, windows, selected}] | read |  |  | フレームの一覧を返す |
 | `fundamental-mode` |  |  |  | write | ✓ |  | Fundamental モードにする。特別な扱いの無いモード |
 | `get-option` |  | **name**:string | 値 | read |  |  | 設定項目の値を返す（いまのバッファでの値） |
-| `goto-char` |  | **position**:integer |  | write | ✓ | ✓ | 位置 position へ移る |
-| `goto-line` | `M-g M-g` `M-g g` | **line**:integer |  | write | ✓ | ✓ | line 行目（1 始まり）の行頭へ移る |
+| `goto-char` |  | **position**:integer | 移った位置（バッファの範囲に寄せたもの） | write | ✓ | ✓ | 位置 position へ移る |
+| `goto-line` | `M-g M-g` `M-g g` | **line**:integer | 移った位置 | write | ✓ | ✓ | line 行目（1 始まり）の行頭へ移る |
 | `grep` |  | pattern:string=null<br>directory:string=null<br>command:string=null<br>limit:integer=`200` | pattern を渡したとき: 結果の行と件数 | write | ✓ | ✓ | ファイルの中を探して結果を *grep* に出す（C-x ` で次の結果へ）。pattern を渡すと待って結果の行（ファイル:行:本文）を返す（AI・MCP 向け） |
 | `grep-mode` |  |  |  | write | ✓ |  | Grep モードにする。M-x grep の結果。RET・C-c C-c で場所へ、n / p で次・前の結果、g でもう一度 |
 | `help-for-help` | `<f1> <f1>` `<f1> ?` `<help>` |  |  | write |  |  | ヘルプのキーの一覧（<f1> <f1>） |
 | `help-mode` |  |  |  | write | ✓ |  | Help モードにする。*Help*・*Apropos* など |
 | `help-with-tutorial` | `<f1> t` |  |  | write |  |  | nem の基本の操作の一覧（Survival Card と同じ粒度・<f1> t。本格的なチュートリアルは後で） |
 | `indent-for-tab-command` | `C-i` `TAB` |  |  | write | ✓ |  | モードの規則で行を字下げする（モードに字下げが無ければタブを挿入する） |
-| `insert` |  | **text**:string |  | write | ✓ | ✓ | ポイントに text を挿入し、ポイントをその後ろへ |
+| `insert` |  | **text**:string | 挿入した後の位置 | write | ✓ | ✓ | ポイントに text を挿入し、ポイントをその後ろへ |
 | `insert-register` | `C-x r g` `C-x r i` | **register**:string |  | write | ✓ | ✓ | レジスタの文字列をポイントに入れる（C-x r i） |
 | `isearch-backward` | `C-r` |  |  | write |  |  | インクリメンタル検索（後方）。記録では search-backward になる |
 | `isearch-backward-regexp` | `C-M-r` |  |  | write |  |  | 正規表現のインクリメンタル検索（後方・C-M-r）。記録では re-search-backward になる |
@@ -134,9 +134,9 @@
 | `list-options` |  |  | [{name, type, value, default, doc, scope, group, local}] | read |  |  | 設定項目の一覧を返す |
 | `llm` |  |  |  | write | ✓ |  | 領域を選んだ LLM に渡し、応答で置き換える |
 | `llm-list-models` |  |  |  | write | ✓ |  | 選んでいる LLM のモデル一覧をバッファに出す |
-| `llm-select-provider` |  | **provider**:string<br>model:string=null |  | write |  | ✓ | M-x llm・M-x ai で使う LLM の提供元を選び、続けてモデルを選ぶ（どちらも TAB で補完） |
+| `llm-select-provider` |  | **provider**:string<br>model:string=null | 提供元とモデルの表示 | write |  | ✓ | M-x llm・M-x ai で使う LLM の提供元を選び、続けてモデルを選ぶ（どちらも TAB で補完） |
 | `llm-set-api-key` |  |  |  | never | ✓ |  | API キーをキーチェーンに保存する（提供元は TAB で補完） |
-| `llm-set-model` |  | **model**:string |  | write |  | ✓ | 選んでいる LLM のモデルを変える（提供元にあるモデルを TAB で補完） |
+| `llm-set-model` |  | **model**:string | 提供元とモデルの表示 | write |  | ✓ | 選んでいる LLM のモデルを変える（提供元にあるモデルを TAB で補完） |
 | `load-file` |  | **path**:string | ok | write | ✓ | ✓ | JavaScript のファイルを nem に読み込む（拡張。誤りがあれば投げる） |
 | `make-frame` | `C-x 5 2` |  | フレームの数 | write | ✓ |  | 新しいフレーム（macOS の窓）を作り、いまのバッファを出す（C-x 5 2） |
 | `mark-paragraph` | `M-h` |  |  | write | ✓ |  | 段落を領域にする（M-h） |

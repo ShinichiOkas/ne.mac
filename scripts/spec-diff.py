@@ -7,10 +7,12 @@
 「名前・形」の食い違いを数える。説明文（doc）・戻り値の説明・表示名は比べない（言い回しは揃えなくてよい）。
 
   必須の食い違い（終了コード 1）:
-    コマンドの欠け・引数の名前／型／必須／既定値・recordable・remote の区分
+    コマンドの欠け・引数の名前／型／必須／既定値・recordable・remote の区分・戻り値の型（returnType）
     設定項目の欠け・型・既定値・範囲
-    メジャーモードの欠け・親・ファイル名の規則、マイナーモードの欠け・global
-    キー割り当ての違い（全体・ミニバッファ・端末・各モード）・顔の欠け
+    メジャーモードの欠け・親・読み取り専用・字下げ/色付け/プレビューの有無・optionDefaults・electricChars・ファイル名の規則
+    マイナーモードの欠け・global・derived
+    キー割り当ての違い（全体・ミニバッファ・端末・各モード）・顔の欠けと見た目・フックの欠け
+    外から呼べる集合（read・never。never は登録されたものだけ）
   報告だけ（終了コード 0）:
     比べる側にだけあるもの（拡張は許す）・未実装のコマンド
 
@@ -73,7 +75,7 @@ def main(argv):
                 must.append(f"command {n}: extra required param: {pn}")
             else:
                 info.append(f"command {n}: extra optional param: {pn}")
-        for k in ("recordable", "remote"):
+        for k in ("recordable", "remote", "returnType"):
             if c.get(k) != o.get(k):
                 must.append(f"command {n}: {k}: {c.get(k)!r} != {o.get(k)!r}")
     for n in sorted(oc.keys() - bc.keys()):
@@ -103,9 +105,11 @@ def main(argv):
         if y is None:
             must.append(f"major mode missing: {n}")
             continue
-        for k in ("parent", "readOnly"):
+        for k in ("parent", "readOnly", "indent", "syntax", "preview", "optionDefaults"):
             if x.get(k) != y.get(k):
                 must.append(f"major mode {n}.{k}: {x.get(k)!r} != {y.get(k)!r}")
+        if sorted(x.get("electricChars", [])) != sorted(y.get("electricChars", [])):
+            must.append(f"major mode {n}.electricChars differ")
         if sorted(x.get("filePatterns", [])) != sorted(y.get("filePatterns", [])):
             must.append(f"major mode {n}.filePatterns differ")
     bn, on = by_name(base["minorModes"]), by_name(other["minorModes"])
@@ -115,8 +119,10 @@ def main(argv):
         y = on.get(n)
         if y is None:
             must.append(f"minor mode missing: {n}")
-        elif x.get("global") != y.get("global"):
-            must.append(f"minor mode {n}.global differ")
+        else:
+            for k in ("global", "derived"):
+                if x.get(k) != y.get(k):
+                    must.append(f"minor mode {n}.{k} differ")
 
     # キー割り当て
     def keymaps(r):
@@ -139,10 +145,15 @@ def main(argv):
         info.append(f"key extra: {k} -> {ok[k]}")
 
     # 顔・遠隔
-    bf = {f["name"] for f in base["faces"]}
-    of = {f["name"] for f in other["faces"]}
-    for n in sorted(bf - of):
-        must.append(f"face missing: {n}")
+    bf = {f["name"]: f.get("style") for f in base["faces"]}
+    of = {f["name"]: f.get("style") for f in other["faces"]}
+    for n in sorted(bf):
+        if n not in of:
+            must.append(f"face missing: {n}")
+        elif bf[n] != of[n]:
+            must.append(f"face {n}.style: {bf[n]!r} != {of[n]!r}")
+    for h in sorted(set(base.get("hooks", [])) - set(other.get("hooks", []))):
+        must.append(f"hook missing: {h}")
     for k in ("read", "never"):
         b, o = set(base["remote"][k]), set(other["remote"][k])
         if b != o:

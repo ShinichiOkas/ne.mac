@@ -36,7 +36,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : "始めたか"
+      "returns" : "始めたか",
+      "returnType" : "boolean"
     },
     {
       "doc" : "M-x ai の状態を返す",
@@ -48,7 +49,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "{running, steps, provider, model}"
+      "returns" : "{running, steps, provider, model}",
+      "returnType" : "object"
     },
     {
       "doc" : "走っている M-x ai を止める",
@@ -60,7 +62,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "unified diff（@@ -行,数 +行,数 @@ と、行頭が空白・-・+ の行）でバッファを部分ごとに書き換える。行番号は目安で、文脈の行で場所を探す。全部の塊が当たったときだけ書き換える",
@@ -84,7 +87,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "当てた塊の説明"
+      "returns" : "当てた塊の説明",
+      "returnType" : "string"
     },
     {
       "doc" : "名前か説明に pattern（正規表現）を含むコマンドを *Apropos* に並べる（<f1> a）",
@@ -104,7 +108,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : "[コマンド名]"
+      "returns" : "[コマンド名]",
+      "returnType" : "array"
     },
     {
       "doc" : "Fill を入り切りする（arg: 1 で入れる、0 で切る、省略で反転）。打ちながら fill-column の幅で行を折り返す（日本語は文字の境で）",
@@ -122,7 +127,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントを count 文字戻す",
@@ -144,7 +150,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "前の count 語を切り取る（負なら後ろの語）",
@@ -165,7 +172,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "count 語戻す",
@@ -186,7 +194,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "バッファの先頭へ（元の位置にマークを置く）",
@@ -202,7 +211,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "いまのバッファの状態を返す",
@@ -214,7 +224,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "{name, file, modified, size, point, mark, line, column, lines}"
+      "returns" : "{name, file, modified, size, point, mark, line, column, lines}",
+      "returnType" : "object"
     },
     {
       "doc" : "バッファの行を行番号（1 始まり）つきで一部だけ返す（大きなファイルを部分ごとに読む）",
@@ -246,7 +257,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "「行番号| 本文」の行と、全体の行数"
+      "returns" : "「行番号| 本文」の行と、全体の行数",
+      "returnType" : "string"
     },
     {
       "doc" : "開いているバッファの一覧を返す",
@@ -258,7 +270,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "[{name, file, modified, size}]"
+      "returns" : "[{name, file, modified, size}]",
+      "returnType" : "array"
     },
     {
       "doc" : "Buffer Menu モードにする。C-x C-b のバッファの一覧。RET・f でその行のバッファへ、g 作り直す、q 閉じる",
@@ -270,7 +283,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "*Buffer List* のポイントの行のバッファをこの窓に出す（RET・f）",
@@ -286,7 +300,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "バッファ名",
+      "returnType" : "string"
     },
     {
       "doc" : "いまのバッファの名前を返す",
@@ -298,7 +313,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "名前"
+      "returns" : "名前",
+      "returnType" : "string"
     },
     {
       "doc" : "バッファの全文を返す",
@@ -310,7 +326,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "全文"
+      "returns" : "全文",
+      "returnType" : "string"
     },
     {
       "doc" : "start から end までの文字列を返す",
@@ -333,7 +350,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "文字列"
+      "returns" : "文字列",
+      "returnType" : "string"
     },
     {
       "doc" : "C++ モードにする。C++ の編集。",
@@ -345,7 +363,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "JavaScript で定義",
@@ -366,7 +385,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "C モードにする。C 言語の編集。TAB・RET で字下げ、} で字下げし直す。",
@@ -378,7 +398,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "名前 name のコマンドを引数 args で呼び、戻り値を返す（ツールの一覧に無いコマンドを呼ぶとき）",
@@ -404,7 +425,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : "コマンドの戻り値"
+      "returns" : "コマンドの戻り値",
+      "returnType" : "any"
     },
     {
       "doc" : "最後に記録したマクロを count 回流す（C-x e。続けて e で繰り返す。C-u 0 で誤りが出るまで）",
@@ -425,7 +447,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "未実装",
@@ -440,7 +463,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "いまのバッファのカレントディレクトリ（default-directory）を directory にする",
@@ -457,7 +481,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "新しいディレクトリ"
+      "returns" : "新しいディレクトリ",
+      "returnType" : "string"
     },
     {
       "doc" : "ミニバッファの履歴を消す（name を省くと全部。保存した履歴からも）",
@@ -475,7 +500,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "領域か今の行のコメントを付け外す（M-;）",
@@ -490,7 +516,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "行を行コメントにする・戻す（C-x C-;。領域があれば領域の行。モードのコメントの書き方を使う）",
@@ -511,7 +538,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "Compilation モードにする。M-x compile の出力。RET・C-c C-c でエラーの場所へ、g で再実行、C-c C-k で止める",
@@ -523,7 +551,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "*compilation* の中で次のエラーの行へ移る（n）",
@@ -538,7 +567,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "*compilation* の中で前のエラーの行へ移る（p）",
@@ -553,7 +583,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "プロジェクトのビルドのコマンドを裏で走らせ、出力を *compilation* に出す（既定はプロジェクトの種類から決める）",
@@ -578,7 +609,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "{command, directory}"
+      "returns" : "{command, directory}",
+      "returnType" : "object"
     },
     {
       "doc" : "*compilation* でポイントの行のエラーの場所へ（RET・C-c C-c）",
@@ -594,7 +626,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "補完の候補を返す（kind: command・buffer・file）",
@@ -618,7 +651,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "[候補]"
+      "returns" : "[候補]",
+      "returnType" : "array"
     },
     {
       "doc" : "Completion List モードにする。*Completions*",
@@ -630,7 +664,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "領域をレジスタに写す（C-x r s）",
@@ -651,7 +686,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ファイル path の中身を text にして保存する（新しいファイル・小さなファイルを一度に書く。大きなファイルは apply-patch で部分を）",
@@ -674,7 +710,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "行数"
+      "returns" : "行数",
+      "returnType" : "string"
     },
     {
       "doc" : "エコー領域の文言を返す",
@@ -686,7 +723,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "文言"
+      "returns" : "文言",
+      "returnType" : "string"
     },
     {
       "doc" : "設定項目と顔（色）を *Customize* に並べて変える・保存する（M-x customize・⌘,）",
@@ -698,7 +736,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "グループの設定項目だけを並べる",
@@ -715,7 +754,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "Custom モードにする。設定項目と顔の一覧。RET 変える・C-c C-c 保存・r 既定に戻す",
@@ -727,7 +767,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "次の項目へ（n・TAB）",
@@ -743,7 +784,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "設定項目を一つだけ出す",
@@ -760,7 +802,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "前の項目へ（p・S-TAB）",
@@ -776,7 +819,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "*Customize* を読み直す（g）",
@@ -788,7 +832,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントの項目を既定に戻す（r）",
@@ -803,7 +848,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "変えた値を custom ファイル（~\/.nem\/custom.json）に保存する（C-c C-c）",
@@ -819,7 +865,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントの項目の値を変える（真偽値は切り替え。顔は「fg=#c03030 bold」のように）",
@@ -834,7 +881,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントの前の語を、バッファにある語で補う（M-\/。続けて押すと次の候補。近い順: 前 → 後ろ → ほかのバッファ）",
@@ -849,7 +897,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントの前の count 文字を消す",
@@ -871,7 +920,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントの後ろの count 文字を消す（負なら前）",
@@ -893,7 +943,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "いまのフレームを閉じる（C-x 5 0）",
@@ -908,7 +959,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "名前を付けたマクロを消す（保存からも）",
@@ -925,7 +977,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "いまのフレームだけを残す（C-x 5 1）",
@@ -940,7 +993,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "いまの窓だけにする",
@@ -955,7 +1009,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "start から end までを消す（kill ring には入れない）",
@@ -978,7 +1033,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "消した文字列"
+      "returns" : "消した文字列",
+      "returnType" : "string"
     },
     {
       "doc" : "いまの窓を閉じる",
@@ -993,7 +1049,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "いまのバッファで効くキーの一覧を *Help* に出す（<f1> b）",
@@ -1008,7 +1065,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "いまのバッファの文字コード・改行を返す",
@@ -1020,7 +1078,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "{coding, eol, bom, name}"
+      "returns" : "{coding, eol, bom, name}",
+      "returnType" : "object"
     },
     {
       "doc" : "コマンドの説明・引数・キーを返す。対話（<f1> x・M-x）では *Help* にも出す（外の口・JS から呼んだときは窓を変えない）",
@@ -1041,7 +1100,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "説明の文"
+      "returns" : "説明の文",
+      "returnType" : "string"
     },
     {
       "doc" : "最後のマクロの中身を *Help* に出す（コマンドと引数の列）",
@@ -1053,7 +1113,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "キー列に割り当てられたコマンドの説明を *Help* に出す（<f1> k）",
@@ -1068,7 +1129,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "キー列に割り当てられたコマンドの名前をエコー領域に出す（<f1> c）",
@@ -1083,7 +1145,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "いまのバッファのモードの説明とキーを *Help* に出す",
@@ -1099,7 +1162,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "設定項目の説明を *Help* に出す",
@@ -1120,7 +1184,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "前置引数の数字（M-0〜M-9）",
@@ -1144,7 +1209,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ディレクトリのファイルの一覧を開く（C-x d）",
@@ -1164,7 +1230,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "バッファ名"
+      "returns" : "バッファ名",
+      "returnType" : "string"
     },
     {
       "doc" : "ポイントの行のファイルを写す（C。行き先がディレクトリならその中へ）",
@@ -1184,7 +1251,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "消す印のあるファイルを消す（x。確かめてから。既定はゴミ箱へ移す）",
@@ -1205,7 +1273,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "消した数"
+      "returns" : "消した数",
+      "returnType" : "integer"
     },
     {
       "doc" : "ポイントの行のファイルを開く（ディレクトリなら Dired で）（f・RET）",
@@ -1221,7 +1290,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントの行に消す印（D）を付けて次の行へ（d）",
@@ -1242,7 +1312,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "Dired の一覧を返す",
@@ -1254,7 +1325,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "{directory, entries: [{name, dir, size, modified, flagged}]}"
+      "returns" : "{directory, entries: [{name, dir, size, modified, flagged}]}",
+      "returnType" : "object"
     },
     {
       "doc" : "Dired モードにする。ファイルの一覧。d 消す印・u 印を外す・x 印のものを消す・C 写す・RET\/f 開く・^ 上へ・s 並べ替え・g 読み直し・q 閉じる",
@@ -1266,7 +1338,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "次の行のファイル名へ",
@@ -1290,7 +1363,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "Dired を新しいフレームで開く（C-x 5 d）",
@@ -1310,7 +1384,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "バッファ名"
+      "returns" : "バッファ名",
+      "returnType" : "string"
     },
     {
       "doc" : "前の行のファイル名へ",
@@ -1333,7 +1408,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "名前順と日付順（新しい順）を切り替える（s）",
@@ -1348,7 +1424,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントの行の印を外して次の行へ（u）",
@@ -1369,7 +1446,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "一つ上のディレクトリの Dired へ（^）",
@@ -1384,7 +1462,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "未実装",
@@ -1399,7 +1478,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "キーボードマクロの記録を終える（C-x )）",
@@ -1414,7 +1494,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : "記録したコマンドの数"
+      "returns" : "記録したコマンドの数",
+      "returnType" : "integer"
     },
     {
       "doc" : "バッファの末尾へ（元の位置にマークを置く）",
@@ -1430,7 +1511,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "いまのバッファを空にする",
@@ -1442,7 +1524,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "JavaScript の式 code を評価する",
@@ -1463,7 +1546,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "結果の文字列"
+      "returns" : "結果の文字列",
+      "returnType" : "string"
     },
     {
       "doc" : "ポイントとマークを入れ替える",
@@ -1478,7 +1562,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "名前でコマンドを実行する（M-x）",
@@ -1505,7 +1590,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ミニバッファの入力を確定する",
@@ -1522,7 +1608,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "段落を fill-column の幅に詰め直す（M-q。行頭の \/\/ や # はそろえる）",
@@ -1537,7 +1624,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ファイルを開いて表示する（無ければ新しいバッファ）",
@@ -1557,7 +1645,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "バッファ名"
+      "returns" : "バッファ名",
+      "returnType" : "string"
     },
     {
       "doc" : "ファイルを新しいフレームで開く（C-x 5 f）",
@@ -1578,7 +1667,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "バッファ名"
+      "returns" : "バッファ名",
+      "returnType" : "string"
     },
     {
       "doc" : "ポイントを count 文字進める",
@@ -1600,7 +1690,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "count 語進める",
@@ -1621,7 +1712,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "フレームの一覧を返す",
@@ -1633,7 +1725,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "[{id, buffer, windows, selected}]"
+      "returns" : "[{id, buffer, windows, selected}]",
+      "returnType" : "array"
     },
     {
       "doc" : "Fundamental モードにする。特別な扱いの無いモード",
@@ -1645,7 +1738,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "設定項目の値を返す（いまのバッファでの値）",
@@ -1662,7 +1756,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "値"
+      "returns" : "値",
+      "returnType" : "any"
     },
     {
       "doc" : "位置 position へ移る",
@@ -1679,7 +1774,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "移った位置（バッファの範囲に寄せたもの）",
+      "returnType" : "integer"
     },
     {
       "doc" : "line 行目（1 始まり）の行頭へ移る",
@@ -1700,7 +1796,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "移った位置",
+      "returnType" : "integer"
     },
     {
       "doc" : "ファイルの中を探して結果を *grep* に出す（C-x ` で次の結果へ）。pattern を渡すと待って結果の行（ファイル:行:本文）を返す（AI・MCP 向け）",
@@ -1739,7 +1836,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "pattern を渡したとき: 結果の行と件数"
+      "returns" : "pattern を渡したとき: 結果の行と件数",
+      "returnType" : "string|null"
     },
     {
       "doc" : "Grep モードにする。M-x grep の結果。RET・C-c C-c で場所へ、n \/ p で次・前の結果、g でもう一度",
@@ -1751,7 +1849,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ヘルプのキーの一覧（<f1> <f1>）",
@@ -1768,7 +1867,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "Help モードにする。*Help*・*Apropos* など",
@@ -1780,7 +1880,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "nem の基本の操作の一覧（Survival Card と同じ粒度・<f1> t。本格的なチュートリアルは後で）",
@@ -1795,7 +1896,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "モードの規則で行を字下げする（モードに字下げが無ければタブを挿入する）",
@@ -1811,7 +1913,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントに text を挿入し、ポイントをその後ろへ",
@@ -1828,7 +1931,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "挿入した後の位置",
+      "returnType" : "integer"
     },
     {
       "doc" : "レジスタの文字列をポイントに入れる（C-x r i）",
@@ -1849,7 +1953,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "インクリメンタル検索（後方）。記録では search-backward になる",
@@ -1864,7 +1969,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "正規表現のインクリメンタル検索（後方・C-M-r）。記録では re-search-backward になる",
@@ -1879,7 +1985,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "インクリメンタル検索（前方）。記録では search-forward になる",
@@ -1894,7 +2001,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "正規表現のインクリメンタル検索（前方・C-M-s）。記録では re-search-forward になる",
@@ -1909,7 +2017,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "Java モードにする。Java の編集。",
@@ -1921,7 +2030,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "JavaScript モードにする。JavaScript・TypeScript の編集。",
@@ -1933,7 +2043,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "レジスタに覚えた位置へ飛ぶ（C-x r j）",
@@ -1953,7 +2064,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "最後のマクロ（または name のマクロ）の中身を返す。AI のツールコールと同じ形",
@@ -1971,7 +2083,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "[{name, args}]"
+      "returns" : "[{name, args}]",
+      "returnType" : "array"
     },
     {
       "doc" : "いまの「状態」を抜ける（ESC ESC ESC）: ミニバッファを閉じる・領域の強調をやめる・ほかの窓を閉じる、のどれか一つ（Emacs と同じ順）",
@@ -1986,7 +2099,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "いまの操作をやめる",
@@ -2002,7 +2116,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "バッファを閉じる（省略でいまのバッファ）",
@@ -2023,7 +2138,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "走っているコンパイルを止める（C-c C-k）",
@@ -2038,7 +2154,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "行末まで切り取る（行末なら改行を）。count を与えると count 行を改行ごと",
@@ -2059,7 +2176,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "領域を切り取る",
@@ -2074,7 +2192,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "領域をコピーする",
@@ -2089,7 +2208,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "count 語を切り取る（負なら前の語）",
@@ -2110,7 +2230,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "記録中なら終え、そうでなければ最後のマクロを流す（F4）",
@@ -2131,7 +2252,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "記録していなければ始め、記録中なら終える（F3・F4 の口）",
@@ -2146,7 +2268,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "バッファの一覧を *Buffer List* に出す（RET・f でその行のバッファへ）",
@@ -2161,7 +2284,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "名前を付けたマクロの一覧を返す（*Help* にも出す）",
@@ -2173,7 +2297,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : "{名前: [{name, args}]}"
+      "returns" : "{名前: [{name, args}]}",
+      "returnType" : "object"
     },
     {
       "doc" : "設定項目の一覧を返す",
@@ -2185,7 +2310,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "[{name, type, value, default, doc, scope, group, local}]"
+      "returns" : "[{name, type, value, default, doc, scope, group, local}]",
+      "returnType" : "array"
     },
     {
       "doc" : "領域を選んだ LLM に渡し、応答で置き換える",
@@ -2197,7 +2323,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "選んでいる LLM のモデル一覧をバッファに出す",
@@ -2209,7 +2336,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "M-x llm・M-x ai で使う LLM の提供元を選び、続けてモデルを選ぶ（どちらも TAB で補完）",
@@ -2233,7 +2361,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "提供元とモデルの表示",
+      "returnType" : "string"
     },
     {
       "doc" : "API キーをキーチェーンに保存する（提供元は TAB で補完）",
@@ -2245,7 +2374,8 @@
       ],
       "recordable" : true,
       "remote" : "never",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "選んでいる LLM のモデルを変える（提供元にあるモデルを TAB で補完）",
@@ -2262,7 +2392,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "提供元とモデルの表示",
+      "returnType" : "string"
     },
     {
       "doc" : "JavaScript のファイルを nem に読み込む（拡張。誤りがあれば投げる）",
@@ -2279,7 +2410,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "ok"
+      "returns" : "ok",
+      "returnType" : "string"
     },
     {
       "doc" : "新しいフレーム（macOS の窓）を作り、いまのバッファを出す（C-x 5 2）",
@@ -2294,7 +2426,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "フレームの数"
+      "returns" : "フレームの数",
+      "returnType" : "integer"
     },
     {
       "doc" : "段落を領域にする（M-h）",
@@ -2309,7 +2442,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "バッファ全体を領域にする",
@@ -2324,7 +2458,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "JavaScript で定義",
@@ -2345,7 +2480,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "JavaScript で定義",
@@ -2366,7 +2502,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "JavaScript で定義",
@@ -2387,7 +2524,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "JavaScript で定義",
@@ -2408,7 +2546,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "JavaScript で定義",
@@ -2429,7 +2568,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "JavaScript で定義",
@@ -2450,7 +2590,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "Markdown モードにする。Markdown の編集。見出し・強調・コード（言語ごとに色付け）・リンク・リスト・表を見た目で出す。C-c C-c p でプレビュー",
@@ -2462,7 +2603,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "JavaScript で定義",
@@ -2483,7 +2625,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "JavaScript で定義",
@@ -2504,7 +2647,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "JavaScript で定義",
@@ -2525,7 +2669,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ミニバッファの入力を候補の共通の頭まで補完する。伸ばせなければ候補の一覧を出す（TAB）",
@@ -2540,7 +2685,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ミニバッファの入力を次の語の区切りまで補完する（SPC。補完の無いところでは空白を入れる）",
@@ -2555,7 +2701,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ミニバッファの入力に合う候補の一覧を *Completions* に出す（?）",
@@ -2567,7 +2714,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ミニバッファの履歴を返す（name: command・file・buffer・minibuffer など）",
@@ -2585,7 +2733,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "[入力]（古い順）"
+      "returns" : "[入力]（古い順）",
+      "returnType" : "array"
     },
     {
       "doc" : "いまのバッファのモードを返す",
@@ -2597,7 +2746,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "{major, lighter, minor: [名前]}"
+      "returns" : "{major, lighter, minor: [名前]}",
+      "returnType" : "object"
     },
     {
       "doc" : "行頭へ",
@@ -2613,7 +2763,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "行末へ",
@@ -2629,7 +2780,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "最後のマクロに名前を付けてコマンドにする（M-x で呼べ、AI のツールにもなる）",
@@ -2646,7 +2798,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "前置引数を負にする（M--）",
@@ -2661,7 +2814,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "改行を count 個挿入する",
@@ -2685,7 +2839,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "次のエラーの場所へ（C-x `・M-g n）",
@@ -2708,7 +2863,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ミニバッファに履歴の一つ後の入力を出す（M-n・↓）",
@@ -2724,7 +2880,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "count 行下へ（桁を保つ）",
@@ -2746,7 +2903,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントの後ろに改行を count 個入れる（ポイントは動かない）",
@@ -2767,7 +2925,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "count 個先のフレームへ（C-x 5 o）",
@@ -2788,7 +2947,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "count 個先の窓を選ぶ",
@@ -2809,7 +2969,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントの位置を返す",
@@ -2821,7 +2982,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "0 始まりの文字位置"
+      "returns" : "0 始まりの文字位置",
+      "returnType" : "integer"
     },
     {
       "doc" : "ポイントの位置をレジスタに覚える（C-x r SPC）",
@@ -2841,7 +3003,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "バッファのプレビューを別の窓に出す（Markdown など。打つと追従する）",
@@ -2856,7 +3019,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : "プレビューできたか"
+      "returns" : "プレビューできたか",
+      "returnType" : "boolean"
     },
     {
       "doc" : "前のエラーの場所へ（M-g p）",
@@ -2878,7 +3042,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ミニバッファに履歴の一つ前の入力を出す（M-p・↑）",
@@ -2894,7 +3059,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "count 行上へ（桁を保つ）",
@@ -2916,7 +3082,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "Prog モードにする。プログラムの編集の親。TAB・RET で字下げ、C-x C-; \/ M-; で行コメントを付け外し",
@@ -2928,7 +3095,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "今のディレクトリのプロジェクト（根・種類・既定のコマンド）を返す",
@@ -2940,7 +3108,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "{root, type, command} か null"
+      "returns" : "{root, type, command} か null",
+      "returnType" : "object|null"
     },
     {
       "doc" : "いまのバッファのカレントディレクトリを示す",
@@ -2952,7 +3121,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "ディレクトリ"
+      "returns" : "ディレクトリ",
+      "returnType" : "string"
     },
     {
       "doc" : "一致を一つずつ確かめながら置き換える（M-%。領域があれば領域の中だけ）",
@@ -2985,7 +3155,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : "置き換えた数"
+      "returns" : "置き換えた数",
+      "returnType" : "integer"
     },
     {
       "doc" : "正規表現の一致を一つずつ確かめながら置き換える（C-M-%）",
@@ -3018,7 +3189,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : "置き換えた数"
+      "returns" : "置き換えた数",
+      "returnType" : "integer"
     },
     {
       "doc" : "この窓から今のバッファを外し、前のバッファを出す（q）",
@@ -3033,7 +3205,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントから前へ正規表現 regexp を探し、count 個目の一致の頭へ移る",
@@ -3057,7 +3230,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "移った位置"
+      "returns" : "移った位置",
+      "returnType" : "integer"
     },
     {
       "doc" : "ポイントから後ろへ正規表現 regexp を探し、count 個目の一致の後ろへ移る",
@@ -3081,7 +3255,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "移った位置"
+      "returns" : "移った位置",
+      "returnType" : "integer"
     },
     {
       "doc" : "read-only-mode を入り切りする（arg: 1 で入れる、0 で切る、省略で反転）。バッファを読み取り専用にする・戻す（C-x C-q）",
@@ -3102,7 +3277,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントの行を窓の中央に",
@@ -3117,7 +3293,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "最後のコンパイルをもう一度（*compilation* で g）",
@@ -3129,7 +3306,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "未実装",
@@ -3141,7 +3319,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "領域を返す（マークが無ければ null。active は強調されている＝使ってよい領域か）",
@@ -3153,7 +3332,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "{start, end, text, active} か null"
+      "returns" : "{start, end, text, active} か null",
+      "returnType" : "object|null"
     },
     {
       "doc" : "文字列 old をちょうど 1 か所だけ new に置き換える（小さな修正。0 か所・複数なら書き換えずに行番号を返す。all が真なら全部）",
@@ -3190,7 +3370,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "置き換えた数と行"
+      "returns" : "置き換えた数と行",
+      "returnType" : "string"
     },
     {
       "doc" : "ファイルの内容で読み直す（編集は捨てる。Dired では一覧を読み直す・g）",
@@ -3205,7 +3386,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ファイルを文字コードを指定して読み直す（C-x RET r。省略なら判定し直す）",
@@ -3226,7 +3408,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "バッファを保存する。ファイルが無ければ path に",
@@ -3247,7 +3430,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "終了する（未保存があれば確かめる）",
@@ -3262,7 +3446,8 @@
       ],
       "recordable" : false,
       "remote" : "never",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "設定（全体の値のうち既定と違うもの）を custom ファイル（~\/.nem\/custom.json）に保存する",
@@ -3274,7 +3459,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "保存したパス"
+      "returns" : "保存したパス",
+      "returnType" : "string"
     },
     {
       "doc" : "上へスクロールする（M-v）",
@@ -3297,7 +3483,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "下へスクロールする（C-v）",
@@ -3320,7 +3507,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントから前へ string を探し、count 個目の一致の頭へ移る",
@@ -3344,7 +3532,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "移った位置"
+      "returns" : "移った位置",
+      "returnType" : "integer"
     },
     {
       "doc" : "ポイントから後ろへ string を探し、count 個目の一致の後ろへ移る",
@@ -3368,7 +3557,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "移った位置"
+      "returns" : "移った位置",
+      "returnType" : "integer"
     },
     {
       "doc" : "正規表現（ICU）に合う行を行番号つきで返す（大きなファイルの中で場所を探す。Emacs の occur）",
@@ -3399,7 +3589,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "「行番号| 本文」の行"
+      "returns" : "「行番号| 本文」の行",
+      "returnType" : "string"
     },
     {
       "doc" : "打った文字 text を count 回挿入する",
@@ -3423,7 +3614,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "保存するときの文字コード・改行を変える（C-x RET f。例: cp932-dos・utf-8-with-signature-unix で BOM 付き）",
@@ -3451,7 +3643,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "位置 position にマークを置き、領域を有効にする",
@@ -3468,7 +3661,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "ポイントにマークを置き、領域を有効にする",
@@ -3484,7 +3678,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "設定項目 name に value を設定する（local: いまのバッファにだけ）",
@@ -3514,7 +3709,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "バッファの中でシェルを開く（M-x terminal と同じ。行単位の shell-mode は保留）",
@@ -3526,7 +3722,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "バッファ名"
+      "returns" : "バッファ名",
+      "returnType" : "string"
     },
     {
       "doc" : "シェルのコマンドを走らせて出力を見せる（M-!。insert が真ならポイントに入れる・C-u M-!）",
@@ -3553,7 +3750,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "{status, output, timedOut}（& のときは端末のバッファ名）"
+      "returns" : "{status, output, timedOut}（& のときは端末のバッファ名）",
+      "returnType" : "object|string"
     },
     {
       "doc" : "領域を標準入力にしてシェルのコマンドを走らせる（M-|。replace が真なら領域を出力で置き換える・C-u M-|）",
@@ -3580,7 +3778,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "{status, output, timedOut}"
+      "returns" : "{status, output, timedOut}",
+      "returnType" : "object"
     },
     {
       "doc" : "領域を Apple Intelligence（端末内モデル）に渡し、応答で置き換える",
@@ -3592,7 +3791,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "seconds 秒待つ（タイマーやアニメーション・外の処理が進むのを待ってから確かめる。最大 10 秒）",
@@ -3610,7 +3810,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "Special モードにする。読み取り専用の一覧・表示の親。q 閉じる・g 読み直す・SPC \/ DEL 頁を送る・戻す・< > 先頭・末尾・h モードの説明",
@@ -3622,7 +3823,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "窓を上下に分ける",
@@ -3637,7 +3839,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "窓を左右に分ける",
@@ -3652,7 +3855,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "キーボードマクロの記録を始める（C-x (。append が真なら直前のマクロに足す・C-u C-x (）",
@@ -3673,7 +3877,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "Swift モードにする。Swift の編集。",
@@ -3685,7 +3890,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "名前 name のバッファへ切り替える（無ければ作る）",
@@ -3705,7 +3911,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "バッファ名"
+      "returns" : "バッファ名",
+      "returnType" : "string"
     },
     {
       "doc" : "バッファを新しいフレームで出す（C-x 5 b）",
@@ -3725,7 +3932,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "バッファ名"
+      "returns" : "バッファ名",
+      "returnType" : "string"
     },
     {
       "doc" : "バッファの中で端末を開く（command を省くとログインシェル）",
@@ -3743,7 +3951,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "バッファ名"
+      "returns" : "バッファ名",
+      "returnType" : "string"
     },
     {
       "doc" : "キーを端末へ送る状態に戻す",
@@ -3758,7 +3967,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "エディタ操作の状態にする（読み取り専用で移動・検索・コピー。C-c C-k で戻る）",
@@ -3773,7 +3983,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "端末へ C-c を送る（C-c C-c）",
@@ -3788,7 +3999,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "端末の中のアプリへマウスの事象を送る（アプリがマウスを求めているときだけ。求めていなければ false）",
@@ -3831,7 +4043,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : "送ったか"
+      "returns" : "送ったか",
+      "returnType" : "boolean"
     },
     {
       "doc" : "端末へ貼り付ける（相手が対応していれば bracketed paste で囲む）",
@@ -3849,7 +4062,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "端末の画面を読む",
@@ -3861,7 +4075,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "{lines, cursor: {row, col}, rows, cols, title, alt_screen, running}"
+      "returns" : "{lines, cursor: {row, col}, rows, cols, title, alt_screen, running}",
+      "returnType" : "object"
     },
     {
       "doc" : "端末へキーを送る（Emacs の表記: RET、C-c、<up>、M-f など）",
@@ -3878,7 +4093,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "端末へ文字列をそのまま送る（打鍵と同じ）",
@@ -3895,7 +4111,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "Text モードにする。文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる",
@@ -3907,7 +4124,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "未実装",
@@ -3922,7 +4140,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "count 回取り消す",
@@ -3945,7 +4164,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "前置引数を始める（C-u: 4、C-u C-u: 16、C-u 数字）",
@@ -3960,7 +4180,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "未実装",
@@ -3975,7 +4196,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "コマンドに割り当てられたキーを示す",
@@ -3995,7 +4217,8 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : "キー列か null"
+      "returns" : "キー列か null",
+      "returnType" : "string|null"
     },
     {
       "doc" : "窓の一覧を返す",
@@ -4007,7 +4230,8 @@
       ],
       "recordable" : false,
       "remote" : "read",
-      "returns" : "[{index, buffer, point, selected}]"
+      "returns" : "[{index, buffer, point, selected}]",
+      "returnType" : "array"
     },
     {
       "doc" : "バッファを path に保存し、以後そのファイルにする",
@@ -4027,7 +4251,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "最後に切り取った（他のアプリでコピーした）文字列を貼る（端末では端末へ貼る）",
@@ -4042,7 +4267,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     },
     {
       "doc" : "直前に貼った文字列を、kill ring の一つ前のものに入れ替える（M-y。C-y の直後だけ）",
@@ -4063,7 +4289,8 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : ""
+      "returns" : "",
+      "returnType" : "null"
     }
   ],
   "faces" : [
@@ -5677,9 +5904,7 @@
   "remote" : {
     "never" : [
       "llm-set-api-key",
-      "save-buffers-kill-terminal",
-      "ui-key-event",
-      "ui-mouse-event"
+      "save-buffers-kill-terminal"
     ],
     "read" : [
       "ai-status",

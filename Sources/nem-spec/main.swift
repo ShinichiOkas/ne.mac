@@ -59,7 +59,7 @@ for m in e.minorModes.values.sorted(by: { $0.name < $1.name }) { collect(m.keyma
 
 let commands: [[String: Any]] = e.commands.values.sorted { $0.name < $1.name }.map { c in
     var o: [String: Any] = [
-        "name": c.name, "doc": c.doc, "returns": c.returns, "implemented": c.implemented, "recordable": c.recordable,
+        "name": c.name, "doc": c.doc, "returns": c.returns, "returnType": e.returnType(of: c), "implemented": c.implemented, "recordable": c.recordable,
         "interactive": c.interactive != nil,
         "remote": RemoteServer.neverCommands.contains(c.name) ? "never"
             : RemoteServer.readCommands.contains(c.name) ? "read" : "write",
@@ -108,7 +108,9 @@ let registry: [String: Any] = [
     "keymaps": ["global": keymap(e.globalMap), "minibuffer": keymap(e.minibufferMap), "terminal": keymap(e.terminalMap)],
     "faces": faces,
     "hooks": hooks,
-    "remote": ["read": RemoteServer.readCommands.sorted(), "never": RemoteServer.neverCommands.sorted()],
+    // never は「登録されていれば外から呼ばせない」もの。画面の側だけの検証用（ui-key-event など）は登録簿に無いので出さない
+    "remote": ["read": RemoteServer.readCommands.sorted(),
+               "never": RemoteServer.neverCommands.filter { e.commands[$0] != nil }.sorted()],
 ]
 
 // MARK: - 書き出し

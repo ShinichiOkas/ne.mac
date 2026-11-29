@@ -1932,6 +1932,25 @@ do {
     check((try? e.call("kill-line", ["count": 0])) != nil && e.currentBuffer.string == "", "kill-line 0 at end of buffer")
 }
 
+// MARK: 読むコマンドの戻り値は登録簿の returnType に合う（docs/spec の returnType）
+do {
+    let e = fresh()
+    e.insertText("alpha\nbeta\n")
+    let args: [String: [String: Value]] = [
+        "buffer-substring": ["start": 0, "end": 3], "search-lines": ["regexp": "a"], "describe-command": ["name": "point"],
+        "get-option": ["name": "tab-width"], "completing-read-candidates": ["kind": "command", "input": "kill"],
+    ]
+    var bad: [String] = []
+    for n in RemoteServer.readCommands.sorted() where n != "sleep-for" {
+        guard let c = e.commands[n] else { continue }
+        do {
+            let v = try e.call(n, args[n] ?? [:])
+            if !Editor.value(v, matches: e.returnType(of: c)) { bad.append("\(n)=\(v.jsonString.prefix(40)) !~ \(e.returnType(of: c))") }
+        } catch { /* 状態によって誤りになるもの（端末の無いときの terminal-screen など）は型を問わない */ }
+    }
+    check(bad.isEmpty, "read commands match returnType \(bad)")
+}
+
 // MARK: 外から・AI から sleep-for しても、待つあいだタイマーが動く（nem を止めない）
 do {
     let e = Editor()
