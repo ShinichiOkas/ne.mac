@@ -1,0 +1,398 @@
+# キー
+
+nem.mac と nem.win が共通に守る「キーの書き方」「OS のキーイベントからキー名への変換」「キーマップの引き方」「IME の扱い」を定める。
+割り当ての一覧（どのキーがどのコマンドか）は機械出力 `docs/spec/generated/keys.md` を正とし、ここには写さない。ここに書くのは表に出ない**振る舞い**である。
+
+規範の強さ: **必須**（揃えないと互換が壊れる）／**推奨**（揃えるのが望ましい）／**固有**（OS ごとに違ってよい。Windows の案を添える）。
+
+---
+
+## 1. キーの書き方（キー名とキー列）
+
+（根拠: Sources/NemCore/Keymap.swift、Sources/nem/KeyTranslator.swift、Sources/NemCore/Editor.swift `handleKey`）
+
+### 1.1 キー列 — 必須
+
+- キー列は**キー名を半角空白で区切った文字列**。`"C-x C-f"`・`"C-c C-s b"`・`"<f1> k"`・`"M-g M-g"`。
+- 分け方は「空白で割るだけ」（`Keymap.parse`）。連続した空白は 1 つと同じ（空の要素は捨てる）。それ以外の正規化は**割り当てのときには行わない**。
+- 空白そのものは `SPC` と書く（キー列の中に生の空白は書けない）。
+- この文字列は、`nem.bindKey`・`nem.defineMajorMode({keys})`・`nem.defineMinorMode({keys})`・`nem.keys(...)`（台本でキーを流す）・`describe-key` の表示・`where-is` の答え・機械出力の表で共通に使う。
+
+### 1.2 キー名 — 必須
+
+1 つのキー名は「修飾の前置き」＋「基のキー」。
+
+| 部分 | 書き方 | 意味 |
+|---|---|---|
+| 修飾 | `C-` | Control |
+| 修飾 | `M-` | Meta（macOS では Option、§2） |
+| 修飾 | `C-M-` | Control と Meta の両方。**必ずこの順**（`M-C-` とは書かない） |
+| 修飾 | `S-` | Shift。**`S-RET` だけ**に使う（§2.3） |
+| 基（文字） | `a`・`A`・`%`・`<`・`/`・`@`・`_` など 1 文字 | その文字を打つキー。Shift は文字に畳み込む（`M-<` は Meta＋Shift＋`,`） |
+| 基（名前） | `RET` `TAB` `DEL` `ESC` `SPC` | Return（テンキーの Enter も）・Tab・Backspace・Escape・空白 |
+| 基（名前） | `<backtab>` | Shift＋Tab（修飾なしのときだけ） |
+| 基（名前） | `<left>` `<right>` `<up>` `<down>` `<home>` `<end>` `<prior>` `<next>` | 矢印・Home・End・PageUp・PageDown |
+| 基（名前） | `<deletechar>` | 前方削除（Delete⌦・fn+Backspace） |
+| 基（名前） | `<help>` | Help キー |
+| 基（名前） | `<f1>` 〜 `<f12>` | ファンクションキー |
+
+例（いずれも正しい書き方）:
+
+```
+C-x C-f        M-x        <f1> k       <up>        C-M-%       S-RET
+C-SPC          C-@        M-DEL        C-M-s       M-<         C-x RET f
+C-c C-c p      ESC x      M-g M-g      C-/         C-_
+```
+
+- **正規化（必須）**: 入力の側（`handleKey`）では、先頭が `M-C-` のキー名を `C-M-` に直してから引く（`ESC C-s` が作る `M-C-s` もここで `C-M-s` になる。§4.3）。**割り当ての側は直さない**ので、`"M-C-s"` と書いて割り当てたものには決して当たらない。割り当ては必ず `C-M-` の順で書く。
+- `<` や `>` 1 文字は文字のキー（special-mode の `<`・`>`）。`<up>` のように `<…>` で囲った複数文字が名前のキー。
+- 1 文字のキー名は大文字と小文字を区別する（`n` と `N` は別のキー。`C-x C-f` の `f` も小文字）。
+- `C-` と文字の組は、Control で文字が変わる前の文字で書く（`C-a`。制御文字 `\x01` では書かない）。
+- `S-` は `S-RET` 以外に現れない。Shift＋矢印などは Shift を落として `<up>` になる（§2.3）。修飾つきの名前キーは `C-<up>`・`M-<left>`・`C-M-<up>`・`M-RET`・`C-RET`・`M-DEL`・`M-TAB` のように書く。
+- 修飾つきの `ESC`（Control＋Esc など）は修飾を落として `ESC` になる（§2.3）。
+
+---
+
+## 2. OS のキーイベントからキー名への変換
+
+（根拠: Sources/nem/KeyTranslator.swift、Sources/nem/FrameView.swift `keyDown`・`bypassIME`・`doCommand(by:)`・`insertText`、Sources/nem/InputSource.swift）
+
+### 2.1 一打の流れ — 必須（考え方）／固有（API）
+
+nem.mac は 1 回のキー押下を次の順で振り分ける。nem.win も同じ**順と結果**を作ること（使う API は固有）。
+
+1. **IME が変換中（未確定の文字がある）なら、キーはすべて IME に渡す。** Control や矢印も含む。エディタのキーとしては扱わない。
+2. 修飾（Control・Meta）つきのキー、または名前を持つキー（§1.2 の表の `RET`〜`<f12>`）なら、キー名に直して `handleKey(キー名)` に渡す。修飾の無い名前キー（`RET`・`DEL`・矢印など）も IME を通さずここで処理する。
+3. 前置きキーの途中（§5）なら、IME を通さず、**英字配列で**物理キーを文字に直して `handleKey` に渡す（§7.1）。
+4. それ以外（修飾なしの普通の文字）は IME（OS の文字入力）に渡す。確定した文字列は `insertText(文字列)` としてエディタに届く（§2.4）。
+5. IME が文字にしなかった編集操作（OS が「改行」「後退削除」などの操作として返すもの）は次のキー名に直して `handleKey` へ: 改行 → `RET`、後退削除 → `DEL`、タブ → `TAB`、前方削除 → `<deletechar>`、取り消し操作（cancelOperation）→ `C-g`。
+
+### 2.2 修飾キー — 必須（意味）／固有（物理キー）
+
+| nem の修飾 | macOS | Windows（案） |
+|---|---|---|
+| `C-` | Control | Ctrl |
+| `M-` | Option（左右とも。常に Meta として使い、Option で特殊文字を打つ使い方はしない） | Alt（左右とも）。`WM_SYSKEYDOWN` を受け、Alt 単独押しでメニューバーへ移る既定の動作を止める |
+| `C-M-` | Control＋Option | Ctrl＋Alt。**AltGr（多くの欧州配列で Ctrl＋Alt として届く）で文字が出る場合は文字入力として扱う**ことを推奨（未決: 判別の規則） |
+| — | ⌘（Command）: **キー名にしない**（§3） | Windows キーは OS が使うので受けない。⌘ 相当は §3 |
+
+- **ESC は Meta の前置き（必須）**: `ESC` の次のキーに `M-` を付けて読む（§4.3）。Alt の無い環境・端末からでも `ESC x` で `M-x` が打てる。
+
+### 2.3 基のキーの決め方 — 必須（結果）／固有（キーコード）
+
+nem.mac の規則（`KeyTranslator.key`）:
+
+1. ⌘ が押されていれば、キー名にしない（メニューのショートカットとして OS が処理する。§3）。
+2. 名前キー（物理キーコードの表で決まる）なら:
+   - `ESC` は修飾に関わらず `ESC`。
+   - Shift＋Tab（Control・Meta なし）は `<backtab>`。
+   - Shift＋Return（Control・Meta なし）は `S-RET`。
+   - それ以外は `C-`／`M-`／`C-M-` ＋ 名前（Shift は落とす）。
+3. 名前キーでなく、Control も Meta も無ければ、キー名にしない（普通の文字として IME へ。§2.1 の 4）。
+4. Control か Meta があれば、**修飾を無視した文字**（Shift だけは効かせた文字）を基にする。
+   - 空白キーは `SPC`（`C-SPC`・`M-SPC`）。
+   - **Control＋`2`（Meta なし）は `C-@`**（JIS 配列でも `C-@`〈set-mark-command〉を出すため）。
+   - Option で変わった文字ではなく、変わる前の文字を使う（Option＋x は `M-x`。`≈` ではない）。
+
+物理キーの表（macOS のキーコード → 名前。固有。Windows は仮想キーコードで同じ名前を作る）:
+
+| 名前 | macOS keyCode | Windows（案） |
+|---|---|---|
+| `RET` | 36（Return）・76（テンキー Enter） | `VK_RETURN`（テンキーの Enter も） |
+| `TAB` | 48 | `VK_TAB` |
+| `DEL` | 51（Backspace） | `VK_BACK` |
+| `<deletechar>` | 117（前方削除） | `VK_DELETE` |
+| `ESC` | 53 | `VK_ESCAPE` |
+| `<left>` `<right>` `<down>` `<up>` | 123 124 125 126 | `VK_LEFT` `VK_RIGHT` `VK_DOWN` `VK_UP` |
+| `<home>` `<end>` | 115 119 | `VK_HOME` `VK_END` |
+| `<prior>` `<next>` | 116 121 | `VK_PRIOR` `VK_NEXT` |
+| `<help>` | 114（Help。PC 配列の Insert もこの番号で届く） | `VK_HELP`。`VK_INSERT` の扱いは**未決**（mac の PC 配列では Insert が `<help>` になる） |
+| `<f1>`〜`<f12>` | 122 120 99 118 96 97 98 100 101 109 103 111 | `VK_F1`〜`VK_F12` |
+
+- `<f13>` 以上、`<insert>`、`<kp-…>`（テンキーの区別）などは**今は無い**（キー名にならない）。nem.win も増やさない（増やすなら両方で同時に）。
+- 名前キーでない文字キーの「修飾を無視した文字」は、macOS では `charactersIgnoringModifiers`（Shift は効く）で得ている。Windows では `ToUnicodeEx` に Shift だけを立てた状態を渡して同じ文字を得る（案）。Control＋Shift＋文字が大文字のキー名（`C-A` など）になるかは OS の返す文字に依るため、**未確認**（大文字の `C-` キーは既定の割り当てに無い）。
+
+### 2.4 IME から来た確定文字列 — 必須
+
+（根拠: Sources/NemCore/Editor.swift `insertText(_:fromKey:)`）
+
+`insertText(s)` は次の順で扱う。
+
+1. 前置きキー（§5）か前置引数（`C-u`）の途中で、`s` が **1 文字**なら、文字列ではなく**キーとして** `handleKey(s)` に回す（`C-x b`・`C-u 4` が IME 経由でも効く）。
+2. 2 文字以上の確定（日本語の変換結果など）は、前置きキーの途中でも前置きを捨てて文字列として挿入する。
+3. 1 文字を待つ読み取り（レジスタ名など）・キー列の読み取り（`<f1> k`）・置換の問い（`M-%`）の最中で `s` が 1 文字なら、それらに渡す。
+4. 補完のあるミニバッファで、補完表が「空白で補完する」もの（コマンド名など）なら、`" "` は `minibuffer-complete-word`、`"?"` は `minibuffer-completion-help` を呼ぶ（ファイル名・バッファ名では文字のまま）。
+5. インクリメンタル検索中は検索語に足す。
+6. 端末のバッファ（char モード、§6）なら `terminal-send-string {text: s}`。
+7. それ以外は `self-insert-command`（挿入する文字列は `s`）。
+
+---
+
+## 3. ⌘（Command）キーとメニュー
+
+（根拠: Sources/nem/KeyTranslator.swift、Sources/nem/AppDelegate.swift `buildMenu`）
+
+- **必須**: ⌘ を含む打鍵は nem のキー名にならず、キーマップを引かない。キーマップに `s-`（super）などの修飾は存在しない。
+- **固有（macOS）**: ⌘ はメニューのショートカットとしてだけ働き、メニュー項目は**コマンドを名前で呼ぶ**（AD-1）。nem.mac のメニューは次のとおり。
+
+| ショートカット | コマンド |
+|---|---|
+| ⌘, | `customize` |
+| ⌘O | `find-file` |
+| ⌘S | `save-buffer` |
+| ⇧⌘S | `write-file` |
+| ⌘W | `kill-buffer` |
+| ⌘Z | `undo` |
+| ⌘X | `kill-region` |
+| ⌘C | `kill-ring-save` |
+| ⌘V | `yank`（端末の char モードでは `terminal-paste` になる） |
+| ⌘A | `mark-whole-buffer` |
+| ⌘F | `isearch-forward` |
+| ⌘2 / ⌘3 | `split-window-below` / `split-window-right` |
+| ⌘` | `other-window` |
+| ⌘0 / ⌘1 | `delete-window` / `delete-other-windows` |
+| ⌘Q | `save-buffers-kill-terminal` |
+| ⌘H・⌘M | OS の「隠す」「しまう」（nem のコマンドではない） |
+
+- **Windows（案）**: Ctrl と Alt はすべて Emacs のキー（`C-`・`M-`）に使うので、⌘ に当たる修飾は**置かない**。メニューは同じコマンドを名前で呼ぶ項目として作り、アクセラレータ（Ctrl+S など）は付けない（付けると `C-s` などとぶつかる）。メニューへは F10・マウスで入る。項目の横には Emacs のキー（`where-is` の答え）を表示するのを推奨。Ctrl+C／Ctrl+V などの CUA の割り当ては持たない（必要なら利用者が JS で割り当てる）。
+
+---
+
+## 4. キーマップと引き順
+
+（根拠: Sources/NemCore/Keymap.swift、Sources/NemCore/Editor.swift `handleKey`、Sources/NemCore/Modes.swift `modeLookup`・`activeMinorModes`、Sources/NemCore/Commands.swift `installDefaultKeymap`、Sources/NemCore/TerminalCommands.swift）
+
+### 4.1 キーマップの形 — 必須
+
+- キーマップは「キー名 → 割り当て」の表。割り当ては**コマンド名**か**前置き（下位のキーマップ）**のどちらか。
+- `bind("C-c C-s b", "markdown-insert-bold")` は途中の `C-c`・`C-s` に前置きを作り（既にあれば使い）、最後のキーにコマンド名を置く。途中のキーに既にコマンドが割り当ててあれば、それを前置きで置き換える。最後のキーに前置きがあれば、コマンドで置き換える（前置きの下の割り当ては消える）。
+- 割り当てはコマンド名を持つだけ。呼ぶときに名前で登録簿を引く（未登録の名前でも割り当ては作れる）。
+
+キーマップの種類:
+
+| キーマップ | 作り方 |
+|---|---|
+| 全体（global） | 既定の割り当て。`nem.bindKey(キー列, コマンド名)` は全体に足す |
+| ミニバッファ | `RET`・`C-m`・`C-j` → `exit-minibuffer`、`TAB` → `minibuffer-complete`、`SPC` → `minibuffer-complete-word`、`C-g` → `keyboard-quit`、履歴（`M-p`・`M-n`・`<up>`・`<down>`） |
+| 端末 | 端末のバッファで使う。`C-c C-c` → `terminal-interrupt`、`C-c C-j` → `terminal-copy-mode`、`C-c C-k` → `terminal-char-mode` |
+| マイナーモードごと | `nem.defineMinorMode({keys: {...}})` |
+| メジャーモードごと | `nem.defineMajorMode({keys: {...}})`。親のモードの割り当てを受け継ぐ（§4.2） |
+
+### 4.2 引き順 — 必須
+
+1 打ごとに、それまでの前置きを含む**キー列全体**（例 `["C-c", "C-s", "b"]`）を、次の順のキーマップで引き、**最初に何か（コマンドか前置き）を返したもの**を採る。
+
+1. ミニバッファのキーマップ（ミニバッファの窓を選んでいるときだけ）
+2. 端末のキーマップ（ミニバッファでなく、いまのバッファが端末のとき。char モードでもエディタ操作〈copy〉モードでも）
+3. マイナーモードのキーマップ（ミニバッファでないとき。§4.2.1 の順）
+4. メジャーモードのキーマップ（ミニバッファでないとき。**子 → 親 → … → fundamental-mode** の順）
+5. 全体のキーマップ
+
+ミニバッファの中では 3・4 を飛ばす（ミニバッファの割り当てに無ければ全体へ）。
+
+#### 4.2.1 マイナーモードの順
+
+1. バッファごとのマイナーモード（入れた順）
+2. 全体のマイナーモード（入れた順）
+3. 状態を自分で答えるマイナーモード（`read-only-mode` など）のうち入っているもの（名前の順）
+
+#### 4.2.2 「最初に返したものを採る」ことの帰結 — 必須
+
+- 上位のキーマップで**前置き**になっているキーは、下位で**コマンド**に割り当てていても隠れる（上位の前置きが採られる）。逆に上位で**コマンド**なら、下位の前置きは隠れる（例: モードが `C-x` をコマンドに割り当てると、そのバッファでは `C-x C-f` などが使えない）。
+- 前置きの先は 1 打ごとに**全部のキーマップを引き直す**ので、上位の前置きの下に無い続きは下位で見つかる。例: 端末のバッファで `C-c` は端末のキーマップの前置き。`C-c C-k` は端末のキーマップのコマンド。`C-c x` は端末のキーマップに無いので、モード・全体を順に引く。
+- 子のモードは親と同じキーを上書きできる（例: `dired-mode` の `SPC` → `dired-next-line` が `special-mode` の `SPC` → `scroll-up-command` に勝つ）。
+
+### 4.3 前置きの処理（引く前）— 必須
+
+`handleKey(キー名)` は、キーマップを引く前に次を順に行う。
+
+1. `M-C-…` を `C-M-…` に直す。
+2. 直前に `call-last-kbd-macro` が「e で繰り返せる」状態なら、前置きの無い `e` でマクロを繰り返す。
+3. 1 文字の読み取り・キー列の読み取り（`<f1> k`）・置換の問い（`M-%`）・インクリメンタル検索の最中なら、そちらにキーを渡す（受けたらここで終わり）。
+4. 前置引数（`C-u`）の途中で、キーが数字 `0`〜`9`、または数字がまだ無いときの `-` なら、前置引数に足す。
+5. 端末の char モードなら端末へ送る（§6）。
+6. **ESC の扱い**:
+   - `ESC` が来て、直前の前置きが `ESC` でなければ、`ESC` を前置きとして溜め、エコーに `ESC-` を出して待つ（前に前置きがあれば `C-x ESC-` のように続ける）。
+   - 溜めた `ESC` の次に `ESC` 以外の、`M-` で始まらないキーが来たら、`ESC` を外し、キーが `C-…`（`C-M-` で始まらないもの）なら `C-M-…`、それ以外なら `M-…` にする。例: `ESC x` → `M-x`、`ESC C-s` → `C-M-s`、`ESC <` → `M-<`、`C-x ESC x` → `C-x M-x`。
+7. キーを前置きの列に足し、§4.2 の順で引く。
+
+引いた結果:
+
+| 結果 | 振る舞い |
+|---|---|
+| 前置き | エコーに `C-x-` のように「列＋`-`」を出して次のキーを待つ（§5） |
+| コマンド | 列を空にしてコマンドを対話で実行する（前置きの表示 `…-` は消す） |
+| 無し・列が 1 文字のキー | その文字を挿入する（`insertText`。例: 割り当ての無い `a`） |
+| 無し・列がちょうど `C-g` | `keyboard-quit` を実行 |
+| 無し・それ以外 | 列を捨て、エコーに `<列> is undefined`（例 `C-x z is undefined`）を出してビープ |
+
+ESC の端の振る舞い（実装どおり。nem.win も同じにする）:
+
+- `ESC ESC`: 2 つ目の `ESC` は Meta に変えずに列に入り（`["ESC", "ESC"]`）、割り当てが無いので `ESC ESC is undefined`。
+- `ESC M-x`（Meta つきのキー）: 変換しない。`["ESC", "M-x"]` を引き、割り当てが無ければ undefined。
+- `ESC C-M-s`: `C-M-` で始まるので `M-C-M-s` という名前になり、どこにも当たらない（気になる点。§10）。
+
+---
+
+## 5. 前置きキーの途中表示
+
+（根拠: Sources/NemCore/Editor.swift `handleKey`、Sources/NemCore/CommandSystem.swift `prefixEcho`、Sources/NemCore/Builtins.swift `universal-argument` ほか）
+
+- **必須**: 前置きの途中は、エコー領域に「ここまでのキー列＋`-`」を出す。例 `C-x-`、`C-c C-s-`、`ESC-`、`C-x ESC-`。
+- 前置引数の途中は `C-u-`、`C-u C-u-`、数字があれば `C-u 4-`、負なら `C-u --`。前置引数の後にキーの前置きが続けば `C-u C-x-` のようにつなげる。
+- 新しいキー列の最初のキーで、ミニバッファが開いておらず前置引数の途中でもなければ、それまでのエコーを消す。
+- コマンドを実行したら、エコーが `-` で終わっていれば（前置きの表示が残っていれば）消す。
+- `<f1> k`（`describe-key`）の読み取り中は、プロンプトの後ろに同じ形（`Describe the following key: C-x-`）で出す。
+- 前置きの途中か（`keySequencePending`）と前置引数の途中か（`prefixPending`）は、表示側が IME を迂回するかの判断に使う（§7.1）。
+
+---
+
+## 6. 端末のバッファでのキー（AD-4）
+
+（根拠: Sources/NemCore/Editor.swift `handleKey`・`insertText`、Sources/NemCore/TerminalCommands.swift、Sources/NemCore/TerminalSession.swift `bytes(forKey:appCursor:)`、Sources/NemCore/Builtins.swift `yank`）
+
+端末のバッファには 2 つの状態がある。**char モード**（キーを端末へ送る。開いた直後）と、**エディタ操作（copy）モード**（読み取り専用のバッファとして移動・検索・コピー）。
+
+### 6.1 char モードで端末へ送るキー・残すキー — 必須
+
+次の条件が**すべて**成り立つと、キーは端末へ送られる（`terminal-send-key {key}`）。
+
+- いまのバッファが端末で char モード
+- ミニバッファの窓を選んでいない
+- 前置きの途中でない・前置引数の途中でない
+- キーが `C-x`・`M-x`・`C-c` の**どれでもない**
+
+つまり、エディタに残るのは**先頭の** `C-x`・`M-x`・`C-c` だけ。`ESC`・`C-g`・`C-h`・`TAB`・矢印・`<f1>` などはすべて端末へ行く（`ESC` を Meta の前置きにする処理より先に送るので、`ESC x` は端末に ESC と x が届く）。`C-x` の後の続き（`C-x o` の `o` など）は前置きの途中なのでエディタで引く。
+
+- 普通の文字（IME の確定文字列を含む）は `terminal-send-string {text}` で送る。
+- ⌘ はキー名にならないので、端末にも送らない（メニューのコマンドになる）。⌘V（`yank`）は char モードでは `terminal-paste`（bracketed paste）になる。
+- 残すキーの一覧は**必須**（`C-x`・`M-x`・`C-c`）。task の説明にある「⌘ を残す」は、⌘ がそもそもキー名にならないことの言い換えであり、キー名の一覧には入らない。
+
+### 6.2 切り替え — 必須
+
+| キー | コマンド | 振る舞い |
+|---|---|---|
+| `C-c C-j` | `terminal-copy-mode` | char モードを抜け、エディタ操作にする（バッファは読み取り専用のまま。移動・検索・コピーができる） |
+| `C-c C-k` | `terminal-char-mode` | char モードに戻す（プロセスが終わっていれば誤り「プロセスは終了しています」）。領域を外す |
+| `C-c C-c` | `terminal-interrupt` | 端末へ `0x03`（^C）を送る |
+
+端末のキーマップはエディタ操作モードでも引く（§4.2 の 2）。
+
+### 6.3 キー名 → 送るバイト列 — 必須
+
+`terminal-send-key` はキー名を xterm 互換のバイト列に直す。直せないキー名は誤り「端末へ送れないキー: <キー>」。
+
+| キー名 | バイト列 |
+|---|---|
+| `RET` | `0D` |
+| `S-RET` | `1B 0D`（Option+Enter と同じ。Claude Code などで入力欄に改行） |
+| `TAB` | `09` |
+| `DEL` | `7F` |
+| `ESC` | `1B` |
+| `SPC` | `20` |
+| `<backtab>` | `ESC [ Z` |
+| `<up>` `<down>` `<right>` `<left>` | `ESC [ A`〜`D`（アプリのカーソルキー方式〈DECCKM〉が入っていれば `ESC O A`〜`D`） |
+| `<home>` `<end>` | `ESC [ H`・`ESC [ F`（同上で `ESC O H`・`ESC O F`） |
+| `<deletechar>` `<prior>` `<next>` | `ESC [ 3 ~`・`ESC [ 5 ~`・`ESC [ 6 ~` |
+| `C-<up>` `C-<down>` `C-<right>` `C-<left>` | `ESC [ 1 ; 5 A`〜`D` |
+| `C-SPC`・`C-@` | `00` |
+| `C-[` | `1B` |
+| `C-\` `C-]` `C-^` | `1C` `1D` `1E` |
+| `C-_`・`C-/` | `1F` |
+| `C-<英字>` | 英字の小文字 & `0x1F`（`C-a` → `01`、`C-g` → `07`） |
+| 修飾の無い文字（`<` で始まらない） | その文字の UTF-8 |
+| `M-<x>` | `<x>` のバイト列の前に `1B`。ただし `M-<矢印など>`（`<` で始まり 3 バイトの `ESC x y`）は `ESC [ 1 ; 3 <最後のバイト>` |
+| `C-M-<x>` | `C-<x>` のバイト列の前に `1B` |
+
+上に無い `C-` のキー（`C-1`・`C-<f1>` など）や名前キー（`<f1>`・`<help>`）は送れない（誤り）。
+
+---
+
+## 7. IME の制御
+
+（根拠: Sources/nem/FrameView.swift `keyDown`・`bypassIME`・`refresh`、Sources/nem/InputSource.swift、Sources/NemCore/Editor.swift `keySequencePending`・`wantsASCIIInput`、Sources/NemCore/Completion.swift、Sources/NemCore/Options.swift）
+
+IME の制御は 2 種類あり、別のものである。
+
+### 7.1 前置きの後の 1 打は IME を通さない（入力ソースは切り替えない）— 必須（振る舞い）
+
+- 前置きの途中（`keySequencePending`: `C-x`・`ESC`・`C-c` などの後）では、修飾の無い文字キーを IME に渡さず、**その物理キーを英字配列（ASCII を打てる配列）で文字に直して** `handleKey` に渡す。日本語入力のままでも `C-x b`・`ESC x`・`C-c C-s b` が効く。
+- 前置引数の途中（`prefixPending`: `C-u` の後）では、英字配列で直した結果が数字 `0`〜`9` か `-` のときだけ同じように渡す（`C-u 4`）。それ以外の文字は IME へ。
+- 英字配列で直すときに効かせる修飾は Shift だけ。得られる文字は ASCII の `!`〜`~`（0x21–0x7E）だけで、空白キーは `SPC`。それ以外の物理キーは迂回しない。
+- **入力ソース（OS の入力方式の選択）は切り替えない**。IME が変換中（未確定の文字がある）なら、この迂回もしない（§2.1 の 1 が先）。
+- 固有（macOS）: 英字配列は `TISCopyCurrentASCIICapableKeyboardLayoutInputSource` の配列を `UCKeyTranslate` で引く。
+- Windows（案）: IME が有効だと `WM_KEYDOWN` は `VK_PROCESSKEY` で届くので、前置きの途中なら `ImmGetVirtualKey` で元の仮想キーを得て、IME に渡さずに（`TranslateMessage` を呼ばずに）処理する。文字への変換は英字配列（現在の配列が ASCII を打てなければ US 配列 `00000409` の HKL）で `ToUnicodeEx`。
+
+### 7.2 英字だけを打つ入力の間は入力ソースを英字にする — 必須（いつ）／固有（どう）
+
+- エディタは「英字だけを打つ入力の最中か」（`wantsASCIIInput`）を答える。真になるのは、ミニバッファが開いていて、ミニバッファの窓を選んでいて、その補完表が英字だけ（`asciiOnly`）のとき。
+- `asciiOnly` の補完表を使うのは: **`M-x`（コマンド名）**、`set-option`・`describe-option`（設定項目の名前）。ファイル名・バッファ名などの問い（`C-x C-f` など）は日本語を打てるので切り替えない。
+- 表示側は再描画のたびにこの値を見て、
+  - 真になったとき: いまの入力ソースが英字（ASCII を打てる）でなければ覚えておき、英字の入力ソースに切り替える。もともと英字なら何もしない。
+  - 偽に戻ったとき: 切り替えていたなら、覚えていた入力ソースに戻す。
+- いまのフレーム（前面の窓）だけが行う。撮影・検証のとき（`NEM_SNAPSHOT`）は利用者の入力ソースに触れない。
+- 固有（macOS）: `TISCopyCurrentASCIICapableKeyboardInputSource`・`TISSelectInputSource`。
+- Windows（案）: 切り替えは「IME を閉じる」で行う。IMM32 なら `ImmGetOpenStatus` を覚えて `ImmSetOpenStatus(himc, FALSE)`、戻すときに元の状態を戻す。TSF なら `GUID_COMPARTMENT_KEYBOARD_OPENCLOSE` の区画を 0 にして戻す。配列（HKL）そのものは替えない。
+
+### 7.3 変換中の文字 — 推奨
+
+- 変換中の文字（marked text）はカーソルの位置に下線つきで重ねて描く（バッファには入れない）。候補窓の位置はカーソルの矩形。
+- 確定した文字列だけを §2.4 の規則でエディタに渡す。
+
+---
+
+## 8. C-g と C-h
+
+（根拠: Sources/NemCore/Builtins.swift `keyboard-quit`、Sources/NemCore/Editor.swift `handleKey`・`exitMinibuffer`、Sources/NemCore/Help.swift、Sources/NemCore/Commands.swift、docs/survival.md の決定〈CLAUDE.md〉）
+
+### 8.1 C-g — 必須
+
+`C-g` は全体とミニバッファの両方で `keyboard-quit`。`keyboard-quit` は:
+
+1. 前置きの列と前置引数を捨てる。
+2. 「止める口」を呼ぶ（走っている `M-x ai` などを止める）。
+3. いまのバッファの領域を外す。
+4. 次のどれか 1 つ:
+   - ミニバッファの窓を選んでいれば、ミニバッファを抜ける（入力は捨て、履歴にも足さない）。エコー `Quit`。
+   - キーボードマクロを記録中なら、記録をやめる。エコー `Keyboard macro aborted`。
+   - それ以外はエコー `Quit`。
+5. ビープ。
+
+- `keyboard-quit` は `lastCommand`（直前のコマンド）を更新しない。
+- 前置きの途中の `C-g`（例 `C-x C-g`）は割り当てが無いので `C-x C-g is undefined` となり、列は捨てられる（Emacs と違い `Quit` ではない。§10）。
+- `<f1> k` で最初のキーが `C-g` なら読み取りをやめて `Quit`。
+- 端末の char モードでは `C-g` は端末へ送られる（`07`）。`keyboard-quit` は走らない。
+- インクリメンタル検索・置換の問いの中の `C-g` はそれぞれの処理が受ける（検索・置換の章）。
+
+### 8.2 C-h は DEL、ヘルプは `<f1>` — 必須
+
+- `C-h` は `delete-backward-char`（`DEL` と同じ）。ヘルプの前置きにはしない（2026-11-29 師匠の決定）。
+- ヘルプの前置きは `<f1>`。`<help>` キーは `help-for-help`。`<f1>` の下の割り当ては機械出力 `docs/spec/generated/keys.md`。
+- `<f1> k`（`describe-key`）はキー列を 1 打ずつ読み、マイナー → メジャー（子 → 親）→ 全体の順で引く（ミニバッファ・端末のキーマップは見ない）。割り当ての無い 1 文字は `self-insert-command` と答える。**ESC を Meta に変える処理は通らない**（§10）。
+
+---
+
+## 9. Windows での対応の要約（固有）
+
+| 項目 | nem.mac | nem.win（案） |
+|---|---|---|
+| Meta | Option（左右） | Alt（左右）。Alt 単独でメニューに入る既定動作は止める。AltGr で文字が出る配列では文字入力を優先（判別は未決） |
+| ⌘ | メニューのショートカットのみ。キー名にならない | 相当なし。メニューはアクセラレータ無しで同じコマンドを名前で呼ぶ |
+| 名前キー | §2.3 の keyCode 表 | 仮想キーコード（`VK_*`）で同じ名前を作る。`VK_INSERT` は未決 |
+| 文字キー＋修飾 | `charactersIgnoringModifiers` | `ToUnicodeEx`（Shift だけ立てた状態）で基の文字を得る |
+| 前置きの後の IME 迂回 | 英字配列で物理キーを直す | `VK_PROCESSKEY` → `ImmGetVirtualKey`、英字配列の HKL で `ToUnicodeEx` |
+| M-x 中の英字入力 | 入力ソースを英字に切り替え・戻す | IME を閉じる（IMM `ImmSetOpenStatus`／TSF の OPENCLOSE 区画）・戻す |
+| 変換中 | 全キーを IME へ | 同じ（`WM_IME_COMPOSITION` 中は全キーを IME へ） |
+| 確定文字列 | `insertText` → §2.4 | `WM_IME_COMPOSITION`（`GCS_RESULTSTR`）／`WM_CHAR` → §2.4。サロゲートペアは 1 文字にまとめてから渡す |
+
+---
+
+## 10. 気になる点（実装の観察。仕様としては実装どおりを正とする）
+
+- `ESC` の後に `C-M-…` のキーが来ると `M-C-M-…` という名前になり、どこにも当たらない（Emacs なら `C-M-…` のまま）。
+- `ESC ESC` は `ESC ESC is undefined`（Emacs の `ESC ESC ESC`〈keyboard-escape-quit〉は無い）。
+- 前置きの途中の `C-g` は `… is undefined` とビープになる（Emacs は静かに `Quit`）。
+- `describe-key`（`<f1> k`）は ESC を Meta に変えず、ミニバッファ・端末のキーマップも見ない。`ESC x` を尋ねると `ESC` で答えが出る。
+- 割り当ての側で `M-C-` を `C-M-` に直さない。`nem.bindKey("M-C-s", …)` は黙って効かない割り当てになる。
+- 前置きの途中に、メニューに無い ⌘ の組（例 ⌘K）を押すと、⌘ を無視して英字配列の文字（`k`）として前置きに続く（macOS で `bypassIME` が ⌘ を見ていないため。メニューにある ⌘ の組はメニューが先に取る）。
+- Option を常に Meta にするため、Option でしか打てない文字（配列によっては `\` など）を打つ手段が無い可能性がある（未確認）。

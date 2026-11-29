@@ -45,11 +45,11 @@
     },
     {
       "call" : "buffer-string",
-      "expect" : "\nworld"
+      "expect" : "hello\nworld"
     },
     {
       "call" : "point",
-      "expect" : 1
+      "expect" : 6
     },
     {
       "call" : "end-of-buffer"
@@ -59,11 +59,11 @@
     },
     {
       "call" : "buffer-string",
-      "expect" : "\nworld\n"
+      "expect" : "hello\nworldhello\n"
     },
     {
       "call" : "point",
-      "expect" : 7
+      "expect" : 17
     }
   ]
 }

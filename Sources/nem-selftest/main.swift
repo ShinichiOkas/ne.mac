@@ -1890,6 +1890,20 @@ do {
     } catch { check(false, "socket start: \(error)") }
 }
 
+// MARK: 外から読むだけのコマンドを呼んでも、kill の結合・取り消しの単位を切らない
+do {
+    let e = fresh()
+    e.insertText("hello"); e.handleKey("RET"); e.insertText("world")
+    e.feedKeys("M-< C-k")
+    _ = try? e.call("buffer-string"); _ = try? e.call("point")
+    e.feedKeys("C-k")
+    e.feedKeys("C-y")
+    check(e.currentBuffer.string == "hello\nworld", "external reads keep the kill chain (\(e.currentBuffer.string.debugDescription))")
+    e.feedKeys("M->"); e.insertText("a"); _ = try? e.call("buffer-info"); e.insertText("b")
+    e.feedKeys("C-/")
+    check(e.currentBuffer.string == "hello\nworld", "external reads keep the typing undo unit")
+}
+
 // MARK: 外から・AI から sleep-for しても、待つあいだタイマーが動く（nem を止めない）
 do {
     let e = Editor()

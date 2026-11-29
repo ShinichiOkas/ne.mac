@@ -1,0 +1,590 @@
+# データモデル
+
+この章は、nem の中にある「もの」と、その振る舞いを定める。バッファ・位置・mark と領域・kill ring・取り消し・窓・フレーム・ミニバッファ・エコー領域・レジスタ・前置引数、そして部分編集の考え方。
+
+規範の強さ: **必須**（揃えないと互換が壊れる）／**推奨**（揃えるのが望ましい）／**固有**（OS ごとに違ってよい。Windows の案を添える）。
+コマンドの名前・引数・戻り値の一覧は [generated/commands.md](generated/commands.md)。コマンドの仕組み（引数の検査・call と run・マクロ）は [commands.md](commands.md)。
+
+---
+
+## 1. 全体の形
+
+（根拠: Sources/NemCore/Editor.swift・Buffer.swift・Window.swift・Frames.swift）
+
+```
+Editor（1 つ）
+ ├── buffers: [Buffer]            … 開いているバッファ（最近使った順。§2.4）
+ ├── frames: [Frame]              … フレーム（OS の窓 1 つ）。currentFrame を 1 つ選ぶ
+ │     ├── layout: Layout          … 窓の並びの木（葉が Window）
+ │     └── selectedWindow          … そのフレームで選んでいる窓
+ ├── ミニバッファ（Buffer " *Minibuf*" と専用の Window。全体で 1 つ）
+ ├── echo                         … エコー領域の文言（1 つ）
+ ├── killRing: [String]
+ ├── registers: {1 文字: 中身}
+ ├── commands / options / modes / keymaps（commands.md・options-modes.md・keys.md）
+ └── マクロ・履歴・前置引数の状態
+```
+
+- **必須**: 「いまのバッファ」は「いまのフレームの選んでいる窓のバッファ」である。窓を選ばずにバッファだけを切り替える状態は無い（Emacs の `set-buffer` に当たる、表示と別の「いまのバッファ」は持たない）。
+- **必須**: ミニバッファは全体で 1 つ。同時に二つは開かない（§9.1）。
+- 参考: nem.mac は `Editor` に状態を集め、表示側（AppKit）はそれを読むだけ。中核（NemCore）は AppKit に依存しない。nem.win も中核を UI から切り離すと、selftest と同じ台本で確かめやすい。
+
+---
+
+## 2. バッファ
+
+### 2.1 バッファの持つもの
+
+（根拠: Sources/NemCore/Buffer.swift）
+
+| 項目 | 意味 | 外から見える所 |
+|---|---|---|
+| `name` | 名前（一意） | `buffer-name`・`buffer-list`・`buffer-info` の `name` |
+| `file` | 結び付いたファイルの絶対パス（無ければ null） | `buffer-info` の `file` |
+| `modified` | 変更の印 | `buffer-info` の `modified`・モードライン |
+| `readOnly` | 読み取り専用 | モードラインの `%%`・編集コマンドの拒否 |
+| `defaultDirectory` | カレントディレクトリ | `pwd`・相対パスの解決 |
+| 本文 | 文字の列（§3） | `buffer-string` ほか |
+| `point` | 窓に出ていないときのポイント | 窓に出したときの初期位置（§7.2） |
+| `mark`・`markActive` | マークと、領域が有効か | `region`・`buffer-info` の `mark` |
+| `majorMode`・`minorModes`・バッファごとの設定値 | モード（options-modes.md） | `mode-info` |
+| `coding` | 文字コードと改行（files-state.md） | `describe-coding-system` |
+| 取り消しの記録 | §6 | `undo` |
+
+### 2.2 名前の規則
+
+（根拠: Sources/NemCore/Editor.swift `uniqueBufferName`・`createBuffer`・`findFile`、Builtins.swift `switch-to-buffer`・`save-buffer`・`write-file`）
+
+- **必須**: バッファの名前は全体で一意。同じ名前で作ろうとすると、`<2>`・`<3>` … を付ける。付ける番号は **2 から数えて最初に空いているもの**。
+
+  ```
+  既にある: "main.c"            → 新しく作る "main.c" は "main.c<2>"
+  既にある: "main.c" "main.c<2>" → "main.c<3>"
+  既にある: "main.c" "main.c<3>" → "main.c<2>"（空いている最小）
+  ```
+
+- **必須**: ファイルを開いたバッファの名前は、ファイル名（パスの最後の部分）。同名のファイルを別のディレクトリから開くと `<2>` が付く。ディレクトリ名を付ける（uniquify）方式は使わない。
+- **必須**: 同じファイル（パスを標準化して同じ）を二度開くと、新しいバッファは作らず、既にあるバッファを返す。
+- **必須**: `save-buffer {path}`（ファイルの無いバッファ）と `write-file {path}` は、バッファの名前を新しいファイル名に変える（他と重なれば `<2>` を付ける）。名前が既にファイル名と同じなら変えない。
+- **必須**: `switch-to-buffer {name}` は、その名前のバッファが無ければ**その名前で**新しく作る（`<2>` は付かない。無いから作るので重ならない）。
+- **必須**: 名前が `*` で始まり `*` で終わるバッファは、nem が作る特別なバッファ（一覧・出力・説明）。ファイルとは結び付かない。名前が空白で始まるバッファ（` *Minibuf*`）は内部用で、`buffer-list` に出ない。
+- nem.mac が作る特別なバッファの名前（**必須**: 同じ名前にする。コマンドや JS が名前で探すため）:
+
+  | 名前 | 作るもの | モード |
+  |---|---|---|
+  | `*scratch*` | 起動時・最後のバッファを閉じたとき | fundamental-mode |
+  | `*Help*` | describe-* など | help-mode（読み取り専用） |
+  | `*Apropos*` | apropos-command | help-mode |
+  | `*Completions*` | ミニバッファの補完の一覧 | completion-list-mode（読み取り専用） |
+  | `*Buffer List*` | list-buffers | special-mode |
+  | `*compilation*` | compile | compilation-mode |
+  | `*grep*` | grep | grep-mode |
+  | `*Shell Command Output*`・`*Async Shell Command*` | shell-command | （features.md） |
+  | `*terminal*`・`*shell*`・`*<コマンド名>*` | terminal・shell | 端末（terminal.md） |
+  | `*Customize*`・`*Customize Group: G*`・`*Customize Option: O*` | customize | customize-mode |
+  | `*AI*`・`*LLM Models*` | M-x ai・llm-list-models | （ai.md） |
+  | `*nem Survival Card*` | help-with-tutorial | （features.md） |
+
+- **推奨**: `*Messages*`（メッセージの記録）は nem.mac には**無い**。nem.win も作らない（作るなら両方で決める。未決）。
+
+### 2.3 起動時のバッファ
+
+（根拠: Sources/NemCore/Editor.swift `init`）
+
+- **必須**: 起動時は `*scratch*` が 1 つだけあり、窓 1 つ・フレーム 1 つでそれを出す。
+- **推奨**: `*scratch*` の初期の本文は次の 3 行（最後は空行）。ポイントは末尾。変更の印は立たず、取り消しの記録も空。
+
+  ```
+  // nem — macOS ネイティブの Emacs 系エディタ
+  // M-x でコマンド、M-: で JavaScript を評価します。
+
+  ```
+  nem.win では 1 行目の「macOS」を「Windows」に変えてよい（**固有**）。
+
+### 2.4 バッファの順序（最近使った順）
+
+（根拠: Sources/NemCore/Editor.swift `createBuffer`・`switchTo`・`otherBuffer`・`buryBuffer`・`killBuffer`）
+
+- **必須**: `buffers` は「古い順」に並ぶ。**末尾が最も最近使ったもの**。
+  - 作ったバッファは末尾に足す。
+  - `switch-to-buffer`・`find-file` などで窓に出すと、そのバッファを末尾へ移す。
+  - `quit-window` などで「埋める」（bury）と先頭へ移す。
+- **必須**: `buffer-list` はこの順のまま返す（先頭が最も古い）。
+- **必須**: `C-x b` の既定（`otherBuffer`）は、**いまのフレームのどの窓にも出ていない**バッファのうち最も最近のもの。全部出ていれば、いまのバッファ以外で最も最近のもの。
+
+### 2.5 バッファを閉じる
+
+（根拠: Sources/NemCore/Editor.swift `killBuffer`、Builtins.swift `kill-buffer`）
+
+- **必須**: `kill-buffer {name}` は名前で閉じる。省略でいまのバッファ。無い名前は誤り `No such buffer: <name>`。
+- **必須**: 閉じたバッファを出していた窓（**すべてのフレーム**の窓）は、残ったバッファのうち最も最近のものを出す。
+- **必須**: 最後のバッファを閉じたら、空の `*scratch*` を作る（バッファが 0 個の状態は無い）。
+- **必須**: 端末のバッファを閉じると、端末のプロセスも終える。
+- **推奨**: 変更のあるバッファを閉じるときに確かめない（nem.mac の現状。Emacs は確かめる）。→ 未決（揃える方向は nem.mac で決める）。
+
+### 2.6 変更の印
+
+（根拠: Sources/NemCore/Buffer.swift `insert`・`delete`・`setText`、Editor.swift `save`、nem/FrameView.swift のモードライン）
+
+- **必須**: 文字の挿入・削除で `modified` が立つ。保存（`save-buffer`・`write-file`）で下りる。読み直し（`revert-buffer`）でも下りる。
+- **必須**: 取り消しで元の本文に戻っても `modified` は**下りない**（nem.mac の現状。Emacs は下ろす）。→ 気になる点として報告済み。揃えるのは現状の方。
+- **必須**: 色付け（文字の見た目）を変えても `modified` は立たない。
+- **必須**: nem 自身が中身を作る特別なバッファ（`*Help*` など）は、作り直すたびに `modified` を下ろす。
+- **推奨**: モードラインの印は Emacs と同じ 2 文字: 書けるバッファは `--`（変更なし）・`**`（変更あり）、読み取り専用は `%%`・`%*`。端末のバッファは読み取り専用でも `--`／`**` の側で出す。
+- **必須**: `save-buffer` を変更の無いファイルのバッファで呼ぶと、書かずに `(No changes need to be saved)` を出して終わる。
+
+### 2.7 読み取り専用
+
+（根拠: Sources/NemCore/CommandSystem.swift `modifyingCommands`・`execute`、ModeBasics.swift `read-only-mode`、Modes.swift `setMajorMode`）
+
+- **必須**: 読み取り専用のバッファでは、本文を書き換えるコマンドを誤り `Buffer is read-only: <バッファ名>` で拒む。どのコマンドを拒むかは [commands.md §7](commands.md#7-読み取り専用のバッファで拒むコマンド)。
+- **必須**: `read-only-mode`（`C-x C-q`）はバッファの読み取り専用を入り切りするマイナーモード。メッセージは `Buffer is read-only`／`Buffer is writable`。端末のバッファでは誤り（端末は `C-c C-j`／`C-c C-k` で切り替える）。
+- **必須**: 親をたどって `special-mode` に属するメジャーモード（help・completion-list・dired・compilation・customize・grep など）にすると、バッファは読み取り専用になる。
+- **必須**: 読み取り専用はコマンドの口で効く。nem 自身がバッファの中身を作り直す処理（`*Help*` を書く・Dired を読み直す）は読み取り専用でも書ける。
+- **必須**: 読み取り専用のバッファでも、ポイントの移動・マーク・`kill-ring-save`（コピー）・検索はできる。
+
+### 2.8 カレントディレクトリ（default-directory）
+
+（根拠: Sources/NemCore/Buffer.swift `defaultDirectory`・`setFile`、Editor.swift `createBuffer`、Builtins.swift `expandPath`・`defaultDirectory()`・`cd`・`pwd`・`workingBuffer`）
+
+- **必須**: バッファごとに持つ。値は**絶対パス・末尾の区切りなし**（例 `/Users/a/src`。ルートだけは `/`）。
+- **必須**: 初期値（起動時の `*scratch*`）はプロセスのカレントディレクトリ。ただしそれがルート `/`（Finder から起動したとき）ならホームディレクトリ。
+  - **固有**: Windows では「プロセスのカレントディレクトリが `C:\Windows\System32` などシステムの場所、またはドライブのルートならホーム（`%USERPROFILE%`）」とするのが案。
+- **必須**: 新しく作るバッファは、そのとき「使っているバッファ」（下）のディレクトリを受け継ぐ。
+- **必須**: ファイルを結び付けた（開いた・別名で保存した）バッファは、ファイルのあるディレクトリになる。
+- **必須**: `cd {directory}` で変える。`~` と相対パス（いまのディレクトリから）を受ける。ディレクトリでなければ誤り `<入力> is not a directory`。戻り値は新しいディレクトリの絶対パス。`pwd` は今の値を返す。どちらもエコー領域に `Directory ~/src/` の形（`~` で縮め、末尾に `/`）で出す。
+- **必須**: 相対パスの解決（`find-file` ほか、パスを受けるすべてのコマンド）は、`~` を展開し、相対ならこのディレクトリから解き、`.`・`..` を畳む。
+- **必須**: 「使っているバッファ」（working buffer）: ミニバッファに居るときは、ミニバッファを開いた窓のバッファ。それ以外はいまのバッファ。ディレクトリの基準・補完の基準はこれを使う。
+- **必須**: `C-x C-f` などのミニバッファの初期値は、このディレクトリを `~` で縮め、末尾に `/` を付けたもの（例 `~/src/`）。
+  - **固有**: Windows でのパスの区切り（`\` か `/` か）・`~` の扱い・ドライブ名は platform.md で決める（未決）。
+
+---
+
+## 3. 位置（point の単位）
+
+（根拠: Sources/NemCore/Buffer.swift、RegexSearch.swift `RegexText`、nem-selftest「grapheme units」）
+
+### 3.1 単位は書記素（grapheme cluster）
+
+- **必須**: バッファの中の位置は **書記素（拡張書記素クラスタ。Swift の `Character`）単位の 0 始まりの整数**。UTF-16 の番号でも、Unicode のコードポイントの番号でもない。
+  - 位置 0 は先頭の文字の前。位置 `size` は末尾の文字の後ろ。
+  - `buffer-info` の `size`・`buffer-list` の `size` も書記素の数。
+- 例（nem-selftest で確かめている）:
+
+  ```
+  本文 "日本語\n🇯🇵x"
+    → 書記素の数 6: 日 / 本 / 語 / \n / 🇯🇵 / x
+    （UTF-16 では 9、コードポイントでは 7）
+  ```
+
+  | 文字 | 書記素 | UTF-16 | 備考 |
+  |---|---|---|---|
+  | `a` | 1 | 1 | |
+  | `あ` | 1 | 1 | |
+  | `𠮷` | 1 | 2 | サロゲートペア |
+  | `🇯🇵` | 1 | 4 | 国旗（2 コードポイント） |
+  | `é`（e + 結合アクセント） | 1 | 2 | 結合文字 |
+  | `👨‍👩‍👧` | 1 | 8 | ZWJ の連結 |
+
+- **必須**: すべてのコマンドの引数・戻り値の位置（`goto-char {position}`・`point`・`region` の `start`/`end`・`buffer-substring {start,end}`・`delete-region`・`set-mark {position}`・検索の戻り値・`window-list` の `point`）はこの単位。
+- **必須**: 正規表現の検索は内部で UTF-16 などに変換してよいが、受け渡す位置は書記素の番号に直す。一致の端が書記素の途中に落ちたら、**次の書記素の頭**に寄せる。
+- **固有（参考）**: Windows の文字列は UTF-16。nem.win は書記素の境界を自分で数える必要がある（ICU の `ubrk`、Windows 10 以降の `icu.dll`、または Unicode の UAX #29 の実装）。書記素の規則の版の差（新しい絵文字など）で数が食い違うことはありうる（未決: どの Unicode 版に揃えるか）。
+
+### 3.2 範囲の外の位置
+
+（根拠: Sources/NemCore/Window.swift `goto`、Buffer.swift `clamp`、Builtins.swift `checkedRange`・`moveChars`）
+
+- **必須**: ポイントを動かす指定（`goto-char`・`set-mark`）は、範囲の外を誤りにせず `0…size` に丸める。`goto-char {position: 999}` は末尾へ移り、戻り値は丸めた位置。
+- **必須**: 範囲を読む・消す指定（`buffer-substring`・`delete-region`）は、どちらかの端が `0…size` の外なら誤り `範囲がバッファの外です: <start>..<end>（長さ <size>）`。`start > end` は入れ替えて受ける。
+- **必須**: `forward-char`・`backward-char` は、端を越えると**端まで動いてから**誤り `End of buffer`／`Beginning of buffer` を返す（Emacs と同じ）。
+
+### 3.3 行と桁
+
+（根拠: Sources/NemCore/Buffer.swift `line(of:)`・`lineStart`・`lineEnd`・`column(of:)`、Builtins.swift `buffer-info`・`goto-line`、PartialEdit.swift `buffer-lines`）
+
+- **必須**: バッファの中の改行は常に LF（`\n`）1 文字。CRLF のファイルは読むときに LF にし、書くときに戻す（files-state.md）。
+- **必須**: 行は `\n` で区切る。`\n` は前の行に属する。行の数は「`\n` の数 + 1」（空のバッファは 1 行、`"a\n"` は 2 行）。
+- **必須**: 外に見せる**行番号は 1 始まり**（`buffer-info` の `line`・`goto-line {line}`・`buffer-lines` と `search-lines` の行番号・`apply-patch` の `@@` の番号）。
+- **必須**: **桁は 0 始まり**の書記素の数（`buffer-info` の `column`）。タブも全角も 1 と数える（表示の幅ではない）。
+- **必須**: 上下の移動（`next-line`・`previous-line`）は桁（書記素の数）を保つ。短い行を通っても、続けて上下するあいだは元の桁（goal column）を覚えておく。上下以外のコマンドを挟むと忘れる。
+- **必須**: `goto-line {line}` は、`1…行数` に丸めてその行の頭へ移る。戻り値は移った位置。
+
+### 3.4 語
+
+（根拠: Sources/NemCore/Commands.swift `isWordChar`・`forwardWord`・`backwardWord`）
+
+- **必須**: 語の文字は「Unicode の文字（L*）・数字（N*）・`_`」。それ以外（空白・記号・句読点）は語の区切り。
+- **必須**: `forward-word` は語でない文字を飛ばし、続く語の終わりへ。`backward-word` はその逆。日本語は漢字・かなも語の文字なので、句読点か空白までが 1 語になる（形態素では区切らない）。
+
+### 3.5 目印（marker）
+
+（根拠: Sources/NemCore/Buffer.swift `Marker`・`insert`・`delete`）
+
+- **必須**: ポイント・マーク・レジスタの位置・応答待ちの範囲は、編集に追従する目印で持つ。
+  - 目印より前で挿入すると、挿入した分だけ後ろへずれる。
+  - ちょうど目印の位置に挿入したときは、**ずれない**（既定）。ずれる種類（insertion-type）も持てる。
+  - 削除した範囲の中にあった目印は、範囲の頭に寄る。
+- 例: 同じバッファを 2 つの窓に出し、片方で先頭に `X` を挿入すると、もう片方の窓のポイントも 1 後ろへずれる（nem-selftest「other window point shifts with insertion」）。
+
+---
+
+## 4. mark と領域
+
+（根拠: Sources/NemCore/Builtins.swift、Commands.swift `regionRange`、CommandSystem.swift `execute`、EditingExtras.swift、QueryReplace.swift）
+
+### 4.1 持ち方
+
+- **必須**: マークはバッファごとに 1 つ（窓ごとではない）。マークの履歴（mark ring）は無い。
+- **必須**: 領域はポイントとマークの間。`start = min(point, mark)`・`end = max(point, mark)`。
+- **必須**: 領域が「有効」（`markActive`、強調して見せる）かどうかを別に持つ。**transient-mark-mode は常に入っている**（切る設定は無い）。
+
+### 4.2 マークを置くもの
+
+| コマンド | マーク | 有効になるか |
+|---|---|---|
+| `set-mark-command`（`C-SPC`・`C-@`） | ポイント | なる。`Mark set` を出す |
+| `set-mark {position}` | 指定の位置 | なる |
+| `exchange-point-and-mark`（`C-x C-x`） | 入れ替え | なる。マークが無ければ誤り `No mark set in this buffer` |
+| `mark-whole-buffer`（`C-x h`） | 末尾（ポイントは先頭） | なる |
+| `mark-paragraph`（`M-h`） | 段落の後ろ | なる |
+| `beginning-of-buffer`・`end-of-buffer` | 動く前の位置 | ならない |
+| `search-forward` ほか検索 | 動く前の位置 | ならない |
+| インクリメンタル検索を抜けたとき（動いていれば） | 検索を始めた位置 | ならない。`Mark saved where search started` |
+| `yank` | 貼った文字列の頭 | ならない |
+| `insert-register` | 入れた文字列の後ろ（ポイントは頭） | ならない |
+
+- **推奨**: `C-u C-SPC`（マークへ戻る）は無い。`set-mark-command` は前置引数を見ない（未決）。
+
+### 4.3 領域が有効でなくなる条件（必須）
+
+次のどれかで `markActive` が下りる。マーク自体は残る。
+
+1. コマンドの実行で**いまのバッファの本文が変わった**とき（どのコマンドでも。JS で定義したコマンドも）。ただし `set-mark-command`・`exchange-point-and-mark` と、端末のバッファは除く。
+2. 次のコマンドを実行したとき（本文が変わらなくても）: `self-insert-command`・`newline`・`delete-char`・`delete-backward-char`・`yank`・`insert`・`kill-line`・`kill-word`・`backward-kill-word`・`undo`・`open-line`・`delete-region`。
+3. `kill-region`・`kill-ring-save`・`copy-to-register`・`keyboard-quit`（`C-g`）。
+4. `query-replace` を始めたとき（領域が有効なら、その範囲に限ってから下ろす）。
+5. `llm`・`siri` で領域を渡したとき。
+
+- **必須**: 移動（`C-f`・`C-n`・`M-f`・検索など）では下りない。領域は広がる・縮むだけ。
+- **必須**: Shift を押しながらの移動で領域を作る（shift-select）は nem.mac に**無い**。
+
+### 4.4 領域を使うコマンドと「有効か」
+
+- **必須**: `kill-region`（`C-w`）・`kill-ring-save`（`M-w`）・`copy-to-register`・`llm`・`siri`・`shell-command-on-region` は、**マークがあれば有効でなくても**領域を使う（Emacs の `mark-even-if-inactive` が t と同じ）。マークが無ければ誤り `The mark is not set now, so there is no region`。
+- **必須**: `query-replace` は、領域が**有効なときだけ**その中に限る。有効でなければポイントから末尾まで。
+- **必須**: `region` コマンドはマークがあれば `{start, end, text, active}` を返し（`active` が有効か）、マークが無ければ `null`。使う側（AI など）は `active` を見て「利用者が選んでいる範囲か」を判断する。
+
+---
+
+## 5. kill ring
+
+（根拠: Sources/NemCore/Commands.swift `kill`、Builtins.swift `yank`・`kill-*`、EditingExtras.swift `yank-pop`、nem/AppDelegate.swift のクリップボード）
+
+### 5.1 入れ方と結合
+
+- **必須**: 切り取り・コピーした文字列を kill ring の末尾（最新）に足す。上限は **60 個**。超えたら最も古いものを捨てる。
+- **必須**: **直前のコマンド**が `kill-line`・`kill-region`・`kill-word`・`backward-kill-word` のどれかなら、新しい文字列を足さずに最新の要素へつなぐ（連続 kill の結合）。
+  - `backward-kill-word` は前へつなぐ（`新しい + 既存`）。それ以外は後ろへつなぐ（`既存 + 新しい`）。
+  - 例: `C-k C-k C-k` は 3 行分が 1 つの要素になり、`C-y` 1 回で戻る。
+  - `kill-ring-save`（`M-w`）も、直前が上の 4 つなら最新の要素へつなぐ。`M-w` 自身は「直前」として数えない（`M-w M-w` はつながない）。
+- **必須**: 「直前のコマンド」は、いちばん外側で実行されたコマンドの名前（`lastCommand`）。`C-u`・`M-数字`・`M--`・`C-g` は直前のコマンドを変えない。マクロの再生の中で呼ばれたコマンドも変えない（[commands.md §9.5](commands.md#95-再生)）。
+- **推奨**: `kill-line` の範囲: 行末まで。ポイントが行末なら改行 1 文字。`count` を与えると count 行を改行ごと（負なら前の行）。末尾では誤り `End of buffer`。
+
+### 5.2 貼る（yank）と入れ替え（yank-pop）
+
+- **必須**: `yank`（`C-y`）は最新の要素をポイントに挿入し、マークを挿入の頭に置く（有効にはしない）。ポイントは挿入の後ろ。kill ring が空なら誤り `Kill ring is empty`。
+- **必須**: `yank-pop`（`M-y`）は、直前のコマンドが `yank` か `yank-pop` のときだけ動く。直前に貼った範囲を、kill ring の一つ古い要素で置き換える。古い端まで行ったら最新へ回る（輪）。`count` で飛ばす数を変え、負なら新しい方へ。そうでなければ誤り `Previous command was not a yank`。
+- **必須**: 端末のバッファ（char モード）での `yank` は、端末へ貼る（`terminal-paste`）。
+
+### 5.3 クリップボードとの連携
+
+- **必須**: kill ring に入れる（結合を含む）たびに、**最新の要素の全体**を OS のクリップボードに書く。
+- **必須**: `yank` の前に OS のクリップボードを読み、**空でなく**、かつ**最後に nem が書いた／読んだ文字列と違えば**、それを kill ring の最新として足してから貼る（他のアプリでコピーしたものが `C-y` で貼れる）。
+- **必須**: 同じ文字列を二度足さないために「最後に書いた／読んだクリップボードの文字列」を覚えておく。
+- **固有**: クリップボードの API。Windows は `CF_UNICODETEXT`（platform.md）。文字列は書記素を壊さずにそのまま渡す。改行は nem の中では LF、Windows のクリップボードへは CRLF で書き、読むときは LF に直すのが案（未決）。
+
+---
+
+## 6. 取り消し（undo）
+
+（根拠: Sources/NemCore/Buffer.swift `UndoRecord`・`undoBoundary`・`undoOnce`、CommandSystem.swift `execute`、Builtins.swift `undo`、PartialEdit.swift、Commands.swift `replaceRegionWithAssistant`）
+
+### 6.1 記録と区切り
+
+- **必須**: 取り消しの記録はバッファごと。挿入と削除を 1 件ずつ記録し、その間に「区切り」を入れる。区切りから区切りまでが**取り消し 1 回分**。
+- **必須**: コマンドを実行する前に、いまのバッファに区切りを入れる。したがって**コマンド 1 回が取り消し 1 回**。
+  - 例外（連続入力の結合）: `self-insert-command`・`delete-char`・`delete-backward-char` は、**直前のコマンドが同じ名前**なら区切りを入れない。続けて打った文字・続けて消した文字は 1 回でまとめて戻る。結合する数に上限は無い（Emacs は 20 文字で切る。nem は切らない）。
+  - 例: `hello` と打って `C-/` → `hello` が全部消える。`DEL DEL` の後の `C-x u` → 2 文字とも戻る（nem-selftest「undo DELs」）。
+  - 文字を打ってから `DEL` を押すと、名前が違うので別の回になる。
+- **必須**: コマンドの外から来る書き換え（AI の応答の置き換え・`apply-patch`・`replace-text`）は、前後に区切りを入れて**1 回で戻せる**ようにする。
+- **必須**: 本文の全体の置き換え（ファイルを読み直す・特別なバッファを作り直す）は記録を捨てる。新しく開いたファイル・新しいバッファの記録は空。
+- **必須**: 端末のバッファの書き換え（画面の写し）は記録しない。
+
+### 6.2 取り消す
+
+- **必須**: `undo`（`C-/`・`C-_`・`C-x u`）は直近の 1 回分を戻し、ポイントを戻した所に置く（挿入を消したならその位置、削除を戻したなら戻した文字列の後ろ）。`count` 回くり返す。記録が尽きたら誤り `No further undo information`。
+- **必須**: 取り消しそのものは記録しない。続けて `undo` すると、さらに古い回へ戻っていく。**「取り消しの取り消し」（Emacs の undo の連鎖）と `redo` は無い**（`redo` は未実装）。
+- **必須**: 取り消しは読み取り専用のバッファでは拒む。
+- **必須**: 取り消しで元に戻っても変更の印は下りない（§2.6）。
+
+---
+
+## 7. 窓（window）
+
+（根拠: Sources/NemCore/Window.swift、Editor.swift `splitWindow`・`deleteWindow`・`deleteOtherWindows`・`otherWindow`、Builtins.swift）
+
+### 7.1 窓の並び
+
+- **必須**: 窓の並びは木。葉が窓、節が「上下に積む（stacked）」か「左右に並べる（sideBySide）」の分割。
+- **必須**: `split-window-below`（`C-x 2`）は、いまの窓を「上: いまの窓・下: 新しい窓」の上下分割に置き換える。`split-window-right`（`C-x 3`）は「左: いまの窓・右: 新しい窓」。
+  - 新しい窓は同じバッファを、同じポイントで出す。
+  - **選んでいる窓は元の窓のまま**（新しい窓へは移らない）。
+  - 分割は葉を 2 つの子を持つ節に置き換える（同じ向きの分割を重ねても平らにしない）。大きさは子の数で等分。
+- **必須**: 窓の順序（`other-window` の回る順・`window-list` の `index`）は、木を左（上）から深さ優先でたどった順。
+- **必須**: `delete-window`（`C-x 0`）は選んでいる窓を閉じ、同じ番号（無ければ最後）の窓を選ぶ。最後の 1 つは閉じられず、誤り `Attempt to delete minibuffer or sole ordinary window`。
+- **必須**: `delete-other-windows`（`C-x 1`）は選んでいる窓だけを残す。
+- **必須**: 窓の並びはフレームごと。`window-list` はいまのフレームの窓だけを返す。
+- **固有**: 窓の大きさ（画素）・境界線の描き方・ドラッグで大きさを変えるか。nem.mac は等分で、利用者が大きさを変える手段は無い。
+
+### 7.2 窓ごとのポイント
+
+- **必須**: ポイントは**窓ごと**に持つ。同じバッファを 2 つの窓に出すと、それぞれのポイントは別に動く（どちらも編集に追従する。§3.5）。
+- **必須**: 窓のバッファを替えるとき、それまでのバッファに「窓のポイント」を書き戻す（バッファの `point`）。窓に出すバッファのポイントはそのバッファの `point` から始める。
+- **必須**: 窓は「表示の先頭行」を持ち、ポイントが見えなくなったらポイントの行が中央に来るように先頭行を動かす。バッファを替えた直後も中央に寄せる。
+- **推奨**: `scroll-up-command`（`C-v`）・`scroll-down-command`（`M-v`）は、`lines` を省くと「見えている行数 − 2」行（最低 1）動かす。ポイントが画面の外に出たら、画面の端の行の頭へ動かす。`recenter-top-bottom`（`C-l`）は次の描画でポイントの行を中央にする（上・下へ回す Emacs の動きは無い）。
+
+### 7.3 選ぶ・回る
+
+- **必須**: `other-window {count}`（`C-x o`）は窓の順序で count 個先の窓を選ぶ（負なら前、輪になる）。**ミニバッファが開いているときは、ミニバッファの窓も輪に入る**（最後）。
+- **必須**: ミニバッファにいる間にマウスなどで別の窓を選ぶと、ミニバッファを閉じたときに戻る窓がその窓になる。
+
+---
+
+## 8. フレーム（C-x 5）
+
+（根拠: Sources/NemCore/Frames.swift、Editor.swift）
+
+- **必須**: フレームは OS の窓 1 つ。窓の並びと選んでいる窓をフレームごとに持つ。バッファ・kill ring・ミニバッファの履歴・レジスタは全体で共有する。
+- **必須**: フレームの番号（`id`）は起動からの通し番号（1 から）。閉じても番号は詰めない。
+- **必須**: いまのフレームは 1 つ。OS の窓に焦点が移ったら、そのフレームをいまのフレームにする（表示側が呼ぶ）。そのとき:
+  - 別のフレームで開いていたミニバッファは中止する（`Quit`）。
+  - インクリメンタル検索は抜ける。
+  - 打ちかけのキー列（`C-x` の後など）は捨てる。
+- **必須**: 新しいフレームを作るとき、ミニバッファが開いていれば中止する。
+- **必須**: コマンド:
+
+  | コマンド | キー | 振る舞い |
+  |---|---|---|
+  | `make-frame` | `C-x 5 2` | いまのバッファを出す新しいフレームを作って選ぶ。戻り値はフレームの数 |
+  | `delete-frame` | `C-x 5 0` | いまのフレームを閉じる。最後の 1 つは誤り `Attempt to delete the sole visible or iconified frame`。閉じたら同じ番号（無ければ最後）のフレームを選んで前に出す |
+  | `delete-other-frames` | `C-x 5 1` | いまのフレームだけを残す |
+  | `other-frame {count}` | `C-x 5 o` | フレームの並び（作った順）で count 個先へ。前に出す |
+  | `find-file-other-frame {path}` | `C-x 5 f`・`C-x 5 C-f` | 新しいフレームで開く（ディレクトリなら Dired） |
+  | `switch-to-buffer-other-frame {name}` | `C-x 5 b` | 新しいフレームでバッファを出す（無ければ作る） |
+  | `dired-other-frame {directory}` | `C-x 5 d` | 新しいフレームで Dired |
+  | `frame-list` | | `[{id, buffer, windows, selected}]`（commands.md §11） |
+
+- **必須**: OS の窓を閉じるボタンで閉じたとき、フレームが 2 つ以上なら `delete-frame` と同じに扱う。最後の 1 つなら `save-buffers-kill-terminal`（`C-x C-c`。未保存のファイルがあれば確かめてから終了）を対話で呼ぶ（根拠: Sources/nem/AppDelegate.swift `windowShouldClose`）。
+
+---
+
+## 9. ミニバッファ
+
+（根拠: Sources/NemCore/Editor.swift `readString`・`exitMinibuffer`、Completion.swift、MinibufferHistory.swift、Builtins.swift）
+
+### 9.1 読み込み
+
+- **必須**: ミニバッファは文字列を 1 つ読む場所。開くときに「プロンプト・初期値・伏せ字か・補完の表・履歴の名前」を決める。
+- **必須**: 開くと、ミニバッファの窓を選ぶ。ポイントは初期値の後ろ。開いたフレームと、開く前に選んでいた窓を覚えておく。
+- **必須**: **入れ子は無い**。開いている間に別のコマンドがミニバッファを使おうとすると誤り `Command attempted to use minibuffer while in minibuffer`。
+- **必須**: `RET`（`exit-minibuffer`。`C-m`・`C-j` も）で確定し、`C-g` で中止する（エコー領域に `Quit`）。どちらでも、開く前の窓（その窓が無くなっていればフレームの最初の窓）へ戻ってから、確定なら続きの処理を呼ぶ。
+- **必須**: ミニバッファの中でも普通の編集キー（`C-a`・`C-k`・`C-y` など）が効く。ミニバッファの割り当て（`RET`・`TAB`・`SPC`・`M-p` など。keys.md）を先に引く。
+- **必須**: 伏せ字の入力（API キーなど）は表示で文字を隠し、履歴に入れない。
+- **固有**: ミニバッファの見た目（窓の下の 1 行か、浮かぶ入力欄か）。nem.mac はフレームの下の 1 行。
+- **推奨**: コマンド名を読む間（`M-x`）は入力ソースを英字に切り替える（IME を切る。keys.md）。
+
+### 9.2 補完（TAB・SPC・?）
+
+- **必須**: 補完の候補は**前方一致**で絞る。並べ替えて重複を除く。ファイル名は大文字・小文字を区別しない（**固有**: macOS・Windows ともに既定のファイルシステムが区別しないので、両方とも区別しないでよい）。
+- **必須**: 補完の表の種類と性質:
+
+  | 表 | 候補 | SPC・? で補完 | 一致を要る | 履歴の名前 |
+  |---|---|---|---|---|
+  | コマンド名（`M-x`・`describe-command`） | 実装済みのコマンド名 | する | する | `command` |
+  | 設定項目の名前 | 設定項目の名前 | する | する | `option` |
+  | バッファ名（`C-x b`） | バッファの名前 | しない | しない（無ければ作る） | `buffer` |
+  | バッファ名（`C-x k`） | 同上 | しない | する | `buffer` |
+  | ファイル名（`C-x C-f` ほか） | 入力のディレクトリの中身 | しない | しない | `file` |
+  | 一覧（マクロ名・グループ名など） | 決まった一覧 | しない | 呼ぶ側が決める | `minibuffer` |
+
+- **必須**: ファイル名の候補:
+  - 入力の最後の `/` までをディレクトリ、その後ろを打ちかけの名前とする。`~` は展開して探すが、候補には入力の書き方のまま残す。相対なら working buffer のディレクトリから。
+  - ディレクトリの候補には末尾に `/` を付ける。
+  - `.` で始まる名前は、打ちかけの名前が `.` で始まるときだけ出す。
+  - `cd` の補完はディレクトリだけ。
+- **必須**: `TAB`（`minibuffer-complete`）:
+  1. 候補が無い → ` [No match]`。
+  2. 候補の共通の頭が入力より長い → そこまで伸ばす。伸ばした結果が唯一の候補そのものなら ` [Sole completion]`（ディレクトリ `/` で終わるときは出さない）。
+  3. 伸ばせず候補が 1 つ → ` [Sole completion]`。
+  4. 伸ばせず、入力が候補の 1 つと一致し、ほかにも候補がある → ` [Complete, but not unique]` と一覧。
+  5. それ以外 → 一覧を `*Completions*` に出す。
+- **必須**: `SPC`（`minibuffer-complete-word`）は TAB と同じだが、共通の頭を**入力の後ろの最初の区切り（文字・数字でない字）まで**しか伸ばさない。例: 入力 `kill-` で候補 `kill-line`・`kill-word`・`kill-buffer` → 伸ばせない → 一覧。入力 `find` で候補 `find-file`・`find-file-other-frame` → `find-` まで。
+  - SPC で補完しない表・補完の無いミニバッファでは、SPC は空白を入れる。
+- **必須**: `?`（`minibuffer-completion-help`）は SPC で補完する表でだけ、合う候補の一覧を出す。それ以外では `?` を文字として入れる。
+- **必須**: 補完の一覧を出したまま入力を伸ばしたら、一覧も作り直す。
+- **必須**: `RET` の振る舞い:
+  - 一致を要らない表 → そのまま確定。
+  - 一致を要る表 → 入力（前後の空白を除く）が候補と一致するか、**空**なら確定（空は「既定を使う」の意味。呼ぶ側が既定に置き換える）。一致しなければ補完を試し、唯一に決まれば確定、決まらなければ ` [Incomplete]` と一覧、候補が無ければ ` [No match]`。
+- **必須**: ` [No match]` などの文言は入力の後ろに一時的に出し、次のキーで消す（入力の文字列には入れない）。
+- **推奨**: `*Completions*` の中身:
+
+  ```
+  3 possible completions:
+  kill-buffer   kill-line     kill-word
+  ```
+  1 行目は `<数> possible completions:`。続けて候補を左詰めの列に並べる（列の幅は最長の候補 + 2、列の数は窓の幅に合わせて 1〜4）。ファイル名はディレクトリの部分を省いて見せる。
+- **必須**: `*Completions*` を出す窓: 窓が 1 つならいまの窓を上下に分けて下に出す。2 つ以上なら、ミニバッファを開いた窓以外の最初の窓に出す。ミニバッファを閉じたら元に戻す（分けた窓を閉じる／元のバッファを出し直す）。`*Completions*` は閉じたときにどの窓にも出ていなければ消す。
+
+### 9.3 履歴（M-p・M-n）と savehist
+
+- **必須**: 履歴は**名前ごと**に持つ。中身は確定した入力の列で、**古い順**（最新が末尾）。上限は 100（超えたら古いものから捨てる）。
+- **必須**: 確定した入力を足すとき、同じ文字列があれば前から除いて末尾へ移す。空の入力・中止した入力・伏せ字の入力は足さない。
+- **必須**: 履歴の名前: `command`（M-x）・`file`・`buffer`・`option`・`shell-command`・`grep`・`compile`・`ai`・`llm-provider`・`llm-model`・`replace`・`replace-regexp`・`minibuffer`（指定の無いもの）。
+- **必須**: `M-p`・`<up>`（`previous-history-element`）で古い方へ、`M-n`・`<down>`（`next-history-element`）で新しい方へ。
+  - 最初の `M-p` の前に、打ちかけの入力を退避する。新しい側の端を越えると、退避した入力へ戻る。
+  - 古い側の端では ` [Beginning of history; no preceding item]`、新しい側の端を越えようとすると ` [End of history; no default available]`。履歴を使わない読み込み（伏せ字）では ` [No history]`。
+- **必須**: 設定項目 `savehist-mode`（既定 `t`）が真なら、履歴が変わるたびに `~/.nem/history.json` に全体を書く。形は `{"<履歴の名前>": ["古い", …, "新しい"]}`（files-state.md）。
+- **必須**: 起動時に読み、この起動で既に足したもの（新しい側）の前に、保存されていたもの（古い側。新しい側と重なるものは除く）を並べる。上限を超えたら古いものから捨てる。
+- **必須**: `clear-minibuffer-history {name}` は名前の履歴を消す（省略で全部）。保存からも消す（全部消えたらファイルを消す）。`minibuffer-history {name}`（既定 `minibuffer`）は古い順の列を返す。
+
+---
+
+## 10. エコー領域とメッセージ
+
+（根拠: Sources/NemCore/Editor.swift `message`・`signal`・`handleKey`、Builtins.swift `current-message`）
+
+- **必須**: エコー領域の文言は全体で 1 つ（フレームごとではない）。`message` で置き換える。記録（`*Messages*`）は残さない。
+- **必須**: コマンドの誤りは、対話で呼んだとき（キー・M-x）はエコー領域に文言を出し、ビープ（**固有**: 音か画面の点滅か）を鳴らす。構造化して呼んだとき（call）は呼んだ側へ誤りとして返す（commands.md §5）。
+- **必須**: 次のキーを受けたとき、打ちかけのキー列・ミニバッファ・前置引数の途中でなければ、エコー領域を消す（Emacs と同じく、メッセージは次の操作まで残る）。
+- **必須**: 打ちかけのキー列はエコー領域に `C-x-`・`C-x r-` の形で出す。前置引数は `C-u-`・`C-u C-u-`・`C-u 12-`（§12）。
+- **必須**: `current-message` はいまの文言を返す（空なら `""`）。
+- **推奨**: 文言は nem.mac と同じにする（Emacs 由来の英語の文言はそのまま。`Mark set`・`Quit`・`Wrote /path`・`(No changes need to be saved)`・`Undo` など）。外のエージェントが文言で判断することがあるため。
+
+---
+
+## 11. レジスタ
+
+（根拠: Sources/NemCore/EditingExtras.swift）
+
+- **必須**: レジスタは 1 文字の名前で、中身は「文字列」か「位置（バッファの名前 + 目印）」のどちらか。全体で共有する。
+- **必須**: 名前を対話で読むときは、次の 1 打を名前にする（`SPC` は空白 1 文字）。`C-g` で中止。2 文字以上の名前のキー（`<f1>` など）は誤り `レジスタには 1 文字を使います: <key>`。構造化の呼び出しでは `register` に 1 文字の文字列を渡す（長さは検査しない）。
+- **必須**: コマンド:
+
+  | コマンド | キー | 振る舞い |
+  |---|---|---|
+  | `copy-to-register {register}` | `C-x r s`・`C-x r x` | 領域の文字列を写す。領域を無効にする。`Copied to register <r>` |
+  | `insert-register {register}` | `C-x r i`・`C-x r g` | 文字列をポイントに入れる。ポイントは入れた文字列の頭、マークは後ろ。文字列でなければ誤り `Register does not contain text` |
+  | `point-to-register {register}` | `C-x r SPC` | ポイントの位置を覚える。`Saved position in register <r>` |
+  | `jump-to-register {register}` | `C-x r j` | 覚えたバッファへ切り替えて位置へ。位置でなければ誤り `Register doesn't contain a buffer position`、バッファが無ければ `That register's buffer no longer exists` |
+
+- **必須**: 位置のレジスタはバッファを**名前**で覚える。同じ名前のバッファを閉じて作り直すと、新しいバッファに飛ぶ（目印の位置はもとのバッファのもの）。→ 気になる点（Emacs はバッファを閉じると位置を失う）。
+- **推奨**: レジスタは保存しない（再起動で消える）。
+
+---
+
+## 12. 前置引数（C-u）
+
+（根拠: Sources/NemCore/CommandSystem.swift `consumePrefix`・`prefixHandleDigit`・`run`、Builtins.swift `universal-argument`・`digit-argument`・`negative-argument`）
+
+### 12.1 打ち方と値
+
+- **必須**: 値の決め方:
+
+  | 打ち方 | 値 | エコー領域 |
+  |---|---|---|
+  | `C-u` | 4 | `C-u-` |
+  | `C-u C-u` | 16（`4^n`） | `C-u C-u-` |
+  | `C-u 1 2` | 12 | `C-u 12-` |
+  | `C-u -` | −1 | `C-u --` |
+  | `C-u - 5` | −5 | `C-u -5-` |
+  | `M-5` | 5 | `C-u 5-` |
+  | `M-1 M-2` | 12 | `C-u 12-` |
+  | `M--` | −1 | |
+  | `M-- M-5`・`M-5 M--` | −5 | |
+  | `ESC 5` | `M-5` と同じ | |
+
+- **必須**: `C-u` の後の数字（`0`〜`9`）と `-`（数字の前だけ）は前置引数の一部として受け、文字として入れない。それ以外のキーが来たら、そこで前置引数が決まり、そのキーのコマンドに渡る。
+- **必須**: `C-u`・`M-数字`・`M--` のコマンド（`universal-argument`・`digit-argument`・`negative-argument`）はマクロに記録せず、「直前のコマンド」も変えない。`C-g` は前置引数を捨てる。
+
+### 12.2 コマンドへの渡り方
+
+- **必須**: 前置引数は、次に**対話で**実行するコマンドに 1 回だけ渡る。
+  1. コマンドが対話の処理（interactive）を持つなら、それに前置引数を渡す（何に使うかはコマンドが決める。例: `goto-line` は前置引数があれば尋ねずにその行へ、`start-kbd-macro` は前置引数があれば `append: true`）。
+  2. 対話の処理を持たず、引数 `count` を持つなら、`count` に入れる。例: `C-u 3 C-f` → `forward-char {count: 3}`、`C-u C-k` → `kill-line {count: 4}`、`C-u 0 C-x e` → `call-last-kbd-macro {count: 0}`。
+  3. どちらでもなければ捨てる（誤りにしない）。
+- **必須**: 文字の入力も同じ: `C-u 3 a` → `self-insert-command {text: "a", count: 3}` で `aaa`。
+- **必須**: `C-u 5 M-x forward-char RET` のように M-x の前の前置引数は、M-x で選んだコマンドに渡る（`M-x` のプロンプトは `5 M-x `）。
+- **必須**: 前置引数は構造化の呼び出し（call）には無い。`count` などの引数で直接渡す。
+
+---
+
+## 13. ナローイングは無い・部分編集
+
+（根拠: Sources/NemCore/PartialEdit.swift、Builtins.swift `checkedRange`）
+
+### 13.1 ナローイングが無いこと
+
+- **必須**: nem には narrowing（`narrow-to-region`・`widen`。バッファの一部だけを見せ・編集させる状態）が**無い**。すべてのコマンドは常にバッファの全体を相手にし、位置は常にバッファの頭から数える。nem.win も作らない。
+- 理由: 外のエージェント・AI・マクロから見て、状態（いま狭めているか）に左右されない方が誤りにくい。部分を扱いたいときは、毎回「どこを読む／どこをどう変える」を引数で渡す（下の 4 つのコマンド）。
+
+### 13.2 部分編集のコマンド
+
+大きなファイルを、全体を読まずに部分ごとに読み書きするためのコマンド。AI のツールとして使うことを主に考えている。いずれも `buffer {name}` を省くといまのバッファ、名前のバッファが無ければ誤り `No such buffer: <name>`。
+
+**buffer-lines {start, count, buffer}**（読むだけ）
+
+- **必須**: `start`（1 始まり、既定 1。1 未満は 1）から `count` 行（既定 200、`1…2000` に丸める）を、行番号つきの文字列で返す。
+- **必須**: 形: 1 行目に見出し `<バッファ名>: <s>-<last> 行目 / 全 <total> 行`。続けて各行を `<行番号>| <本文>` で、行番号は最後の行番号の桁数に右詰め。各行の後ろに改行。
+- **必須**: `start` が全体の行数を超えたら、誤りにせず `（<バッファ名> は全 <total> 行。<start> 行目はありません）` を返す。
+
+  ```
+  main.c: 8-12 行目 / 全 120 行
+   8| int main(void) {
+   9|     int x = 1;
+  10|     return x;
+  11| }
+  12|
+  ```
+
+**search-lines {regexp, limit, buffer}**（読むだけ）
+
+- **必須**: 正規表現（ICU。小文字だけなら大小を区別しない。`^`・`$` は行の頭・終わり）に合う行を、行ごとに調べ、`<行番号>| <本文>` の行で返す（行番号は詰めない）。最大 `limit` 件（既定 100、1 未満は 1）。最後に `（<合った数> 件 / 全 <行数> 行）`。`limit` を超えた分は `…ほか <n> 件` の行で示す。合う行が無ければ `（合う行はありません。全 <行数> 行）`。正規表現が読めなければ誤り `正規表現が読めません: <regexp>`。
+
+  ```
+  3| #include <stdio.h>
+  4| #include <stdlib.h>
+  （2 件 / 全 120 行）
+  ```
+
+**replace-text {old, new, all, buffer}**（書き換え）
+
+- **必須**: `old`（空は誤り `old が空です`）を**完全一致**（大小も区別）で探す。重ならないように頭から数える。
+  - 0 か所 → 誤り `old に合う所がありません（…）`。書き換えない。
+  - 2 か所以上で `all` が偽（既定） → 誤り `old に合う所が <n> か所あります（<行> 行目・…）。前後の行を含めて 1 か所に絞るか、all: true`（行は最大 10 個）。書き換えない。
+  - それ以外 → 全部（1 か所か、`all` なら全部）置き換え、`ok: <n> か所（<行> 行目・…）` を返す。行番号は置き換えた後のバッファで数えたもの。
+- **必須**: 置き換えは 1 回の取り消しで戻る。読み取り専用のバッファでは誤り。
+
+**apply-patch {patch, buffer}**（書き換え）
+
+- **必須**: unified diff を当てる。`---`・`+++`・`diff`・`index` などの見出しは飛ばし、`@@ -<行>[,<数>] +<行>[,<数>] @@` から塊が始まる。塊の中の行は、行頭が ` `（文脈）・`-`（削除）・`+`（追加）・空行（先頭の空白が落ちた文脈行とみなす）・`\`（`\ No newline at end of file`。無視）。それ以外は誤り `パッチの行が読めません（…）: <行>`。塊が 1 つも無ければ誤り。各行の末尾の `\r` は捨てる。塊の末尾の空の文脈行（パッチの最後の改行でできたもの）は捨てる。
+- **必須**: `@@` の行番号は**目安**。塊の「元の行」（文脈＋削除）がバッファと一致する場所を、目安の行に近い順（上下交互）に探す。まず完全一致、見つからなければ行末の空白・タブを無視して探す。前の塊の当たり方に応じて、次の塊の目安をずらす。
+- **必須**: 全部の塊の場所が決まったときだけ書き換える（一つでも当たらなければ何も変えない）。当たらない塊は誤り `塊 <i>（@@ -<行>）が当たりません。…` で、似た行（最大 5 個、`<行番号>: <本文>`）を添える。塊が前の塊と重なれば誤り。
+- **必須**: 文脈の行は、当てるときにバッファの元の行を残す（行末の空白を無視して当てたときも、元の行末の空白は変えない）。
+- **必須**: 下の塊から当てる。全体で 1 回の取り消しで戻る。戻り値は `ok: <行> 行目: -<n> +<m>, … （全 <行数> 行）`、エコー領域に `パッチを当てました: …`。読み取り専用のバッファでは誤り。
+
+  ```json
+  {"patch": "@@ -9,2 +9,2 @@\n     int x = 1;\n-    return x;\n+    return x + 1;\n", "buffer": "main.c"}
+  ```
+  → `"ok: 9 行目: -2 +2（全 120 行）"`
+
+- 関連: `create-file {path, text}` はファイルを開いて（無ければ作って）中身を `text` に置き換え、保存し、そのバッファに切り替える。戻り値 `ok: <行数> 行を <path> に保存`。`sleep-for {seconds}` は 0〜10 秒待つ。

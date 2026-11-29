@@ -122,7 +122,10 @@ extension Editor {
         }
         // 連続する文字入力・削除は 1 つの取り消し単位にまとめる（Emacs の amalgamating）
         let amalgamating = ["self-insert-command", "delete-char", "delete-backward-char"]
-        if !(amalgamating.contains(c.name) && lastCommand == c.name) {
+        // 外（MCP・JS・ツール）から読むだけのコマンドを呼んでも、利用者の操作のつながり
+        // （kill の結合・連続入力の取り消し単位・C-n の桁・yank-pop）を切らない
+        let quiet = !interactive && !c.recordable && !Editor.modifyingCommands.contains(c.name)
+        if !quiet && !(amalgamating.contains(c.name) && lastCommand == c.name) {
             b.undoBoundary()
         }
         // マクロの記録口: 対話で呼ばれた、記録してよいコマンドの、いちばん外側の呼び出しだけ
@@ -149,7 +152,7 @@ extension Editor {
             "kill-line", "kill-word", "backward-kill-word", "undo", "open-line", "delete-region"].contains(c.name) {
             b.markActive = false
         }
-        if saved == nil && !["keyboard-quit", "universal-argument", "digit-argument", "negative-argument"].contains(c.name) {
+        if saved == nil && !quiet && !["keyboard-quit", "universal-argument", "digit-argument", "negative-argument"].contains(c.name) {
             lastCommand = c.name
         }
         return result
