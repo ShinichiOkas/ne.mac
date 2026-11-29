@@ -35,13 +35,9 @@ echo "[5/5] install"
 mkdir -p "$APP_DIR" "$INSTALL_DIR"
 rm -rf "$APP_DIR/ne.app"
 cp -R build/ne.app "$APP_DIR/ne.app"
-cat > "$INSTALL_DIR/ne" <<LAUNCH
-#!/bin/zsh
-# ne でファイルを開く（起動中なら同じ窓で開く）
-args=()
-for f in "\$@"; do args+=("\${f:A}"); done
-if (( \${#args} )); then open -a "$APP_DIR/ne.app" "\${args[@]}"; else open -a "$APP_DIR/ne.app"; fi
-LAUNCH
+# URL スキーム（nemac://）を LaunchServices に知らせる
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_DIR/ne.app" || true
+sed "s|@APP@|$APP_DIR/ne.app|" scripts/ne-launcher.zsh > "$INSTALL_DIR/ne"
 chmod +x "$INSTALL_DIR/ne"
 echo "OK: $APP_DIR/ne.app"
 echo "OK: $INSTALL_DIR/ne"

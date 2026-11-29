@@ -10,8 +10,12 @@ Mac 専用に、ゼロから設計した軽量で速い Emacs 系エディタ。
 
 ```sh
 ./install.sh            # selftest → ne.app を組んで ~/Applications へ。`ne` コマンドを ~/.local/bin へ
-ne file.txt             # 開く
+ne file.txt             # 開く（起動中なら同じ窓で。無いファイルは新しいバッファ、保存でできる・Emacs と同じ）
+ne +12 main.c           # 12 行目で開く
+ne ~/work               # ディレクトリは Dired
 ```
+
+`ne` コマンドは URL（`nemac://open?path=…&line=…`）で ne.app に渡す（`open -a` に無いファイルを渡すと起動前に止まるため）。URL で受けるのは「開く」だけ。
 
 `swift run ne` でも起動できる（開発用）。
 

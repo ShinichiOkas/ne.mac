@@ -1317,5 +1317,34 @@ do {
     try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
 }
 
+// MARK: 外から開く（起動用の ne コマンド・nemac:// URL・+行）
+do {
+    let e = Editor()
+    let dir = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-open-\(getpid())") as NSString).standardizingPath
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    try? "a\nb\nc\nd\n".write(toFile: dir + "/x.txt", atomically: true, encoding: .utf8)
+    let url = URL(string: "nemac://open?path=" + (dir + "/日本語 hoge.txt").addingPercentEncoding(withAllowedCharacters: .alphanumerics)! )!
+    let r = Editor.openRequest(from: url)
+    check(r == OpenRequest(path: dir + "/日本語 hoge.txt"), "parse nemac URL (\(String(describing: r)))")
+    check(Editor.openRequest(from: URL(string: "nemac://run?command=kill-buffer")!) == nil, "only open is accepted")
+    check(Editor.openRequest(from: URL(string: "nemac://open?path=relative.txt")!) == nil, "relative path rejected")
+    check(Editor.openRequest(from: URL(fileURLWithPath: "/tmp/a b.txt")) == OpenRequest(path: "/tmp/a b.txt"), "file URL")
+    check(Editor.openRequests(fromArguments: ["-NSDocumentRevisionsDebugMode", "YES", "+3", "x.txt", "y.txt"], cwd: dir)
+          == [OpenRequest(path: dir + "/YES"), OpenRequest(path: dir + "/x.txt", line: 3), OpenRequest(path: dir + "/y.txt")],
+          "arguments with +line")
+    // 無いファイルは新しいバッファで開き、保存でできる
+    let b = try? e.open(r!)
+    check(b?.name == "日本語 hoge.txt" && b?.string == "" && e.echo == "(New file)" && !FileManager.default.fileExists(atPath: r!.path),
+          "missing file opens as new buffer")
+    e.insertText("作った"); _ = try? e.call("save-buffer")
+    check((try? String(contentsOfFile: r!.path, encoding: .utf8)) == "作った", "saving creates the file")
+    // +行
+    _ = try? e.open(OpenRequest(path: dir + "/x.txt", line: 3))
+    check(e.currentBuffer.name == "x.txt" && e.currentBuffer.line(of: e.point) == 2, "line from +N")
+    _ = try? e.open(OpenRequest(path: dir))
+    check(e.currentBuffer.majorMode == "dired-mode", "directory opens dired")
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

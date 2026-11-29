@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     lazy var scripting = Scripting(editor: editor)
     var window: NSWindow!
     var view: FrameView!
-    private var pendingFiles: [String] = []
+    private var pendingFiles: [OpenRequest] = []
     private var launched = false
 
     /// 検証用: NE_SNAPSHOT=出力.png NE_SCRIPT=台本.js で、台本を流して画面を書き出し終了する
@@ -92,8 +92,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             scripting.load(initURL)
         }
 
-        // コマンドラインで渡されたファイル（-NSxxx などのフラグは飛ばす）
-        let args = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }
+        // コマンドラインで渡されたファイル（+行 で行を指定。-NSxxx などのフラグは飛ばす）
+        let args = Editor.openRequests(fromArguments: Array(CommandLine.arguments.dropFirst()),
+                                       cwd: FileManager.default.currentDirectoryPath)
         pendingFiles.append(contentsOf: args)
         launched = true
         openPending()
@@ -105,15 +106,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if snapshotMode { runSnapshot() }
     }
 
-    func application(_ sender: NSApplication, openFiles filenames: [String]) {
-        pendingFiles.append(contentsOf: filenames)
+    /// Finder・open コマンド・URL スキーム（nemac://open?path=…&line=…）から開く。無いファイルは新しいバッファ
+    func application(_ application: NSApplication, open urls: [URL]) {
+        pendingFiles.append(contentsOf: urls.compactMap(Editor.openRequest(from:)))
         if launched { openPending(); view.refresh() }
-        sender.reply(toOpenOrPrint: .success)
     }
 
     private func openPending() {
-        for f in pendingFiles {
-            do { editor.switchTo(try editor.findFile(f)) } catch { editor.message("\(error)") }
+        for r in pendingFiles {
+            do { try editor.open(r) } catch { editor.message("\((error as? EditorError)?.message ?? "\(error)")") }
         }
         pendingFiles.removeAll()
     }
