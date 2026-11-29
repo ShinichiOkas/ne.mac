@@ -69,6 +69,12 @@ public final class Editor {
     var recordableDepth = 0
     /// 対話で実行されたコマンド呼び出しを受け取る口（キーボードマクロの記録に使う。AD-2）
     public var invocationObserver: ((Invocation) -> Void)?
+    /// キーボードマクロ: 記録中の列・最後のマクロ・名前を付けたマクロ・再生中か・e で繰り返せるか
+    var definingMacro: [Invocation]?
+    public internal(set) var lastMacro: [Invocation] = []
+    var namedMacros: [String: [Invocation]] = [:]
+    var executingMacro = false
+    var macroRepeatArmed = false
     public internal(set) var lastCommand: String?
     public internal(set) var thisCommand: String?
     /// self-insert-command が挿入する文字列
@@ -291,6 +297,10 @@ public final class Editor {
         minibufferNote = ""
         if pendingKeys.isEmpty && !minibufferActive && !prefixPending { echo = "" }
 
+        if macroRepeatArmed {
+            macroRepeatArmed = false
+            if key == "e" && pendingKeys.isEmpty { run("call-last-kbd-macro"); return }
+        }
         if charReader != nil && feedCharReader(key) { return }
         if keyDescriber != nil && feedKeyDescriber(key) { return }
         if queryReplace != nil && queryReplaceHandle(key) { return }
@@ -357,6 +367,10 @@ public final class Editor {
         }
         if !pendingKeys.isEmpty { pendingKeys.removeAll() }
         minibufferNote = ""
+        if macroRepeatArmed {
+            macroRepeatArmed = false
+            if s == "e" && pendingKeys.isEmpty && !prefixPending { run("call-last-kbd-macro"); return }
+        }
         if charReader != nil, s.count == 1, feedCharReader(s) { return }
         if keyDescriber != nil, s.count == 1, feedKeyDescriber(s) { return }
         if queryReplace != nil, s.count == 1, queryReplaceHandle(s) { return }

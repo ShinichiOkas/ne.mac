@@ -298,6 +298,10 @@ extension Editor {
             e.currentBuffer.markActive = false
             if e.minibufferActive && e.selectedWindow === e.minibufferWindow {
                 e.exitMinibuffer(abort: true)
+            } else if e.definingMacro != nil {
+                // マクロの記録中なら記録をやめる（ミニバッファの C-g はミニバッファを閉じるだけ）
+                e.definingMacro = nil
+                e.message("Keyboard macro aborted")
             } else {
                 e.message("Quit")
             }
@@ -559,5 +563,6 @@ extension Editor {
         }
         registerEditingExtras()
         registerHelpCommands()
+        registerMacroCommands()
     }
 }

@@ -57,7 +57,7 @@ ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival
 | International | C-\・C-x RET C-\・list-input-methods（IME の切り替え） | ⏸ 保留 |
 |  | 文字コード UTF-8・CP932、改行 LF・CRLF（C-x RET f・C-x RET r） | ✅ |
 |  | ほかの文字コード・find-file-literally・set-language-environment | ⏸ 保留 |
-| Keyboard Macros | C-x (・C-x )・C-x e・C-u C-x (・name-last-kbd-macro | ❌（記録の口は AD-2 で済み） |
+| Keyboard Macros | C-x (・C-x )・C-x e（e で繰り返し）・C-u C-x (・name-last-kbd-macro。F3 / F4 も | ✅（コマンドと引数の列で記録・AD-2） |
 | Simple Customization | M-x customize | ❌（前提の設定項目は S004 で済み） |
 | Getting Help | M-x の TAB・SPC 補完 | ✅ |
 |  | `<f1>` k・c・w・x・o・a・m・b・`<f1>`（C-h の代わり。C-h は DEL のまま） | ✅ |

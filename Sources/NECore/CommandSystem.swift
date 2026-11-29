@@ -126,7 +126,11 @@ extension Editor {
         }
         // マクロの記録口: 対話で呼ばれた、記録してよいコマンドの、いちばん外側の呼び出しだけ
         let observe = interactive && c.recordable && recordableDepth == 0 && !minibufferActive
-        if observe { invocationObserver?(Invocation(c.name, args.values)) }
+        // 記録には、既定値のままの引数を入れない（マクロの中身を読みやすく・AI のツールコールと同じ形に）
+        if observe {
+            let given = args.values.filter { k, v in c.params.first { $0.name == k }?.defaultValue != v }
+            record(Invocation(c.name, given))
+        }
         if c.recordable { recordableDepth += 1 }
         defer { if c.recordable { recordableDepth -= 1 } }
 
@@ -147,7 +151,7 @@ extension Editor {
 
     /// 記録の口から直接流す（インクリメンタル検索の結果など、コマンドを経ない操作）
     func emit(_ inv: Invocation) {
-        if recordableDepth == 0 && !minibufferActive { invocationObserver?(inv) }
+        if recordableDepth == 0 && !minibufferActive { record(inv) }
     }
 
     // MARK: - 前置引数（C-u）

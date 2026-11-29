@@ -80,6 +80,11 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 - インクリメンタル検索は `search-forward {string, count}` として記録する（count は C-s で進んだ回数＋1）
 - 記録しないもの（recordable: false）: 状態を読むだけの操作、ミニバッファ・前置引数・C-g・M-x・isearch の入口・終了
 
+### キーボードマクロ（2026-11-29）
+- C-x ( / C-x ) / C-x e・F3 / F4。記録は `{コマンド名, 既定値でない引数}` の列（`Macros.swift`）。続けて打った文字は 1 つの `self-insert-command` にまとめる
+- isearch は `search-forward` / `re-search-forward`、query-replace は応答の列ごと `query-replace {from, to, answers}` として記録され、再生で同じ結果になる
+- `name-last-kbd-macro` で名前を付けると、そのままコマンドになり、`commandSchemas` に載る（AI のツール）
+
 ## AD-3 ne は MCP サーバーになる。クライアントは外に置く（2026-11-28 師匠・後回し）
 
 **師匠の言葉（原文）**: 「なるほど、neをMCPサーバーにするのはありかも、その場合のクライアントを外部に実装する感じね？そう言うことにして後回しにしておくと言うのはあり」

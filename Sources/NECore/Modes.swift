@@ -126,6 +126,7 @@ extension Editor {
     public func modeLineName(_ b: Buffer) -> String {
         var s = majorMode(of: b)?.lighter ?? b.majorMode
         for n in b.minorModes { if let l = minorModes[n]?.lighter, !l.isEmpty { s += " " + l } }
+        if definingMacro != nil { s += " Def" }
         return s
     }
 

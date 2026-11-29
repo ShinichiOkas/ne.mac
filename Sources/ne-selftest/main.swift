@@ -1014,5 +1014,58 @@ do {
     check(e.commands["delete-backward-char"] != nil && e.globalMap.lookup(sequence: ["C-h"]).map { if case .command(let c) = $0 { return c == "delete-backward-char" }; return false } == true, "C-h stays DEL")
 }
 
+// MARK: キーボードマクロ（C-x ( C-x ) C-x e・AD-2）
+do {
+    let e = Editor()
+    e.currentBuffer.setText("apple\nbanana\ncherry\n"); e.point = 0
+    e.feedKeys("C-x (")
+    check(e.isDefiningMacro && e.modeLineName(e.currentBuffer).hasSuffix("Def"), "defining shown in modeline")
+    e.insertText("- "); e.feedKeys("C-e"); e.insertText("!"); e.feedKeys("C-n C-a")
+    e.feedKeys("C-x )")
+    check(!e.isDefiningMacro && e.lastMacro == [Invocation("self-insert-command", ["text": "- "]), Invocation("move-end-of-line"),
+          Invocation("self-insert-command", ["text": "!"]), Invocation("next-line"), Invocation("move-beginning-of-line")],
+          "macro is a list of invocations (\(e.lastMacro.map(\.description)))")
+    e.feedKeys("C-x e")
+    check(e.currentBuffer.lineText(1) == "- banana!", "C-x e plays")
+    e.insertText("e")
+    check(e.currentBuffer.lineText(2) == "- cherry!" && e.currentBuffer.string == "- apple!\n- banana!\n- cherry!\n", "e repeats (\(e.currentBuffer.string.debugDescription))")
+    e.insertText("x")
+    check(e.currentBuffer.string.contains("x"), "other key ends repeat")
+    // C-u 0 C-x e: 誤りが出るまで
+    e.currentBuffer.setText("a\nb\nc\nd"); e.point = 0
+    e.feedKeys("C-x ("); e.insertText(">"); e.feedKeys("C-n C-a C-x )")
+    e.feedKeys("C-u 0 C-x e")
+    check(e.currentBuffer.string == ">a\n>b\n>c\n>d", "C-u 0 repeats until error (\(e.currentBuffer.string.debugDescription))")
+    // C-u 2 C-x e
+    e.currentBuffer.setText(""); e.feedKeys("C-x ("); e.insertText("ab"); e.feedKeys("C-x )")
+    e.feedKeys("C-u 2 C-x e")
+    check(e.currentBuffer.string == "ababab", "C-u 2 C-x e")
+    // C-u C-x ( で足す
+    e.feedKeys("C-u C-x ("); e.insertText("!"); e.feedKeys("C-x )")
+    check(e.lastMacro.count == 1 && e.lastMacro[0].args["text"] == "ab!", "append to macro")
+    // 名前を付けるとコマンド（ツール）になる
+    _ = try? e.call("name-last-kbd-macro", ["name": "insert-ab"])
+    e.currentBuffer.setText("")
+    _ = try? e.call("insert-ab")
+    check(e.currentBuffer.string == "ab!" && e.commandSchemas().jsonString.contains("insert-ab"), "named macro is a command and tool")
+    if case .list(let l)? = try? e.call("kbd-macro-contents", ["name": "insert-ab"]) { check(l.count == 1, "kbd-macro-contents") }
+    // C-g で記録をやめる・M-x やミニバッファの引数・isearch も記録
+    e.feedKeys("C-x ("); e.insertText("zz"); e.feedKeys("C-g")
+    check(!e.isDefiningMacro && e.echo == "Keyboard macro aborted" && e.lastMacro.count == 1, "C-g aborts definition")
+    e.currentBuffer.setText("one two three two"); e.point = 0
+    e.feedKeys("C-x ("); e.feedKeys("C-s"); e.insertText("two"); e.feedKeys("RET")
+    e.feedKeys("M-x"); e.insertText("upcase-region-or-not"); e.feedKeys("C-g")
+    e.feedKeys("M-%"); e.insertText("two"); e.feedKeys("RET"); e.insertText("2"); e.feedKeys("RET"); e.insertText("!")
+    e.feedKeys("C-x )")
+    check(e.lastMacro.map(\.name) == ["search-forward", "query-replace"], "isearch / query-replace recorded, aborted M-x not (\(e.lastMacro.map(\.name)))")
+    e.currentBuffer.setText("one two three two"); e.point = 0
+    e.feedKeys("C-x e")
+    check(e.currentBuffer.string == "one two three 2", "replay isearch + query-replace (\(e.currentBuffer.string))")
+    check((try? e.call("end-kbd-macro")) == nil, "end without start errors")
+    e.feedKeys("<f3>"); e.insertText("k"); e.feedKeys("<f4>")
+    e.feedKeys("<f4>")
+    check(e.currentBuffer.string.hasSuffix("kk"), "F3/F4")
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
