@@ -283,10 +283,12 @@ extension Assistant {
         editor.assistantLabel = { name in
             label(name.flatMap(LLMProvider.init(rawValue:)) ?? LLMSettings.provider)
         }
-        let names = LLMProvider.allCases.map(\.rawValue).joined(separator: ", ")
+        let providerNames = LLMProvider.allCases.map(\.rawValue)
+        /// 提供元を尋ねる（TAB で補完。空なら今のもの）
         func readProvider(_ e: Editor, _ prompt: String, _ then: @escaping (LLMProvider) -> Void) {
             let cur = LLMSettings.provider.rawValue
-            e.readString("\(prompt) (\(names)) [\(cur)]: ") { s in
+            e.readString("\(prompt) (default \(cur)): ", completion: CompletionTable.list(providerNames, requireMatch: true),
+                         history: "llm-provider") { s in
                 let n = s.trimmingCharacters(in: .whitespaces).lowercased()
                 guard let p = LLMProvider(rawValue: n.isEmpty ? cur : n) else {
                     e.signal(EditorError("知らない提供元: \(n)")); return
@@ -294,22 +296,56 @@ extension Assistant {
                 then(p)
             }
         }
-        editor.defineCommand("llm-select-provider", doc: "M-x llm で使う LLM を選ぶ") { e in
-            readProvider(e, "LLM provider") { p in
-                LLMSettings.provider = p
-                let warn = p.needsKey && LLMSettings.apiKey(for: p) == nil ? "（API キー未設定: M-x llm-set-api-key）" : ""
-                e.message("LLM: \(label(p)) \(warn)")
+        /// モデルを尋ねる（提供元に実際にあるモデルの一覧を取りに行き、TAB で補完。空なら今のもの）
+        func readModel(_ e: Editor, _ p: LLMProvider, _ then: @escaping (String) -> Void) {
+            let cur = LLMSettings.model(for: p)
+            func ask(_ models: [String], _ note: String) {
+                // 一覧を待つあいだに別のミニバッファが開いていたら尋ねない
+                guard !e.minibufferActive else { return }
+                e.readString("Model for \(p.rawValue)\(note) (default \(cur.isEmpty ? "最初のモデル" : cur)): ",
+                             completion: models.isEmpty ? nil : CompletionTable.list(models), history: "llm-model") { m in
+                    let t = m.trimmingCharacters(in: .whitespaces)
+                    then(t.isEmpty ? cur : t)
+                }
+                e.redisplayHandler?()
+            }
+            e.message("\(p.rawValue) のモデルの一覧を取得中…")
+            LLMClient.listModels(p) { r in
+                switch r {
+                case .success(let ms): ask(ms, ms.isEmpty ? "" : "・\(ms.count) 件から TAB で")
+                case .failure(let err): e.message("一覧を取れません（\(err)）。名前を打ってください"); ask([], "")
+                }
             }
         }
-        editor.defineCommand("llm-set-model", doc: "選んでいる LLM のモデルを変える") { e in
-            let p = LLMSettings.provider
-            e.readString("Model for \(p.rawValue) (空で既定 \(p.defaultModel.isEmpty ? "最初のモデル" : p.defaultModel)): ",
-                         initial: LLMSettings.model(for: p)) { m in
-                LLMSettings.setModel(m.trimmingCharacters(in: .whitespaces), for: p)
-                e.message("LLM: \(label(p))")
-            }
+        func setModel(_ e: Editor, _ p: LLMProvider, _ m: String) {
+            LLMSettings.setModel(m, for: p)
+            let warn = p.needsKey && LLMSettings.apiKey(for: p) == nil ? "（API キー未設定: M-x llm-set-api-key）" : ""
+            e.message("LLM: \(label(p)) \(warn)")
         }
-        editor.defineCommand("llm-set-api-key", doc: "API キーをキーチェーンに保存する") { e in
+        editor.define("llm-select-provider", doc: "M-x llm・M-x ai で使う LLM の提供元を選び、続けてモデルを選ぶ（どちらも TAB で補完）",
+                      params: [Param("provider", .string, "提供元（\(providerNames.joined(separator: "・"))）"),
+                               Param("model", .string, "モデル（省略で今のもの）", default: .null)],
+                      recordable: false,
+                      interactive: { e, _, proceed in
+                          readProvider(e, "LLM provider") { p in
+                              // 切り替えるのはモデルまで選び終えたとき（C-g でやめたら変えない）
+                              readModel(e, p) { m in proceed(["provider": .string(p.rawValue), "model": .string(m)]) }
+                          }
+                      }) { e, a in
+            guard let p = LLMProvider(rawValue: a.string("provider")) else { throw EditorError("知らない提供元: \(a.string("provider"))") }
+            LLMSettings.provider = p
+            setModel(e, p, a["model"]?.stringValue ?? LLMSettings.model(for: p))
+            return .string(label(p))
+        }
+        editor.define("llm-set-model", doc: "選んでいる LLM のモデルを変える（提供元にあるモデルを TAB で補完）",
+                      params: [Param("model", .string, "モデル（空で既定に戻す）")], recordable: false,
+                      interactive: { e, _, proceed in
+                          readModel(e, LLMSettings.provider) { m in proceed(["model": .string(m)]) }
+                      }) { e, a in
+            setModel(e, LLMSettings.provider, a.string("model").trimmingCharacters(in: .whitespaces))
+            return .string(label(LLMSettings.provider))
+        }
+        editor.defineCommand("llm-set-api-key", doc: "API キーをキーチェーンに保存する（提供元は TAB で補完）") { e in
             readProvider(e, "API key for") { p in
                 guard p.needsKey else { e.message("\(p.rawValue) に API キーは要りません"); return }
                 e.readString("API key for \(p.rawValue)（空で削除）: ", secret: true) { k in

@@ -1805,5 +1805,31 @@ do {
     try? FileManager.default.removeItem(atPath: f)
 }
 
+// MARK: LLM の提供元・モデルを選ぶ（TAB で補完・続けてモデル）
+do {
+    let e = Editor()
+    Assistant.install(on: e)
+    let savedP = LLMSettings.provider, savedM = LLMSettings.model(for: .ollama)
+    e.feedKeys("M-x"); e.insertText("llm-select-provider"); e.feedKeys("RET")
+    e.insertText("oll"); e.feedKeys("TAB")
+    check(e.minibufferBuffer.string == "ollama", "provider completes with TAB (\(e.minibufferBuffer.string))")
+    e.feedKeys("RET")
+    wait({ e.minibufferPrompt?.hasPrefix("Model for ollama") ?? false }, 10)
+    check(e.minibufferPrompt?.hasPrefix("Model for ollama") ?? false, "model prompt follows provider")
+    check(LLMSettings.provider == savedP, "provider not switched until model chosen")
+    if e.minibufferCompletion != nil, let first = e.minibufferCompletion?.matches("").first {
+        e.insertText(String(first.prefix(3))); e.feedKeys("TAB")
+        check(e.minibufferCompletion?.matches(e.minibufferBuffer.string).contains(first) ?? false, "model completes from provider's list")
+        e.feedKeys("C-a C-k")
+    }
+    e.insertText("selftest-model"); e.feedKeys("RET")
+    check(LLMSettings.provider == .ollama && LLMSettings.model(for: .ollama) == "selftest-model", "provider and model set")
+    // 構造化の呼び出し（AI・マクロ）
+    _ = try? e.call("llm-set-model", ["model": "another-model"])
+    check(LLMSettings.model(for: .ollama) == "another-model", "llm-set-model structured")
+    check((try? e.call("llm-select-provider", ["provider": "nope"])) == nil, "unknown provider rejected")
+    LLMSettings.provider = savedP; LLMSettings.setModel(savedM == LLMProvider.ollama.defaultModel ? "" : savedM, for: .ollama)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
