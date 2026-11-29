@@ -115,7 +115,7 @@ extension Editor {
             ("C-v", "scroll-up-command"), ("<next>", "scroll-up-command"),
             ("M-v", "scroll-down-command"), ("<prior>", "scroll-down-command"),
             ("C-l", "recenter-top-bottom"),
-            ("RET", "newline"), ("C-m", "newline"), ("C-j", "newline"), ("C-o", "open-line"),
+            ("RET", "newline"), ("S-RET", "newline"), ("C-m", "newline"), ("C-j", "newline"), ("C-o", "open-line"),
             ("TAB", "indent-for-tab-command"), ("C-i", "indent-for-tab-command"),
             ("C-d", "delete-char"), ("<deletechar>", "delete-char"),
             ("DEL", "delete-backward-char"), ("C-h", "delete-backward-char"),

@@ -1516,5 +1516,40 @@ do {
     check(e.echo.contains("読み直せません"), "g in help-mode")
 }
 
+// MARK: 端末の課題（速さ・マウス・Shift+Enter）
+do {
+    // マウスの報告の形
+    let em = TerminalEmulator(rows: 24, cols: 80)
+    check(em.mouseBytes(.press, button: 0, col: 4, row: 2) == nil, "no mouse report unless requested")
+    em.feed(Array("\u{1B}[?1000h\u{1B}[?1006h".utf8))
+    check(em.mouseBytes(.press, button: 0, col: 4, row: 2) == Array("\u{1B}[<0;5;3M".utf8), "SGR press")
+    check(em.mouseBytes(.release, button: 0, col: 4, row: 2) == Array("\u{1B}[<0;5;3m".utf8), "SGR release")
+    check(em.mouseBytes(.drag, button: 0, col: 4, row: 2) == nil, "no drag with 1000")
+    check(em.mouseBytes(.wheelUp, button: 0, col: 0, row: 0, control: true) == Array("\u{1B}[<80;1;1M".utf8), "wheel with control")
+    em.feed(Array("\u{1B}[?1002h".utf8))
+    check(em.mouseBytes(.drag, button: 2, col: 1, row: 1) == Array("\u{1B}[<34;2;2M".utf8), "drag with 1002")
+    em.feed(Array("\u{1B}[?1006l".utf8))
+    check(em.mouseBytes(.press, button: 0, col: 9, row: 4) == [0x1B, 0x5B, 0x4D, 32, 42, 37], "X10 encoding")
+    em.feed(Array("\u{1B}[?1002l".utf8))
+    check(em.mouseTracking == 0, "tracking off")
+    // Shift+Enter は ESC CR
+    check(TerminalSession.bytes(forKey: "S-RET", appCursor: false) == [0x1B, 0x0D], "S-RET sends ESC CR")
+    let e = Editor()
+    e.currentBuffer.setText(""); e.feedKeys("S-RET")
+    check(e.currentBuffer.string == "\n", "S-RET is newline in buffers")
+    // 出力の多いとき（写しは 1 コマに 1 回へまとめる）
+    e.selectedWindow.visibleLines = 40; e.selectedWindow.visibleColumns = 100
+    var redraws = 0
+    e.redisplayHandler = { redraws += 1 }
+    let t0 = Date()
+    if let b = try? e.openTerminal(command: ["seq", "1", "50000"]) {
+        wait({ b.string.contains("[Process exited") }, 60)
+        let dt = Date().timeIntervalSince(t0)
+        check(b.string.contains("50000\n") && b.string.contains("[Process exited 0]"), "all output arrives")
+        check(dt < 15 && redraws < 2000, String(format: "heavy output coalesced (%.2fs, %d redraws)", dt, redraws))
+        _ = try? e.call("terminal-mouse", ["event": "press", "col": 0, "row": 0])
+    }
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

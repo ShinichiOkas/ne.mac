@@ -98,6 +98,21 @@ extension Editor {
             ])
         }
 
+        define("terminal-mouse", doc: "端末の中のアプリへマウスの事象を送る（アプリがマウスを求めているときだけ。求めていなければ false）",
+               params: [Param("event", .string, "press・release・drag・move・wheel-up・wheel-down"),
+                        Param("col", .int, "桁（0 始まり）"), Param("row", .int, "画面の行（0 始まり）"),
+                        Param("button", .int, "0 左・1 中・2 右", default: .int(0)),
+                        Param("modifiers", .string, "shift・meta・control を空白で区切って", default: .string(""))],
+               returns: "送ったか", recordable: false) { e, a in
+            let t = try e.requireTerminal()
+            guard let ev = TerminalMouseEvent(rawValue: a.string("event")) else { throw EditorError("event が読めません: \(a.string("event"))") }
+            let m = a["modifiers"]?.stringValue ?? ""
+            guard let bytes = t.emulator.mouseBytes(ev, button: a["button"]?.intValue ?? 0, col: a.int("col"), row: a.int("row"),
+                                                     shift: m.contains("shift"), meta: m.contains("meta"), control: m.contains("control")) else {
+                return .bool(false)
+            }
+            t.send(bytes); return .bool(true)
+        }
         terminalMap.bind("C-c C-c", "terminal-interrupt")
         terminalMap.bind("C-c C-j", "terminal-copy-mode")
         terminalMap.bind("C-c C-k", "terminal-char-mode")

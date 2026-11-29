@@ -21,5 +21,7 @@ let package = Package(
                           linkerSettings: [.linkedFramework("AppKit")]),
         // 単体テスト（CommandLineTools には XCTest/Testing が無いので自前の実行形式で回す）
         .executableTarget(name: "ne-selftest", dependencies: ["NECore", "NEScript", "NEAssist"]),
+        // 速さの計測（release で走らせる）
+        .executableTarget(name: "ne-bench", dependencies: ["NECore"]),
     ]
 )

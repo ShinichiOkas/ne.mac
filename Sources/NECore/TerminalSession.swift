@@ -56,15 +56,34 @@ public final class TerminalSession {
 
     public var running: Bool { process != nil && exitStatus == nil }
 
+    /// バッファへの写しを予約済みか（出力が続くあいだは 1 コマに 1 回へまとめる）
+    var projectScheduled = false
+    /// 写しをまとめる間隔（秒）。画面の 1 コマ程度
+    static let projectInterval: TimeInterval = 0.008
+
     func output(_ bytes: [UInt8]) {
         emulator.feed(bytes)
         // シェルが cd を知らせてきたら、バッファのカレントディレクトリも追う（dirtrack）
         if let d = emulator.workingDirectory, let b = buffer, b.defaultDirectory != d { b.defaultDirectory = d }
+        guard !projectScheduled else { return }
+        projectScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + TerminalSession.projectInterval) { [weak self] in
+            guard let self else { return }
+            self.projectScheduled = false
+            self.project()
+            self.editor.redisplayHandler?()
+        }
+    }
+
+    /// 予約している写しをすぐに行う（終了の前・キーを打った直後の確かめなど）
+    public func flushProjection() {
+        guard projectScheduled else { return }
+        projectScheduled = false
         project()
-        editor.redisplayHandler?()
     }
 
     func exited(_ status: Int32) {
+        flushProjection()
         exitStatus = status
         guard let b = buffer else { return }
         b.undoEnabled = false
@@ -167,6 +186,8 @@ public final class TerminalSession {
         var out: [UInt8]?
         switch k {
         case "RET": out = [0x0D]
+        // Shift+Enter は ESC CR（Option+Enter と同じ。Claude Code・Gemini CLI などは入力欄に改行を入れる）
+        case "S-RET": out = [0x1B, 0x0D]
         case "TAB": out = [0x09]
         case "DEL": out = [0x7F]
         case "ESC": out = esc

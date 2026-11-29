@@ -21,6 +21,8 @@ enum KeyTranslator {
         if let s = special[e.keyCode] {
             if s == "ESC" { return "ESC" }
             if s == "TAB" && f.contains(.shift) && !ctrl && !meta { return "<backtab>" }
+            // Shift+Enter（Coding agent の入力欄で改行を入れる）
+            if s == "RET" && f.contains(.shift) && !ctrl && !meta { return "S-RET" }
             return prefix + s
         }
         guard ctrl || meta else { return nil }

@@ -73,6 +73,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
                 return .null
             }
+            // 検証用: マウスの事象を合成する（x・y はビューの座標。上が 0）
+            editor.define("ui-mouse-event", doc: "（検証用）マウスの事象を合成して流す",
+                          params: [Param("kind", .string, "down・drag・up"), Param("x", .int, "x"), Param("y", .int, "y"),
+                                   Param("clicks", .int, "押した回数", default: .int(1))],
+                          recordable: false) { [unowned self] _, a in
+                let v = self.view!
+                let p = v.convert(NSPoint(x: a.int("x"), y: a.int("y")), to: nil)
+                let type: NSEvent.EventType = ["down": .leftMouseDown, "drag": .leftMouseDragged, "up": .leftMouseUp][a.string("kind")] ?? .leftMouseDown
+                if let ev = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0,
+                                               windowNumber: self.window.windowNumber, context: nil, eventNumber: 0,
+                                               clickCount: a["clicks"]?.intValue ?? 1, pressure: 1) {
+                    switch type {
+                    case .leftMouseDown: v.mouseDown(with: ev)
+                    case .leftMouseDragged: v.mouseDragged(with: ev)
+                    default: v.mouseUp(with: ev)
+                    }
+                }
+                return .null
+            }
         }
         // 設定の読み込み順: 既定値 → ~/.ne/custom.json（customize が書く）→ ~/.ne/init.js（手書き。後から上書き）
         editor.optionChanged = { [unowned self] name in

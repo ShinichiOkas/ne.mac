@@ -121,7 +121,8 @@ final class FrameView: NSView, NSTextInputClient {
         NSBezierPath(rect: CGRect(x: r.minX, y: r.minY, width: r.width - 1, height: r.height - modeH)).setClip()
 
         let region: Range<Int>? = {
-            guard b.markActive, let m = b.mark else { return nil }
+            // 領域は選んでいる窓にだけ出す（Emacs の highlight-nonselected-windows の既定）
+            guard selected, b.markActive, let m = b.mark else { return nil }
             return min(m.position, w.point.position)..<max(m.position, w.point.position)
         }()
         let match: Range<Int>? = selected ? editor.searchHighlight : nil
@@ -158,7 +159,8 @@ final class FrameView: NSView, NSTextInputClient {
         mr.fill()
         let col = b.column(of: w.point.position)
         // Emacs と同じ: 読み取り専用は %%（変更ありは %*）
-        let state = b.readOnly ? (b.modified ? "%*" : "%%") : (b.modified ? "**" : "--")
+        // 端末のバッファは仕組みとして読み取り専用にしているだけなので出さない
+        let state = b.readOnly && b.terminal == nil ? (b.modified ? "%*" : "%%") : (b.modified ? "**" : "--")
         let pct: String = {
             if b.lineCount <= visible { return "All" }
             if firstLine == 0 { return "Top" }
@@ -449,6 +451,23 @@ final class FrameView: NSView, NSTextInputClient {
             ctx.move(to: from); ctx.addLine(to: to); ctx.strokePath()
         }
         let (up, right, down, left, round) = t
+        // 二重線の角（╔ ╗ ╚ ╝）: 外側の線と内側の線をそれぞれ 1 本の折れ線で引く（2 本ずつ別に引くと角で交差してはみ出す）
+        let arms = [up, right, down, left].filter { $0 > 0 }
+        if arms.count == 2 && arms.allSatisfy({ $0 == 3 }) && (up == 3) != (down == 3) && (left == 3) != (right == 3) {
+            let hd: CGFloat = right == 3 ? 1 : -1, vd: CGFloat = down == 3 ? 1 : -1
+            let o = light * 1.5
+            let ex = right == 3 ? x + w : x, ey = down == 3 ? y + h : y
+            ctx.setLineWidth(light)
+            for s in [CGFloat(-1), 1] {   // -1: 外側、1: 内側
+                let cx = mx + s * hd * o, cy = my + s * vd * o
+                ctx.move(to: CGPoint(x: ex, y: cy))
+                ctx.addLine(to: CGPoint(x: cx, y: cy))
+                ctx.addLine(to: CGPoint(x: cx, y: ey))
+            }
+            ctx.strokePath()
+            ctx.restoreGState()
+            return true
+        }
         if round {
             ctx.setLineWidth(light)
             let r = min(w, h) / 2
@@ -531,6 +550,156 @@ final class FrameView: NSView, NSTextInputClient {
         } else if !(inputContext?.handleEvent(event) ?? false) {
             interpretKeyEvents([event])
         }
+        refresh()
+    }
+
+    // MARK: - マウス
+
+    /// ドラッグで領域を選ぶときの起点・端末へ送っているボタン・ホイールの端数
+    private var dragAnchor: Int?
+    private var mouseButtonToTerminal: Int?
+    private var wheelRemainder: CGFloat = 0
+
+    /// 点の下の窓と、その窓の矩形（モードラインを除く本文の範囲か）
+    private func windowAt(_ p: CGPoint) -> (Window, CGRect, inText: Bool)? {
+        let area = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - minibufferHeight)
+        for (w, r) in neFrame.layout.frames(in: area) where r.contains(p) {
+            return (w, r, p.y < r.maxY - (lineHeight + 4))
+        }
+        return nil
+    }
+
+    /// 窓の中の点 → バッファの位置・画面の行・桁
+    private func hit(_ w: Window, _ r: CGRect, _ p: CGPoint) -> (pos: Int, row: Int, col: Int) {
+        let b = w.buffer
+        let row = max(0, Int((p.y - r.minY) / lineHeight))
+        let line = min(b.lineCount - 1, b.line(of: w.start.position) + row)
+        let ls = b.lineStart(line), text = b.lineText(line)
+        let x = max(0, p.x - r.minX - 4)
+        let col = Int(x / charWidth)
+        if b.terminal != nil {
+            // 端末はマス目: 全角は 2 マス
+            var c = 0, i = 0
+            for ch in text {
+                let wdt = (ch.unicodeScalars.first?.value ?? 0) >= 0x1100 ? 2 : 1
+                if c + wdt > col { break }
+                c += wdt; i += 1
+            }
+            return (ls + i, row, col)
+        }
+        let attr = NSAttributedString(string: text, attributes: [.font: font, .paragraphStyle: paragraph])
+        let ctl = CTLineCreateWithAttributedString(attr)
+        let u = CTLineGetStringIndexForPosition(ctl, CGPoint(x: x, y: 0))
+        var i = 0, acc = 0
+        for ch in text { if acc >= max(0, u) { break }; acc += ch.utf16.count; i += 1 }
+        return (ls + min(i, text.count), row, col)
+    }
+
+    /// 端末の中のアプリがマウスを求めているなら送る。送ったら true
+    private func sendMouseToTerminal(_ w: Window, _ ev: String, row: Int, col: Int, button: Int, _ event: NSEvent) -> Bool {
+        guard let t = w.buffer.terminal, t.charMode, t.emulator.mouseTracking != 0 else { return false }
+        let b = w.buffer
+        let screenRow = b.line(of: w.start.position) + row - t.screenStartLine
+        var mods: [String] = []
+        if event.modifierFlags.contains(.shift) { mods.append("shift") }
+        if event.modifierFlags.contains(.option) { mods.append("meta") }
+        if event.modifierFlags.contains(.control) { mods.append("control") }
+        let r = try? editor.call("terminal-mouse", ["event": .string(ev), "col": .int(col), "row": .int(screenRow),
+                                                    "button": .int(button), "modifiers": .string(mods.joined(separator: " "))])
+        return r == .bool(true)
+    }
+
+    override func mouseDown(with event: NSEvent) { handleMouseDown(event, button: 0) }
+    override func rightMouseDown(with event: NSEvent) { handleMouseDown(event, button: 2) }
+    override func otherMouseDown(with event: NSEvent) { handleMouseDown(event, button: 1) }
+
+    private func handleMouseDown(_ event: NSEvent, button: Int) {
+        editor.selectFrame(neFrame)
+        window?.makeFirstResponder(self)
+        let p = convert(event.locationInWindow, from: nil)
+        guard let (w, r, inText) = windowAt(p) else { return }
+        if w !== editor.selectedWindow { editor.selectWindow(w) }
+        guard inText else { refresh(); return }
+        let h = hit(w, r, p)
+        if sendMouseToTerminal(w, "press", row: h.row, col: h.col, button: button, event) {
+            mouseButtonToTerminal = button; refresh(); return
+        }
+        guard button == 0 else { refresh(); return }
+        let b = w.buffer
+        // 端末（char モード）の画面はカーソルに縛られるので、クリックでは動かさない（ドラッグで選ぶとコピーの状態に入る）
+        if let t = b.terminal, t.charMode { dragAnchor = h.pos; refresh(); return }
+        b.markActive = false
+        editor.point = h.pos
+        if event.clickCount == 2 {
+            // 2 回押しで語を選ぶ
+            var s = h.pos, e = h.pos
+            while s > 0, let c = b.char(at: s - 1), c.isLetter || c.isNumber || c == "_" { s -= 1 }
+            while let c = b.char(at: e), c.isLetter || c.isNumber || c == "_" { e += 1 }
+            if s < e { b.mark = b.makeMarker(s); b.markActive = true; editor.point = e }
+        }
+        dragAnchor = h.pos
+        refresh()
+    }
+
+    override func mouseDragged(with event: NSEvent) { handleMouseDragged(event, button: 0) }
+    override func rightMouseDragged(with event: NSEvent) { handleMouseDragged(event, button: 2) }
+
+    private func handleMouseDragged(_ event: NSEvent, button: Int) {
+        let p = convert(event.locationInWindow, from: nil)
+        let w = editor.selectedWindow
+        guard w !== editor.minibufferWindow,
+              let r = neFrame.layout.frames(in: CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - minibufferHeight))
+                .first(where: { $0.0 === w })?.1 else { return }
+        let h = hit(w, r, CGPoint(x: p.x, y: min(max(p.y, r.minY), r.maxY - lineHeight - 5)))
+        if let btn = mouseButtonToTerminal {
+            _ = sendMouseToTerminal(w, "drag", row: h.row, col: h.col, button: btn, event); return
+        }
+        guard button == 0, let anchor = dragAnchor, anchor != h.pos else { return }
+        let b = w.buffer
+        // 端末の char モードでドラッグしたら、コピーの状態（C-c C-j）に入って選ぶ（C-c C-k で戻る）
+        if let t = b.terminal, t.charMode { _ = try? editor.call("terminal-copy-mode") }
+        if !b.markActive { b.mark = b.makeMarker(anchor); b.markActive = true }
+        editor.point = h.pos
+        refresh()
+    }
+
+    override func mouseUp(with event: NSEvent) { handleMouseUp(event) }
+    override func rightMouseUp(with event: NSEvent) { handleMouseUp(event) }
+    override func otherMouseUp(with event: NSEvent) { handleMouseUp(event) }
+
+    private func handleMouseUp(_ event: NSEvent) {
+        defer { dragAnchor = nil; mouseButtonToTerminal = nil }
+        guard let btn = mouseButtonToTerminal else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        if let (w, r, _) = windowAt(p) {
+            let h = hit(w, r, p)
+            _ = sendMouseToTerminal(w, "release", row: h.row, col: h.col, button: btn, event)
+        }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        guard let (w, r, _) = windowAt(p) else { return }
+        // トラックパッドは画素、ホイールは行で来る
+        let dy = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / lineHeight : event.scrollingDeltaY
+        wheelRemainder += dy
+        let n = Int(wheelRemainder)
+        guard n != 0 else { return }
+        wheelRemainder -= CGFloat(n)
+        let up = n > 0
+        if let t = w.buffer.terminal, t.charMode {
+            let h = hit(w, r, p)
+            if t.emulator.mouseTracking != 0 {
+                for _ in 0..<min(abs(n), 10) { _ = sendMouseToTerminal(w, up ? "wheel-up" : "wheel-down", row: h.row, col: h.col, button: 0, event) }
+                return
+            }
+            if t.emulator.usingAltScreen {
+                // 代替画面（less・vim など）では上下の矢印として送る（DECSET 1007 相当）
+                for _ in 0..<min(abs(n), 10) { editor.run("terminal-send-key", args: ["key": .string(up ? "<up>" : "<down>")]) }
+                refresh(); return
+            }
+        }
+        w.scroll(byLines: -n)
         refresh()
     }
 

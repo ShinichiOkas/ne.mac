@@ -69,6 +69,12 @@ public final class TerminalEmulator {
     // モード
     public private(set) var appCursorKeys = false
     public private(set) var bracketedPaste = false
+    /// マウスの報告（DECSET 1000: 押す・離す、1002: ＋押したまま動かす、1003: ＋すべての動き）。0 なら報告しない
+    public private(set) var mouseTracking = 0
+    /// マウスの報告を SGR の形（CSI < b;x;y M/m）で送る（DECSET 1006）
+    public private(set) var sgrMouse = false
+    /// 代替画面でホイールを上下の矢印キーとして送る（DECSET 1007）
+    public private(set) var alternateScroll = false
     public private(set) var cursorVisible = true
     var autowrap = true
     var insertMode = false
@@ -348,7 +354,7 @@ public final class TerminalEmulator {
         cursorRow = 0; cursorCol = 0; pendingWrap = false
         scrollTop = 0; scrollBottom = rows - 1
         style = CellStyle(); saved = nil
-        appCursorKeys = false; bracketedPaste = false; cursorVisible = true; autowrap = true; insertMode = false
+        appCursorKeys = false; bracketedPaste = false; mouseTracking = 0; sgrMouse = false; alternateScroll = false; cursorVisible = true; autowrap = true; insertMode = false
     }
 
     // MARK: - CSI
@@ -442,6 +448,9 @@ public final class TerminalEmulator {
                     if m == 1049 { restoreCursor() }
                 }
             case 2004: bracketedPaste = on
+            case 1000, 1002, 1003: mouseTracking = on ? m : (mouseTracking == m ? 0 : mouseTracking)
+            case 1006: sgrMouse = on
+            case 1007: alternateScroll = on
             default: break                                            // マウス・同期更新などは無視
             }
         }
@@ -583,4 +592,39 @@ public final class TerminalEmulator {
     public var screenLines: [String] { screen.map { TerminalEmulator.text(of: $0).text } }
     public var scrollbackLines: [String] { scrollback.map { TerminalEmulator.text(of: $0).text } }
     public var scrollbackCount: Int { scrollback.count }
+}
+
+// MARK: - マウス（端末の中のアプリが DECSET 1000/1002/1003 で求めたときだけ送る）
+
+public enum TerminalMouseEvent: String {
+    case press, release, drag, move, wheelUp = "wheel-up", wheelDown = "wheel-down"
+}
+
+extension TerminalEmulator {
+    /// マウスの事象を、アプリへ送るバイト列にする（送らない事象なら nil）。col・row は 0 始まり
+    public func mouseBytes(_ ev: TerminalMouseEvent, button: Int, col: Int, row: Int,
+                           shift: Bool = false, meta: Bool = false, control: Bool = false) -> [UInt8]? {
+        guard mouseTracking != 0 else { return nil }
+        if ev == .drag && mouseTracking < 1002 { return nil }
+        if ev == .move && mouseTracking < 1003 { return nil }
+        var b: Int
+        switch ev {
+        case .press, .release: b = max(0, min(2, button))
+        case .drag: b = max(0, min(2, button)) + 32
+        case .move: b = 3 + 32
+        case .wheelUp: b = 64
+        case .wheelDown: b = 65
+        }
+        if shift { b += 4 }
+        if meta { b += 8 }
+        if control { b += 16 }
+        let x = max(0, min(cols - 1, col)) + 1, y = max(0, min(rows - 1, row)) + 1
+        if sgrMouse {
+            return Array("\u{1B}[<\(b);\(x);\(y)\(ev == .release ? "m" : "M")".utf8)
+        }
+        // 古い形（X10）: 離したときは 3。座標は 223 まで
+        if ev == .release { b = 3 + (b & ~3) }
+        guard x < 224, y < 224 else { return nil }
+        return [0x1B, 0x5B, 0x4D, UInt8(32 + b), UInt8(32 + x), UInt8(32 + y)]
+    }
 }
