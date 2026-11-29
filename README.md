@@ -111,3 +111,8 @@ ne.call("buffer-info")                                  // → {name, file, poin
 
 - 単体: `swift run ne-selftest`
 - 画面: `scripts/snapshot.sh Tests/ui/split.js out.png`。JS の台本でキーを流し、画面を PNG に書き出す（GUI の権限は要らない）
+
+## ライセンス
+
+MIT（`LICENSE`）。Emacs のコードは使っていない（操作の体系・キー・コマンドの名前を手本にした、独立の実装）。基本の操作の範囲は GNU Emacs Survival Card v31（GNU の refcards）を参考にしたが、カード自体はリポジトリに含めない。
+
