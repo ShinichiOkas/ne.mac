@@ -1169,5 +1169,34 @@ do {
     try? fm.removeItem(atPath: root)
 }
 
+// MARK: M-/（dabbrev-expand）
+do {
+    let e = Editor()
+    let other = e.createBuffer("notes")
+    other.setText("configuration_far")
+    let b = e.createBuffer("work"); e.switchTo(b)
+    b.setText("config_early compile\nconfig_near\n\nconfig_after\n")
+    e.point = b.lineStart(2); e.insertText("con")
+    e.feedKeys("M-/")
+    check(b.lineText(2) == "config_near", "nearest before first (\(b.lineText(2)))")
+    e.feedKeys("M-/")
+    check(b.lineText(2) == "config_early", "then farther before")
+    e.feedKeys("M-/")
+    check(b.lineText(2) == "config_after", "then after point")
+    e.feedKeys("M-/")
+    check(b.lineText(2) == "configuration_far", "then other buffers")
+    e.feedKeys("M-/")
+    check(b.lineText(2) == "con" && e.echo.contains("No further"), "exhausted restores prefix")
+    // 別のコマンドを挟むと新しく始める
+    e.feedKeys("C-e"); e.insertText(" comp"); e.feedKeys("M-/")
+    check(b.lineText(2) == "con compile", "fresh start after other command")
+    e.insertText(" zzq"); e.feedKeys("M-/")
+    check(e.echo.contains("No dynamic expansion"), "no match message")
+    // 日本語の語
+    b.setText("東京都庁\n東"); e.point = b.count
+    e.feedKeys("M-/")
+    check(b.lineText(1) == "東京都庁", "japanese word")
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -103,6 +103,8 @@ public final class Editor {
     var compileCommands: [String: String] = [:]
     var compilation: CompilationRun?
     var compilationErrorLine: Int?
+    /// M-/ の続き
+    var dabbrev: DabbrevState?
     /// 強調して見せる一致（isearch・query-replace）
     public var searchHighlight: Range<Int>? { isearch?.match ?? queryReplace?.match }
 

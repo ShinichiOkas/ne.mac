@@ -43,7 +43,7 @@ ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival
 |  | `~`（バックアップに印） | ⏸ 保留 |
 | Mail | M-x rmail・q・h・d・x・C-x m・C-c C-c・C-c C-f C-c | ⛔ 基本から外す |
 | Miscellaneous | M-q・M-x revert-buffer | ✅ |
-|  | M-/（dabbrev） | ❌ |
+|  | M-/（dabbrev。近い順: 前 → 後ろ → ほかのバッファ） | ✅ |
 |  | C-h i（Info） | ⏸ 保留 |
 |  | C-z（最小化） | ⏸ 保留（⌘M） |
 | Query Replace | M-%・M-C-%、応答 SPC , DEL ! ^ RET | ✅（置換の書き方は ICU の $1） |

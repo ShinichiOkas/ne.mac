@@ -566,5 +566,6 @@ extension Editor {
         registerMacroCommands()
         registerShellCommands()
         registerCompileCommands()
+        registerDabbrev()
     }
 }

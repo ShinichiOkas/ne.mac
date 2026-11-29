@@ -35,6 +35,7 @@ ne file.txt             # 開く
 | ヘルプ | <f1> k / c / w / x / o / a / m / b、<f1> <f1> で一覧（C-h は DEL のまま） |
 | シェル | M-!（1 行はエコー領域、長ければ *Shell Command Output*。C-u で挿入、末尾 & は端末で裏に）・M-\|（領域を入力に。C-u で置き換え）。今のディレクトリで動く。shell-command-timeout（既定 30 秒） |
 | ビルド | M-x compile: 今のディレクトリから上へプロジェクトの根を探し、種類から既定のコマンドを出す（swift build・cargo build・go build ./...・yarn/pnpm/npm run build・./gradlew build・cmake・make・xcodebuild。表は Resources/modes/project-types.js、ne.defineProjectType で足せる）。裏で走り *compilation* に出る。C-x ` / M-g n / M-g p でエラーの場所へ、*compilation* で RET・g（再実行）・C-c C-k（止める） |
+| 語の補い | M-/: ポイントの前の語を、バッファにある語で補う（近い順に前 → 後ろ → ほかのバッファ。続けて押すと次の候補、尽きたら元に戻す） |
 | マクロ | C-x ( / C-x ) / C-x e（続けて e で繰り返し、C-u 0 で誤りが出るまで）、C-u C-x ( で足す、F3 / F4。M-x describe-kbd-macro で中身（コマンドと引数の列）、M-x name-last-kbd-macro でコマンドにする（AI のツールにもなる） |
 | IME | ESC・C-x などの前置きキーの直後の 1 打は IME を通さず英字のキーとして受ける（IME オンのままで ESC x が M-x）。M-x の入力中は入力ソースを英字に切り替え、終われば戻す |
 | 窓 | C-x 2 C-x 3 C-x o C-x 0 C-x 1 |
