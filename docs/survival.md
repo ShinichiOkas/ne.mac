@@ -61,4 +61,4 @@ ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival
 | Simple Customization | M-x customize（設定項目と顔。⌘, の「設定…」からも） | ✅ |
 | Getting Help | M-x の TAB・SPC 補完 | ✅ |
 |  | `<f1>` k・c・w・x・o・a・m・b・`<f1>`（C-h の代わり。C-h は DEL のまま） | ✅ |
-|  | `<f1>` t（チュートリアル） | ❌ 口だけ |
+|  | `<f1>` t: ne の基本の操作の一覧（*ne Survival Card*。キーは実際の割り当てから）。本格的なチュートリアルは機能が落ち着いてから（師匠 2026-11-29） | ✅（簡易） |

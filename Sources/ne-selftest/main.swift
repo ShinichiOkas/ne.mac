@@ -1009,7 +1009,14 @@ do {
     e.feedKeys("<f1> b")
     check(e.buffer(named: "*Help*")?.string.contains("C-x r j") ?? false, "describe-bindings")
     e.feedKeys("<f1> t")
-    check(e.echo == "未実装: help-with-tutorial", "tutorial is UI-first stub")
+    let card = e.currentBuffer.string
+    check(e.currentBuffer.name == "*ne Survival Card*" && card.contains("C-x C-f") && card.contains("M-%") && card.contains("■ ビルド"),
+          "<f1> t shows ne survival card")
+    Assistant.install(on: e)   // AI のコマンド（llm-select-provider など）はアプリと同じく NEAssist が足す
+    let missing = Editor.survivalCard.flatMap { $0.1.map(\.0) }.filter { e.commands[$0]?.implemented != true }
+    check(missing.isEmpty, "every card command exists (\(missing))")
+    check(card.contains("C-x (") && card.contains("<f1> k") && card.contains("C-SPC") && card.contains("  TAB ")
+          && card.contains("M-p / <up>") && !card.contains("M-x minibuffer-complete"), "keys come from bindings (incl. minibuffer)")
     e.feedKeys("C-h")   // C-h は DEL のまま
     check(e.commands["delete-backward-char"] != nil && e.globalMap.lookup(sequence: ["C-h"]).map { if case .command(let c) = $0 { return c == "delete-backward-char" }; return false } == true, "C-h stays DEL")
 }

@@ -32,7 +32,7 @@ ne file.txt             # 開く
 | 置換・検索 | M-%（query-replace）・C-M-%（正規表現）・C-M-s / C-M-r（正規表現の isearch。書き方は ICU、置換は $1） |
 | 編集 | M-y・M-q（fill-column）・M-h・レジスタ C-x r s / i / SPC / j・M-x shell |
 | 文字コード | UTF-8・CP932、改行 LF・CRLF を自動で判別し保存で保つ（モードラインの U: / S\\）。C-x RET f で変える、C-x RET r で読み直す |
-| ヘルプ | <f1> k / c / w / x / o / a / m / b、<f1> <f1> で一覧（C-h は DEL のまま） |
+| ヘルプ | <f1> k / c / w / x / o / a / m / b、<f1> <f1> で一覧（C-h は DEL のまま）。<f1> t で ne の基本の操作の一覧（*ne Survival Card*） |
 | シェル | M-!（1 行はエコー領域、長ければ *Shell Command Output*。C-u で挿入、末尾 & は端末で裏に）・M-\|（領域を入力に。C-u で置き換え）。今のディレクトリで動く。shell-command-timeout（既定 30 秒） |
 | ビルド | M-x compile: 今のディレクトリから上へプロジェクトの根を探し、種類から既定のコマンドを出す（swift build・cargo build・go build ./...・yarn/pnpm/npm run build・./gradlew build・cmake・make・xcodebuild。表は Resources/modes/project-types.js、ne.defineProjectType で足せる）。裏で走り *compilation* に出る。C-x ` / M-g n / M-g p でエラーの場所へ、*compilation* で RET・g（再実行）・C-c C-k（止める） |
 | 語の補い | M-/: ポイントの前の語を、バッファにある語で補う（近い順に前 → 後ろ → ほかのバッファ。続けて押すと次の候補、尽きたら元に戻す） |

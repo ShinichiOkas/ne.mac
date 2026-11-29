@@ -102,13 +102,23 @@ extension Editor {
               <f1> a    名前・説明でコマンドを探す（apropos-command）
               <f1> m    いまのモードの説明（describe-mode）
               <f1> b    いま効くキーの一覧（describe-bindings）
-              <f1> t    チュートリアル（help-with-tutorial）
+              <f1> t    基本の操作の一覧（help-with-tutorial）
 
             M-x のあと TAB・SPC でコマンド名を補完できる。
             """)
             return .null
         }
-        defineUnimplemented("help-with-tutorial", doc: "ne のチュートリアル（未実装）")
+        define("help-with-tutorial", doc: "ne の基本の操作の一覧（Survival Card と同じ粒度・<f1> t。本格的なチュートリアルは後で）",
+               recordable: false) { e, _ in
+            let b = e.buffer(named: "*ne Survival Card*") ?? e.createBuffer("*ne Survival Card*")
+            b.readOnly = false
+            b.setText(e.survivalCardText())
+            b.readOnly = true
+            b.modified = false
+            e.switchTo(b)
+            e.point = 0
+            return .null
+        }
 
         for (k, c) in [("<f1> k", "describe-key"), ("<f1> c", "describe-key-briefly"), ("<f1> w", "where-is"),
                        ("<f1> x", "describe-command"), ("<f1> f", "describe-command"), ("<f1> o", "describe-option"),
