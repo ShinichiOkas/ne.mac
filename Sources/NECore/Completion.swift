@@ -222,7 +222,7 @@ extension Editor {
         case nil: break
         }
         completionsRestore = nil
-        if let b = buffer(named: Editor.completionsBufferName), !layout.windows.contains(where: { $0.buffer === b }) {
+        if let b = buffer(named: Editor.completionsBufferName), !allWindows.contains(where: { $0.buffer === b }) {
             killBuffer(b)
         }
     }

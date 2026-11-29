@@ -181,7 +181,7 @@ extension Editor {
         let target = keepLine ?? s.items.keys.min() ?? 0
         let pos = b.lineStart(min(target, b.lineCount - 1)) + 2
         if b === currentBuffer { point = min(pos, b.count) }
-        for w in layout.windows where w.buffer === b { w.goto(pos) }
+        for w in allWindows where w.buffer === b { w.goto(pos) }
     }
 
     func requireCustomize() throws -> (Buffer, CustomizeState) {

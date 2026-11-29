@@ -145,7 +145,7 @@ public final class TerminalSession {
         let pos = b.lineStart(cl) + (cursorLineText?.colToChar[max(0, col)] ?? 0)
         if charMode {
             b.point.position = pos
-            for w in editor.layout.windows where w.buffer === b {
+            for w in editor.allWindows where w.buffer === b {
                 w.goto(pos)
                 w.pinStart(line: screenStartLine)
             }

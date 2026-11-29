@@ -1346,5 +1346,55 @@ do {
     try? FileManager.default.removeItem(atPath: dir)
 }
 
+// MARK: フレーム（C-x 5）
+do {
+    let e = Editor()
+    var created = 0, deleted = 0, raised = 0
+    e.frameCreated = { _ in created += 1 }
+    e.frameDeleted = { _ in deleted += 1 }
+    e.frameRaised = { _ in raised += 1 }
+    let first = e.currentFrame
+    e.currentBuffer.setText("hello"); e.point = 2
+    e.feedKeys("C-x 5 2")
+    check(e.frames.count == 2 && created == 1 && e.currentFrame !== first, "C-x 5 2 makes and selects frame")
+    check(e.currentBuffer.name == "*scratch*" && e.point == 2, "new frame shows current buffer at point")
+    // フレームごとに窓の並び・選んでいる窓
+    e.feedKeys("C-x 2")
+    check(e.layout.windows.count == 2 && first.layout.windows.count == 1, "layout is per frame")
+    // 別のフレームのバッファはこちらの操作で変わらない
+    e.feedKeys("C-x b"); e.insertText("other"); e.feedKeys("RET")
+    check(first.selectedWindow.buffer.name == "*scratch*" && e.currentBuffer.name == "other", "switch-to-buffer only in current frame")
+    // C-x 5 o で巡る
+    e.feedKeys("C-x 5 o")
+    check(e.currentFrame === first && raised >= 1 && e.currentBuffer.name == "*scratch*", "C-x 5 o cycles frames")
+    // ほかのフレームが出しているバッファを閉じると、そのフレームの窓は別のバッファに
+    let second = e.frames[1]
+    if let ob = e.buffer(named: "other") { e.killBuffer(ob) }
+    check(!second.layout.windows.contains { $0.buffer.name == "other" }, "kill-buffer updates windows in all frames")
+    // ミニバッファは開いたフレームに戻る・別のフレームを選ぶと閉じる
+    e.feedKeys("M-x")
+    check(e.minibufferFrame === first, "minibuffer belongs to frame")
+    e.selectFrame(second)
+    check(!e.minibufferActive && first.selectedWindow !== e.minibufferWindow, "switching frame aborts minibuffer")
+    // find-file-other-frame（記録は引数つきで）
+    var log: [Invocation] = []
+    e.invocationObserver = { log.append($0) }
+    let dir = NSTemporaryDirectory() + "ne-frame-\(getpid())"
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    try? "x".write(toFile: dir + "/f.txt", atomically: true, encoding: .utf8)
+    let before = e.currentBuffer
+    e.feedKeys("C-x 5 f"); e.feedKeys("C-a C-k"); e.insertText(dir + "/f.txt"); e.feedKeys("RET")
+    check(e.frames.count == 3 && e.currentBuffer.name == "f.txt" && second.selectedWindow.buffer === before, "C-x 5 f opens in new frame")
+    check(log.last?.name == "find-file-other-frame" && log.last?.args["path"] != nil, "recorded with path")
+    // C-x 5 0・C-x 5 1・最後の 1 つは閉じない
+    e.feedKeys("C-x 5 0")
+    check(e.frames.count == 2 && deleted == 1, "C-x 5 0 deletes current frame")
+    e.feedKeys("C-x 5 1")
+    check(e.frames.count == 1 && deleted == 2, "C-x 5 1 keeps only current")
+    check((try? e.call("delete-frame")) == nil && e.frames.count == 1, "sole frame is not deleted")
+    if case .list(let l)? = try? e.call("frame-list") { check(l.count == 1, "frame-list") }
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

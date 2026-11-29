@@ -574,5 +574,6 @@ extension Editor {
         registerDabbrev()
         registerDired()
         registerCustomize()
+        registerFrameCommands()
     }
 }

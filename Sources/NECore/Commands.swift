@@ -85,7 +85,7 @@ extension Editor {
                 b.delete(start.position..<end.position)
                 let n = b.insert(text, at: start.position)
                 b.undoBoundary()
-                for w in e.layout.windows where w.buffer === b && w.point.position >= start.position
+                for w in e.allWindows where w.buffer === b && w.point.position >= start.position
                     && w.point.position <= start.position + n {
                     w.goto(start.position + n)
                 }

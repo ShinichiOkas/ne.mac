@@ -30,7 +30,7 @@ extension Editor {
     public func syncTerminalSizes() -> Bool {
         var changed = false
         var seen = Set<ObjectIdentifier>()
-        let ws = [selectedWindow] + layout.windows
+        let ws = [selectedWindow] + allWindows
         for w in ws where w !== minibufferWindow {
             guard let t = w.buffer.terminal, t.running, !seen.contains(ObjectIdentifier(t)) else { continue }
             seen.insert(ObjectIdentifier(t))

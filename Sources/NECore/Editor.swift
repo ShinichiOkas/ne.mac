@@ -9,8 +9,23 @@ public struct EditorError: Error {
 /// エディタ全体の状態（Emacs の frame ＋ グローバル状態）。表示側に依存しない。
 public final class Editor {
     public private(set) var buffers: [Buffer] = []
-    public internal(set) var layout: Layout
-    public internal(set) var selectedWindow: Window
+    /// フレーム（macOS の窓）。窓の並びと選んでいる窓はいまのフレームのもの（C-x 5）
+    public internal(set) var frames: [Frame] = []
+    public internal(set) var currentFrame: Frame
+    public internal(set) var layout: Layout {
+        get { currentFrame.layout }
+        set { currentFrame.layout = newValue }
+    }
+    public internal(set) var selectedWindow: Window {
+        get { currentFrame.selectedWindow }
+        set { currentFrame.selectedWindow = newValue }
+    }
+    /// ミニバッファを開いたフレーム
+    public internal(set) var minibufferFrame: Frame?
+    /// フレームを作った・閉じた・前に出す（表示側が macOS の窓を開く・閉じる・前へ）
+    public var frameCreated: ((Frame) -> Void)?
+    public var frameDeleted: ((Frame) -> Void)?
+    public var frameRaised: ((Frame) -> Void)?
 
     // ミニバッファ
     public let minibufferBuffer = Buffer(name: " *Minibuf*")
@@ -141,8 +156,9 @@ public final class Editor {
         buffers = [scratch]
         let w = Window(buffer: scratch)
         w.goto(scratch.count)
-        layout = .leaf(w)
-        selectedWindow = w
+        let f = Frame(window: w)
+        frames = [f]
+        currentFrame = f
         minibufferWindow = Window(buffer: minibufferBuffer)
         registerBuiltinCommands()
         installDefaultKeymap()
@@ -205,7 +221,7 @@ public final class Editor {
         b.terminal = nil
         buffers.removeAll { $0 === b }
         if buffers.isEmpty { buffers.append(createBufferDetached("*scratch*")) }
-        for w in layout.windows where w.buffer === b {
+        for w in allWindows where w.buffer === b {
             w.show(otherBufferFor(excluding: b))
         }
     }
@@ -282,6 +298,7 @@ public final class Editor {
     }
 
     public func selectWindow(_ w: Window) {
+        if let f = frame(of: w), f !== currentFrame { selectFrame(f) }
         if minibufferActive && selectedWindow === minibufferWindow && w !== minibufferWindow {
             minibufferReturnWindow = w
         }
@@ -442,6 +459,7 @@ public final class Editor {
         minibufferHistoryStash = ""
         minibufferCallback = done
         minibufferReturnWindow = selectedWindow
+        minibufferFrame = currentFrame
         selectedWindow = minibufferWindow
         minibufferWindow.goto(minibufferBuffer.count)
         echo = ""
@@ -460,9 +478,13 @@ public final class Editor {
         minibufferCompletion = nil
         minibufferNote = ""
         hideCompletions()
-        let ret = minibufferReturnWindow ?? layout.windows[0]
-        selectedWindow = layout.contains(ret) ? ret : layout.windows[0]
+        // ミニバッファを開いたフレームに戻す
+        let mf = minibufferFrame.flatMap { f in frames.contains { $0 === f } ? f : nil } ?? currentFrame
+        let ret = minibufferReturnWindow ?? mf.layout.windows[0]
+        mf.selectedWindow = mf.layout.contains(ret) ? ret : mf.layout.windows[0]
+        if mf.selectedWindow === minibufferWindow { mf.selectedWindow = mf.layout.windows[0] }
         minibufferReturnWindow = nil
+        minibufferFrame = nil
         if abort { message("Quit") } else { cb?(text) }
     }
 }

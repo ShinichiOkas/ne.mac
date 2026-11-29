@@ -125,7 +125,7 @@ extension Editor {
         var s = String(decoding: chunk, as: UTF8.self)
         s = s.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
             .replacingOccurrences(of: "\r\n", with: "\n")
-        let follow = layout.windows.filter { $0.buffer === b && $0.point.position == b.count }
+        let follow = allWindows.filter { $0.buffer === b && $0.point.position == b.count }
         b.insert(s, at: b.count)
         b.modified = false
         for w in follow { w.goto(b.count) }

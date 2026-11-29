@@ -95,7 +95,7 @@ extension Editor {
         let l = Editor.diredHeaderLines + max(0, min(i, max(0, diredState(b)!.entries.count - 1)))
         let pos = min(b.lineEnd(l), b.lineStart(l) + Editor.diredNameColumn)
         if b === currentBuffer { point = pos } else { b.point.position = pos }
-        for w in layout.windows where w.buffer === b { w.goto(pos) }
+        for w in allWindows where w.buffer === b { w.goto(pos) }
     }
 
     /// ポイントの行の項目
