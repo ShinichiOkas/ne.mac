@@ -17,10 +17,10 @@
 | 共有 | 共有メニュー | NSSharingServicePicker | ⬜ |
 | Spotlight（検索） | nem で書いたファイルのテキストが引ける | 通常のテキストは OS が索引。独自形式なら Spotlight importer | ⬜ 調査 |
 | Spotlight（アクション） | Spotlight から nem のコマンドを実行 | App Intents（プラグイン） | ⬜ プラグイン |
-| Siri | 「ne でメモを開いて」など | App Intents ＋ App Shortcuts（プラグイン） | ⬜ プラグイン |
+| Siri | 「nem でメモを開いて」など | App Intents ＋ App Shortcuts（プラグイン） | ⬜ プラグイン |
 | ショートカット.app | nem の操作をショートカットに組む | コア: AppleScript・URL ／ プラグイン: App Intents | ⬜ |
 | AppleScript | `tell application "nem"`（プラグインの土台でもある） | sdef（スクリプト辞書） | ⬜ 優先 |
-| URL スキーム | `ne://open?path=...&line=`（プラグインの土台でもある） | CFBundleURLTypes | ⬜ 優先 |
+| URL スキーム | `nemac://open?path=...&line=&column=`（プラグインの土台でもある。いまは open だけ） | CFBundleURLTypes | ✅ open（起動の口 `nem` が使う） |
 | Handoff | 他の Mac・iPhone と作業の受け渡し | NSUserActivity | ⬜ |
 | 音声入力 | fn fn の音声入力 | NSTextInputClient（IME と同じ口） | 🟡 未検証 |
 | Apple Intelligence（M-x siri） | 領域をモデルに渡し、応答で置き換える | FoundationModels（端末内。CLT でビルド可） | ✅ コア |
@@ -51,8 +51,8 @@ App Intents（Siri・ショートカット・Spotlight アクション）はビ�
 ```
 nem.app/                          ← コア: CommandLineTools だけでビルド
   Contents/MacOS/ne                 機能の本体はすべてここ
-  Contents/Resources/ne.sdef        外部操作の口 ①AppleScript（Apple Events）
-  Info.plist: CFBundleURLTypes      外部操作の口 ②URL スキーム ne://
+  Contents/Resources/nem.sdef        外部操作の口 ①AppleScript（Apple Events）
+  Info.plist: CFBundleURLTypes      外部操作の口 ②URL スキーム nemac://
   Contents/PlugIns/                ← プラグイン: Xcode でビルドして後から入れる（任意）
     neIntents.appex                 App Intents。①②を呼ぶだけの薄いつなぎ
 ```

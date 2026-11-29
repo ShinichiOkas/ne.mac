@@ -43,7 +43,10 @@ sed "s|@APP@|$APP_DIR/nem.app|" scripts/nem-launcher.zsh > "$INSTALL_DIR/nem"
 chmod +x "$INSTALL_DIR/nem"
 # 起動中の nem を MCP のツールとして見せる（AD-3）
 # 実行ファイルは上書きせず、消してから置く（署名つきの実行ファイルを同じ場所へ cp で上書きすると、macOS が起動時に止める〈終了コード 137〉）
-swift build -c release --product nem-mcp >/dev/null && rm -f "$INSTALL_DIR/nem-mcp" && cp "$(swift build -c release --show-bin-path)/nem-mcp" "$INSTALL_DIR/nem-mcp"
+# && の鎖は set -e が効かないので、手順ごとに分ける（ビルドに失敗したら止まる）
+swift build -c release --product nem-mcp >/dev/null
+rm -f "$INSTALL_DIR/nem-mcp"
+cp "$(swift build -c release --show-bin-path)/nem-mcp" "$INSTALL_DIR/nem-mcp"
 
 # 旧い名前（ne）で入れたものを片付ける（このリポジトリが入れたものと確かめられたものだけ）
 if [[ -d "$APP_DIR/ne.app" ]] && [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_DIR/ne.app/Contents/Info.plist" 2>/dev/null)" == "app.ne.mac" ]]; then
