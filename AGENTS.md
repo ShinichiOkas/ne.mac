@@ -20,7 +20,7 @@ macOS 専用・ネイティブの Emacs 系エディタ。方針（2026-11-28 �
 
 ## 基本の操作（2026-11-29 師匠の決定）
 
-- **「基本の Emacs 操作」は `docs/survival.pdf`（GNU Emacs Survival Card v31）に載っている操作とキー**。対応状況は `docs/survival.md`。キーをカードと違えるときは師匠の判断を取る
+- **「基本の Emacs 操作」は GNU Emacs Survival Card v31（GNU の refcards: https://www.gnu.org/software/emacs/refcards/ 。一時的に参考にしただけでリポジトリには置かない・2026-11-29 師匠）に載っている操作とキー**。対応状況は `docs/survival.md`。キーをカードと違えるときは師匠の判断を取る
 - **カードの項目でも、Emacs の流儀が古くて今の流儀に合わないものは無理せず保留する**（2026-11-29 師匠。ispell は保留）。該当しそうなものは推奨つきの問いにして師匠が判断する
 - カードと違える点（2026-11-29 師匠）: **C-h は DEL のまま、ヘルプの前置きは `<f1>`**／**Mail は基本から外す**／**正規表現は今の書き方（ICU）に統一し、Emacs 流は保留**／**文字コードは UTF-8・CP932、改行は LF・CRLF に対応**。保留した項目の一覧は docs/survival.md
 

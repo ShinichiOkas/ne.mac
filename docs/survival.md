@@ -1,8 +1,8 @@
-# 基本の操作 = GNU Emacs Survival Card（docs/survival.pdf）
+# 基本の操作 = GNU Emacs Survival Card（v31）
 
 **師匠の決定（2026-11-29・原文）**: 「あと、基本的なemacsの操作とは一体何？と言うのが曖昧なので、docs/survival.pdfに書いてある操作を基本としよう」
 
-ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival Card for version 31）に載っている操作とする。キーも同じにする。下の表が対応状況（✅ 済・⚠ 一部・❌ まだ・⏸ 保留・⛔ 基本から外す）。
+ne の「基本の Emacs 操作」は、GNU Emacs Survival Card v31（GNU の refcards: https://www.gnu.org/software/emacs/refcards/ 。一時的に参考にしただけでリポジトリには置かない・2026-11-29 師匠）に載っている操作とする。キーも同じにする。下の表が対応状況（✅ 済・⚠ 一部・❌ まだ・⏸ 保留・⛔ 基本から外す）。
 
 **原則（2026-11-29 師匠・原文）**: 「Emacsの流儀で古すぎて今の流儀に合わないことは無理せず保留する。ispellなども今の流儀に合わないでしょう。他にもあれば問いにしてください判断します」→ 古い流儀の項目は ⏸ にし、該当しそうなものは師匠に問いとして出して判断を取る
 

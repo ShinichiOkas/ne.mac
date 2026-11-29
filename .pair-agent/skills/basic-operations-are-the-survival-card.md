@@ -1,6 +1,6 @@
 ---
 name: 基本の操作は GNU Emacs Survival Card
-description: ne.mac の「基本の Emacs 操作」は docs/survival.pdf（Survival Card v31）に載っている操作とキー。対応状況は docs/survival.md
+description: ne.mac の「基本の Emacs 操作」は GNU Emacs Survival Card v31（refcards。リポジトリには置かない）に載っている操作とキー。対応状況は docs/survival.md
 type: domain
 maturity: confirmed
 confirmed_by: 師匠
@@ -10,7 +10,7 @@ scope: ne.mac
 ---
 **師匠の決定（原文 2026-11-29）**: 「あと、基本的なemacsの操作とは一体何？と言うのが曖昧なので、docs/survival.pdfに書いてある操作を基本としよう」
 
-- 「基本の操作」を問われたら、docs/survival.pdf のカードに載っている操作とキーを指す。範囲の判断に一般論（Emacs の全機能・自分の思う基本）を持ち込まない
+- 「基本の操作」を問われたら、GNU Emacs Survival Card v31 に載っている操作とキーを指す（対応の一覧は docs/survival.md）。範囲の判断に一般論（Emacs の全機能・自分の思う基本）を持ち込まない
 - キーはカードと同じにする。違える（mac の慣習に合わせるなど）ときは師匠の判断を取る
 - 対応状況は docs/survival.md の表で持ち、実装したら更新する
 - カードと違える点（師匠 2026-11-29「1.そのまま。2.基本からはずす 3. OK」）: C-h は DEL のまま・ヘルプは `<f1>`／Mail は外す／正規表現は ICU に統一（Emacs 流は保留。同日に改め）／文字コードは UTF-8・CP932、改行は LF・CRLF。保留の一覧は docs/survival.md
