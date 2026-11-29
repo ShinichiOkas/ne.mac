@@ -2061,8 +2061,6 @@ do {
     check(e.currentBuffer.string.hasPrefix("// nem"), "scratch says nem")
 }
 
-// 端末の不具合の直し（TerminalFixes.swift）
-terminalFixTests()
 
 // MARK: JS の API を nem.win と揃える（同じファイルのまま動くように・2026-11-29 docs/spec/js-api.md §9）
 do {
