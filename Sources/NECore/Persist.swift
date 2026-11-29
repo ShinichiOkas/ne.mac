@@ -6,6 +6,7 @@ import Foundation
 extension Editor {
     var macrosFile: URL? { stateDirectory?.appendingPathComponent("macros.json") }
     var compileCommandsFile: URL? { stateDirectory?.appendingPathComponent("compile-commands.json") }
+    var historyFile: URL? { stateDirectory?.appendingPathComponent("history.json") }
 
     func writeState(_ v: Value, to url: URL?) {
         guard let url else { return }
@@ -59,6 +60,17 @@ extension Editor {
                 defineNamedMacro(name, m)
             }
         } else if let f = macrosFile, FileManager.default.fileExists(atPath: f.path) { bad.append("macros.json") }
+        // ミニバッファの履歴（保存したものが古い側、この起動で増えたものが新しい側）
+        if let o = readState(historyFile) {
+            for (name, v) in o {
+                guard case .list(let l) = v else { continue }
+                let saved = l.compactMap(\.stringValue)
+                let now = minibufferHistories[name] ?? []
+                var merged = saved.filter { !now.contains($0) } + now
+                if merged.count > Editor.historyLimit { merged.removeFirst(merged.count - Editor.historyLimit) }
+                minibufferHistories[name] = merged
+            }
+        } else if let f = historyFile, FileManager.default.fileExists(atPath: f.path) { bad.append("history.json") }
         if let o = readState(compileCommandsFile) {
             for (dir, v) in o { if let c = v.stringValue { compileCommands[dir] = c } }
         } else if let f = compileCommandsFile, FileManager.default.fileExists(atPath: f.path) { bad.append("compile-commands.json") }

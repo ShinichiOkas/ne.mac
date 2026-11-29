@@ -15,6 +15,13 @@ extension Editor {
         h.append(s)
         if h.count > Editor.historyLimit { h.removeFirst(h.count - Editor.historyLimit) }
         minibufferHistories[name] = h
+        saveHistories()
+    }
+
+    /// 履歴を ~/.ne/history.json に書く（savehist-mode が t で、保存先があるとき。伏せ字の入力はもともと履歴に入らない）
+    func saveHistories() {
+        guard boolOption("savehist-mode"), let f = historyFile else { return }
+        writeState(.object(minibufferHistories.mapValues { .list($0.map { .string($0) }) }), to: f)
     }
 
     /// 履歴をたどる（-1: 古い方へ M-p、+1: 新しい方へ M-n）
@@ -36,6 +43,25 @@ extension Editor {
     }
 
     func registerHistoryCommands() {
+        try? defineOption(Option("savehist-mode", .bool, default: .bool(true),
+                                 doc: "ミニバッファの履歴（M-x・ファイル名・grep・AI の依頼など）を ~/.ne/history.json に残し、次に起動したときも M-p で使えるようにする",
+                                 group: "editing"))
+        define("clear-minibuffer-history", doc: "ミニバッファの履歴を消す（name を省くと全部。保存した履歴からも）",
+               params: [Param("name", .string, "履歴の名前（command・file・buffer・shell-command・grep・ai など）", default: .null)],
+               recordable: false,
+               interactive: { e, _, proceed in
+                   let names = Array(e.minibufferHistories.keys)
+                   e.readString("Clear history (空で全部): ", completion: CompletionTable.list(names)) { s in
+                       proceed(s.isEmpty ? [:] : ["name": .string(s)])
+                   }
+               }) { e, a in
+            if let n = a["name"]?.stringValue { e.minibufferHistories[n] = nil } else { e.minibufferHistories = [:] }
+            if let f = e.historyFile {
+                if e.minibufferHistories.isEmpty { try? FileManager.default.removeItem(at: f) } else { e.saveHistories() }
+            }
+            e.message(a["name"]?.stringValue.map { "履歴 \($0) を消しました" } ?? "履歴をすべて消しました")
+            return .null
+        }
         define("previous-history-element", doc: "ミニバッファに履歴の一つ前の入力を出す（M-p・↑）", recordable: false) { e, _ in
             e.minibufferHistoryMove(-1); return .null
         }

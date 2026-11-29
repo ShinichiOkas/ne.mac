@@ -32,7 +32,7 @@ ne ~/work               # ディレクトリは Dired
 | バッファ | C-x b C-x k C-x C-b |
 | 補完 | ミニバッファで TAB：共通の頭まで補完、伸ばせなければ *Completions* に一覧。M-x では SPC で語の区切りまで・? で一覧・RET は唯一に決まれば補完して実行。ファイル名（大小を区別しない・ディレクトリに /）とバッファ名も TAB で補完 |
 | ディレクトリ | バッファごとにカレントディレクトリ（default-directory）を持つ。M-x cd（ディレクトリだけ補完）・M-x pwd。ファイルのバッファはそのディレクトリ、新しいバッファは今のバッファのを受け継ぐ。相対パス・C-x C-f の初期値・M-x terminal の開く場所に使う。端末ではシェルの OSC 7 を追う |
-| 履歴 | ミニバッファで M-p / M-n（↑ / ↓）。コマンド・ファイル名・バッファ名・その他で別々。伏せ字の入力は残さない |
+| 履歴 | ミニバッファで M-p / M-n（↑ / ↓）。コマンド・ファイル名・バッファ名・その他で別々。~/.ne/history.json に残し次の起動でも使える（savehist-mode。M-x clear-minibuffer-history で消す）。伏せ字の入力は残さない |
 | 設定 | M-x set-option（名前を補完・型で検める。C-u でこのバッファだけ）・describe-option・save-options（~/.ne/custom.json）。font-size・font-family・tab-width・indent-tabs-mode。JS から ne.defineOption / ne.setOption |
 | マウス | クリックで窓を選びカーソルを移す・ドラッグで領域・2 回押しで語・ホイールでスクロール。端末の中のアプリがマウスを求めれば（vim・htop など）アプリへ送る。端末でドラッグするとコピーの状態に入る |
 | 端末 | Shift+Enter は ESC CR（Claude Code などの入力欄で改行）。出力が多くても速い（写しは 1 コマに 1 回。速さは swift run -c release ne-bench で測れる） |

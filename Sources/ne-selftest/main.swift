@@ -1974,5 +1974,32 @@ do {
     try? fm.removeItem(atPath: root)
 }
 
+// MARK: ミニバッファの履歴を残す（savehist）
+do {
+    let state = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ne-hist-\(getpid())")
+    let e = Editor()
+    e.stateDirectory = state
+    e.currentBuffer.setText("abc"); e.point = 0
+    e.feedKeys("M-x"); e.insertText("forward-char"); e.feedKeys("RET")
+    e.readString("Key: ", secret: true) { _ in }
+    e.insertText("s3cret-value"); e.feedKeys("RET")
+    let saved = (try? String(contentsOf: state.appendingPathComponent("history.json"), encoding: .utf8)) ?? ""
+    check(saved.contains("forward-char") && !saved.contains("s3cret"), "history saved, secret never saved")
+    let e2 = Editor(); e2.stateDirectory = state
+    e2.feedKeys("M-x"); e2.insertText("end-of-line-x"); e2.feedKeys("C-g")   // この起動の分（確定していないので入らない）
+    _ = e2.loadPersistentState()
+    check(e2.history("command") == ["forward-char"], "history restored on start")
+    e2.feedKeys("M-x M-p")
+    check(e2.minibufferBuffer.string == "forward-char", "M-p uses restored history"); e2.feedKeys("C-g")
+    _ = try? e2.call("clear-minibuffer-history", ["name": "command"])
+    let e3 = Editor(); e3.stateDirectory = state; _ = e3.loadPersistentState()
+    check(e3.history("command").isEmpty, "clear-minibuffer-history removes from file")
+    _ = try? e3.call("set-option", ["name": "savehist-mode", "value": false])
+    e3.feedKeys("M-x"); e3.insertText("forward-char"); e3.feedKeys("RET")
+    let after = (try? String(contentsOf: state.appendingPathComponent("history.json"), encoding: .utf8)) ?? ""
+    check(!after.contains("forward-char"), "savehist-mode nil does not save")
+    try? FileManager.default.removeItem(at: state)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
