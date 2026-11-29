@@ -135,8 +135,8 @@ do {
 // 未実装の口
 do {
     let e = fresh()
-    e.feedKeys("M-%")
-    check(e.echo == "未実装: query-replace", "unimplemented answers")
+    e.feedKeys("C-t")
+    check(e.echo == "未実装: transpose-chars", "unimplemented answers")
     e.feedKeys("C-x C-z")
     check(e.echo.contains("undefined"), "undefined key")
 }
@@ -225,7 +225,7 @@ do {
     check(throwsMsg { try e.call("forward-char", ["count": "x"]) }.contains("integer"), "type checked")
     check(throwsMsg { try e.call("insert") }.contains("引数 text が要ります"), "required arg")
     check(throwsMsg { try e.call("forward-char", ["count": 100]) } == "End of buffer", "error thrown, not just shown")
-    check(throwsMsg { try e.call("query-replace") }.hasPrefix("未実装"), "unimplemented throws")
+    check(throwsMsg { try e.call("transpose-chars") }.hasPrefix("未実装"), "unimplemented throws")
     check(throwsMsg { try e.call("no-such") }.contains("定義されていません"), "unknown command")
     if case .object(let info)? = try? e.call("buffer-info") {
         check(info["point"] == .int(11) && info["line"] == .int(1) && info["name"] == "*scratch*", "buffer-info")
@@ -890,6 +890,46 @@ do {
     e.feedKeys("C-x RET f"); e.insertText("cp932-dos"); e.feedKeys("RET")
     check(e.currentBuffer.coding == FileCoding(encoding: .cp932, lineEnding: .crlf), "C-x RET f cp932-dos")
     try? FileManager.default.removeItem(atPath: dir)
+}
+
+// MARK: M-y・M-q・M-h・レジスタ・M-x shell
+do {
+    let e = Editor()
+    e.currentBuffer.setText("")
+    for w in ["one", "two", "three"] { e.insertText(w); e.feedKeys("C-SPC C-a C-w") }
+    e.feedKeys("C-y")
+    check(e.currentBuffer.string == "three", "yank latest")
+    e.feedKeys("M-y")
+    check(e.currentBuffer.string == "two", "M-y previous")
+    e.feedKeys("M-y M-y")
+    check(e.currentBuffer.string == "three", "M-y wraps")
+    e.feedKeys("C-a")
+    e.feedKeys("M-y")
+    check(e.echo.contains("not a yank"), "M-y only after yank")
+    // M-q（コメントの印をそろえる・日本語は文字の境で折る）
+    e.currentBuffer.setText("// aaa bbb ccc\n// ddd eee fff ggg hhh\n\nnext")
+    _ = try? e.call("set-option", ["name": "fill-column", "value": 15])
+    e.point = 3; e.feedKeys("M-q")
+    check(e.currentBuffer.string == "// aaa bbb ccc\n// ddd eee fff\n// ggg hhh\n\nnext", "M-q with comment prefix (\(e.currentBuffer.string.debugDescription))")
+    e.currentBuffer.setText("日本語の文章を詰め直します。\nつづき")
+    _ = try? e.call("set-option", ["name": "fill-column", "value": 10])
+    e.point = 0; e.feedKeys("M-q")
+    check(e.currentBuffer.lineText(0) == "日本語の文" && !e.currentBuffer.string.contains(" "), "M-q japanese (\(e.currentBuffer.string.debugDescription))")
+    // M-h
+    e.currentBuffer.setText("a\nb\n\nc\nd\n"); e.point = 5
+    e.feedKeys("M-h")
+    check((try? e.call("region")).flatMap { if case .object(let o) = $0 { return o["start"] == .int(5) && o["end"] == .int(9) }; return false } == true, "M-h marks paragraph")
+    // レジスタ
+    e.currentBuffer.setText("hello world"); e.point = 0
+    e.feedKeys("C-SPC M-f C-x r s"); e.insertText("a")
+    e.feedKeys("M->"); e.feedKeys("C-x r i"); e.insertText("a")
+    check(e.currentBuffer.string == "hello worldhello", "copy/insert register")
+    e.point = 3; e.feedKeys("C-x r SPC"); e.insertText("p")
+    e.feedKeys("M->"); e.feedKeys("C-x r j"); e.insertText("p")
+    check(e.point == 3, "point/jump register")
+    e.feedKeys("C-x r j C-g")
+    check(e.echo == "Quit", "register prompt C-g")
+    check(e.commands["shell"]?.implemented == true, "M-x shell is terminal")
 }
 
 print("selftest: \(passed) passed, \(failures) failed")

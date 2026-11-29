@@ -76,6 +76,13 @@ public final class Editor {
 
     public internal(set) var killRing: [String] = []
     var lastClipboardRead: String?
+    /// 直前の C-y・M-y が貼った範囲と kill ring の番号（M-y が使う）
+    var yankRange: Range<Int>?
+    var yankIndex = 0
+    /// レジスタ（C-x r）
+    public internal(set) var registers: [String: RegisterValue] = [:]
+    /// 1 文字を待っているとき（レジスタの名前など）
+    var charReader: ((String) -> Void)?
 
     public internal(set) var isearch: ISearchState?
     var lastSearch = ""
@@ -274,6 +281,7 @@ public final class Editor {
         minibufferNote = ""
         if pendingKeys.isEmpty && !minibufferActive && !prefixPending { echo = "" }
 
+        if charReader != nil && feedCharReader(key) { return }
         if isearch != nil {
             if isearchHandle(key) { return }
         }
@@ -337,6 +345,7 @@ public final class Editor {
         }
         if !pendingKeys.isEmpty { pendingKeys.removeAll() }
         minibufferNote = ""
+        if charReader != nil, s.count == 1, feedCharReader(s) { return }
         // 補完のあるミニバッファでは SPC・? を補完に使う（コマンド名など。ファイル名・バッファ名では文字のまま）
         if minibufferActive && selectedWindow === minibufferWindow && isearch == nil,
            let t = minibufferCompletion, t.spaceCompletes, s == " " || s == "?" {

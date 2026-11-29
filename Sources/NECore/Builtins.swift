@@ -277,8 +277,13 @@ extension Editor {
                 e.lastClipboardRead = clip
             }
             guard let t = e.killRing.last else { throw EditorError("Kill ring is empty") }
-            e.currentBuffer.mark = e.currentBuffer.makeMarker(e.point)
-            e.insertAtPoint(t); return .null
+            let start = e.point
+            e.currentBuffer.mark = e.currentBuffer.makeMarker(start)
+            e.insertAtPoint(t)
+            // M-y が入れ替える範囲
+            e.yankRange = start..<e.point
+            e.yankIndex = e.killRing.count - 1
+            return .null
         }
         define("undo", doc: "count 回取り消す", params: [count]) { e, a in
             for _ in 0..<max(1, a.count) {
@@ -533,9 +538,10 @@ extension Editor {
         registerCoreOptions()
         registerOptionCommands()
         registerHistoryCommands()
-        for name in ["query-replace", "transpose-chars", "capitalize-word", "upcase-word", "downcase-word",
-                     "fill-paragraph", "yank-pop", "redo", "dired", "shell", "describe-key-briefly"] {
+        for name in ["transpose-chars", "capitalize-word", "upcase-word", "downcase-word",
+                     "redo", "dired", "describe-key-briefly"] {
             defineUnimplemented(name)
         }
+        registerEditingExtras()
     }
 }
