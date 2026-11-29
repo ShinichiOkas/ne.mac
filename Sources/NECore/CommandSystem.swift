@@ -52,6 +52,7 @@ extension Editor {
         return try execute(c, validate(c, args), interactive: false)
     }
 
+    @discardableResult
     public func call(_ inv: Invocation) throws -> Value { try call(inv.name, inv.args) }
 
     /// 対話で呼ぶ（キー・M-x）。前置引数を使い、足りない引数はミニバッファで集める。
