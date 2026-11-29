@@ -1,0 +1,30 @@
+{
+  "sprint_id": "S005",
+  "title": "基本の操作 = GNU Emacs Survival Card（docs/survival.pdf）の対応",
+  "status": "closed",
+  "size": "M（おまかせ・親が実装）",
+  "started": "2026-11-29",
+  "closed": "2026-11-29",
+  "request": "師匠「docs/survival.pdfに書いてある操作を基本としよう」→ 判断「1.そのまま。2.基本からはずす 3. OK」「Emacsの流儀で古すぎて今の流儀に合わないことは無理せず保留する」「5, UTF-8とCP932は対応しておく,同様に改行コードもLFとCRLFに対応しておく。そのほかは推奨案に同意」",
+  "done": [
+    "文字コード UTF-8・CP932、改行 LF・CRLF（7b8a441）",
+    "M-y・M-q・M-h・レジスタ・M-x shell（4f45bef）",
+    "query-replace / 正規表現の検索（ICU）（861646d）",
+    "<f1> のヘルプ（ff8527c）",
+    "キーボードマクロ（c981c57）",
+    "M-! / M-|（c8f0080）",
+    "M-x compile（今風: プロジェクトの種類から既定のコマンド）（3f7fa98）",
+    "M-/ dabbrev（4759853）",
+    "Dired（ゴミ箱へ移す）（e2282fc）",
+    "M-x customize（⌘,）（4355ad1）",
+    "<f1> t: ne の基本の操作の一覧（簡易。本格的なチュートリアルは後で）（4488a9d）"
+  ],
+  "deferred": ["Tags（後で LSP）", "Rectangles", "入力方式 C-\\", "Info", "C-z", "query-replace の C-r", "Dired の ~", "Emacs 流の正規表現", "ispell", "ほかの文字コード", "Mail（基本から外す）", "本格的なチュートリアル"],
+  "verification": {"selftest": "370 passed", "snapshots": "Tests/ui/*.js（query-replace・help-key・kbd-macro・shell-command・compile・dabbrev・dired・customize・survival-card など）"},
+  "known_issues": [
+    "M-! / M-| は終わるまで待つ（最大 shell-command-timeout 秒。長いものは & で）",
+    "名前を付けたマクロ・compile のコマンドの記憶は再起動で消える",
+    "Dired のゴミ箱へ移す動きは実機で未確認（テストではすぐ消す設定で確かめた）",
+    "M-/ は大小を区別する（Emacs の case-replace は無し）"
+  ]
+}
