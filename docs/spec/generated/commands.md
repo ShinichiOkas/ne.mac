@@ -192,8 +192,8 @@
 | `save-buffer` | `C-x C-s` | path:string=null | `null`  | write | ✓ | ✓ | バッファを保存する。ファイルが無ければ path に |
 | `save-buffers-kill-terminal` | `C-x C-c` |  | `null`  | never |  |  | 終了する（未保存があれば確かめる） |
 | `save-options` |  |  | `string` 保存したパス | write | ✓ |  | 設定（全体の値のうち既定と違うもの）を custom ファイル（~/.nem/custom.json）に保存する |
-| `scroll-down-command` | `<prior>` `M-v` `DEL (special-mode)` | lines:integer=null | `null`  | write | ✓ |  | 上へスクロールする（M-v） |
-| `scroll-up-command` | `<next>` `C-v` `SPC (special-mode)` | lines:integer=null | `null`  | write | ✓ |  | 下へスクロールする（C-v） |
+| `scroll-down-command` | `<prior>` `M-v` `DEL (special-mode)` | lines:integer=null | `null`  | write | ✓ | ✓ | 上へスクロールする（M-v） |
+| `scroll-up-command` | `<next>` `C-v` `SPC (special-mode)` | lines:integer=null | `null`  | write | ✓ | ✓ | 下へスクロールする（C-v） |
 | `search-backward` |  | **string**:string<br>count:integer=`1` | `integer` 移った位置 | write | ✓ | ✓ | ポイントから前へ string を探し、count 個目の一致の頭へ移る |
 | `search-forward` |  | **string**:string<br>count:integer=`1` | `integer` 移った位置 | write | ✓ | ✓ | ポイントから後ろへ string を探し、count 個目の一致の後ろへ移る |
 | `search-lines` |  | **regexp**:string<br>limit:integer=`100`<br>buffer:string=null | `string` 「行番号\| 本文」の行 | read |  |  | 正規表現（ICU）に合う行を行番号つきで返す（大きなファイルの中で場所を探す。Emacs の occur） |

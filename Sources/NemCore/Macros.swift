@@ -66,8 +66,11 @@ extension Editor {
                params: [Param.count], recordable: false) { e, a in
             if e.definingMacro != nil { throw EditorError("Can't execute anonymous macro while defining one") }
             try e.executeMacro(e.lastMacro, times: a.count)
-            e.macroRepeatArmed = true
-            e.message("(Type e to repeat macro)")
+            // 「e で繰り返す」待ちは対話（キー・M-x）で呼んだときだけ。外の口・JS・call から呼んでも利用者の次の e を奪わない（2026-11-30 に直した）
+            if e.calledInteractively {
+                e.macroRepeatArmed = true
+                e.message("(Type e to repeat macro)")
+            }
             return .null
         }
         define("kmacro-start-or-end", doc: "記録していなければ始め、記録中なら終える（F3・F4 の口）", recordable: false) { e, _ in

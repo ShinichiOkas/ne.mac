@@ -3465,7 +3465,7 @@
     {
       "doc" : "上へスクロールする（M-v）",
       "implemented" : true,
-      "interactive" : false,
+      "interactive" : true,
       "keys" : [
         "<prior>",
         "M-v",
@@ -3489,7 +3489,7 @@
     {
       "doc" : "下へスクロールする（C-v）",
       "implemented" : true,
-      "interactive" : false,
+      "interactive" : true,
       "keys" : [
         "<next>",
         "C-v",

@@ -2379,5 +2379,8 @@ do {
 // 中核の不具合の直し（CoreFixes.swift）
 coreFixTests()
 
+// docs/spec を書く中で見つかった不具合の直し（Fixes1130.swift）
+fixes1130Tests()
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

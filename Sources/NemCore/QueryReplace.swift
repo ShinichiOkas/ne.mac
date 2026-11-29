@@ -118,6 +118,8 @@ extension Editor {
             case "SPC", " ", "y":
                 s.answers += "y"
                 let p = s.replacedHere ? (s.match?.upperBound ?? point) : try qrReplace(&s)
+                // 置き換えた文字列の後ろへ（次の一致が無くて終えたときもそこに残る。Emacs と同じ。2026-11-30 に直した）
+                point = p
                 queryReplace = s
                 try qrAdvance(from: p)
             case ",":

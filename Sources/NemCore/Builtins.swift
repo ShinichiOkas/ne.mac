@@ -2,11 +2,15 @@ import Foundation
 
 /// ミニバッファで 1 つの文字列を尋ねて引数にする対話
 func ask(_ param: String, _ prompt: @escaping (Editor) -> String, initial: @escaping (Editor) -> String = { _ in "" },
-         secret: Bool = false, completion: ((Editor) -> CompletionTable)? = nil, _ convert: @escaping (Editor, String) -> Value? = { _, s in .string(s) }) -> Interactive {
-    { e, _, proceed in
+         secret: Bool = false, completion: ((Editor) -> CompletionTable)? = nil, prefixTo: String? = nil,
+         _ convert: @escaping (Editor, String) -> Value? = { _, s in .string(s) }) -> Interactive {
+    { e, prefix, proceed in
         e.readString(prompt(e), initial: initial(e), secret: secret, completion: completion?(e)) { s in
             guard let v = convert(e, s) else { e.signal(EditorError("値が読めません: \(s)")); return }
-            proceed([param: v])
+            var args: [String: Value] = [param: v]
+            // 前置引数を回数などの引数へ渡す（search-forward の count。2026-11-30 に直した）
+            if let k = prefixTo, let p = prefix { args[k] = .int(p) }
+            proceed(args)
         }
     }
 }
@@ -161,11 +165,13 @@ extension Editor {
             return .null
         }
         let lines = Param("lines", .int, "スクロールする行数（省略で 1 画面）", default: .null)
-        define("scroll-up-command", doc: "下へスクロールする（C-v）", params: [lines]) { e, a in
+        // 前置引数は行数（C-u 3 C-v で 3 行。Emacs と同じ。2026-11-30 に直した）
+        let prefixLines: Interactive = { _, prefix, proceed in proceed(prefix.map { ["lines": .int($0)] } ?? [:]) }
+        define("scroll-up-command", doc: "下へスクロールする（C-v）", params: [lines], interactive: prefixLines) { e, a in
             let w = e.selectedWindow
             w.scroll(byLines: a["lines"]?.intValue ?? max(1, w.visibleLines - 2)); return .null
         }
-        define("scroll-down-command", doc: "上へスクロールする（M-v）", params: [lines]) { e, a in
+        define("scroll-down-command", doc: "上へスクロールする（M-v）", params: [lines], interactive: prefixLines) { e, a in
             let w = e.selectedWindow
             w.scroll(byLines: -(a["lines"]?.intValue ?? max(1, w.visibleLines - 2))); return .null
         }
@@ -514,20 +520,20 @@ extension Editor {
         // MARK: 検索
         let str = Param("string", .string, "探す文字列（小文字だけなら大小を区別しない）")
         define("search-forward", doc: "ポイントから後ろへ string を探し、count 個目の一致の後ろへ移る", params: [str, count],
-               returns: "移った位置", interactive: ask("string", { _ in "Search: " })) { e, a in
+               returns: "移った位置", interactive: ask("string", { _ in "Search: " }, prefixTo: "count")) { e, a in
             .int(try e.search(a.string("string"), forward: true, count: a.count))
         }
         define("search-backward", doc: "ポイントから前へ string を探し、count 個目の一致の頭へ移る", params: [str, count],
-               returns: "移った位置", interactive: ask("string", { _ in "Search backward: " })) { e, a in
+               returns: "移った位置", interactive: ask("string", { _ in "Search backward: " }, prefixTo: "count")) { e, a in
             .int(try e.search(a.string("string"), forward: false, count: a.count))
         }
         let rx = Param("regexp", .string, "正規表現（ICU の書き方。小文字だけなら大小を区別しない）")
         define("re-search-forward", doc: "ポイントから後ろへ正規表現 regexp を探し、count 個目の一致の後ろへ移る", params: [rx, count],
-               returns: "移った位置", interactive: ask("regexp", { _ in "RE search: " })) { e, a in
+               returns: "移った位置", interactive: ask("regexp", { _ in "RE search: " }, prefixTo: "count")) { e, a in
             .int(try e.reSearch(a.string("regexp"), forward: true, count: a.count))
         }
         define("re-search-backward", doc: "ポイントから前へ正規表現 regexp を探し、count 個目の一致の頭へ移る", params: [rx, count],
-               returns: "移った位置", interactive: ask("regexp", { _ in "RE search backward: " })) { e, a in
+               returns: "移った位置", interactive: ask("regexp", { _ in "RE search backward: " }, prefixTo: "count")) { e, a in
             .int(try e.reSearch(a.string("regexp"), forward: false, count: a.count))
         }
         define("isearch-forward-regexp", doc: "正規表現のインクリメンタル検索（前方・C-M-s）。記録では re-search-forward になる", recordable: false) { e, _ in

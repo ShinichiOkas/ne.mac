@@ -75,6 +75,16 @@ public final class AIAgent {
         }
     }
 
+    /// ツールの結果の文字列（nem-mcp と同じ: 文字列はそのまま・null は ok・一番外の真偽も true/false・ほかは JSON。2026-11-30 に直した）
+    public static func resultText(_ v: Value) -> String {
+        switch v {
+        case .string(let s): return s
+        case .null: return "ok"
+        case .bool(let b): return b ? "true" : "false"
+        default: return v.jsonString
+        }
+    }
+
     /// ツールの宣言（コマンドの宣言から作る）
     func toolSchemas() -> [[String: Any]] {
         tools.map { c in
@@ -185,6 +195,12 @@ public final class AIAgent {
             record("ERROR: 引数が読めません（数は整数だけ）: \(c.args)", true)
             runCalls(calls.dropFirst(), results: results); return
         }
+        // 外の口と同じく never（終了・秘密・UI の合成）は AI のツールからも呼ばせない。call-command の中の名前にも当てる（2026-11-30 に直した）
+        let target = c.name == "call-command" ? (args["name"]?.stringValue ?? "") : c.name
+        if RemoteServer.neverCommands.contains(target) {
+            record("ERROR: \(target) は AI のツールからは呼べません", true)
+            runCalls(calls.dropFirst(), results: results); return
+        }
         if !tools.contains(where: { $0.name == c.name }) {
             record("ERROR: \(c.name) はツールにありません（call-command で名前を指定して呼べます）", true)
             runCalls(calls.dropFirst(), results: results); return
@@ -200,7 +216,7 @@ public final class AIAgent {
         }
         do {
             let v = try editor.call(c.name, args)
-            if case .string(let s) = v { record(s, false) } else { record(v == .null ? "ok" : v.jsonString, false) }
+            record(AIAgent.resultText(v), false)
         } catch {
             record("ERROR: \((error as? EditorError)?.message ?? "\(error)")", true)
         }
@@ -264,7 +280,7 @@ extension Assistant {
         }
         let m = model ?? LLMSettings.model(for: p)
         let ps = try e.aiPreset(preset)
-        let tools = ps.tools.compactMap { e.commands[$0] }.filter(\.implemented)
+        let tools = ps.tools.compactMap { e.commands[$0] }.filter { $0.implemented && !RemoteServer.neverCommands.contains($0.name) }
         let system = try ps.system(e)
         let ag = AIAgent(editor: e, provider: p, model: m, system: system, task: task, tools: tools,
                          maxSteps: e.intOption("ai-max-steps") ?? 40)

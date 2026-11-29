@@ -136,12 +136,15 @@ extension Editor {
             let b = e.currentBuffer
             if let c { b.coding.encoding = c; b.coding.bom = bom ?? false }
             if let l { b.coding.lineEnding = l }
+            b.writeCodingExplicit = b.coding   // 読み直しても保つ（Emacs と同じ）
             b.modified = true
             e.message("Coding system: \(b.coding.name)"); return .null
         }
         define("revert-buffer-with-coding-system", doc: "ファイルを文字コードを指定して読み直す（C-x RET r。省略なら判定し直す）",
                params: [coding], interactive: askCoding("Coding system for visited file (utf-8, cp932): ")) { e, a in
             let (c, _, _) = try parse(a)
+            // 読む文字コードを指定したら、保存の側の明示も忘れて読んだ文字コードで保存する（Emacs: explicit を (読む . nil) にする）
+            if c != nil { e.currentBuffer.writeCodingExplicit = nil }
             try e.revert(e.currentBuffer, as: c)
             e.currentBuffer.readCodingExplicit = c   // 指定したら覚え、後の revert-buffer もこれで読む。省略なら忘れる
             return .null
@@ -170,7 +173,7 @@ extension Editor {
         let (text, c) = try FileCoding.decode(try Data(contentsOf: url), as: enc)
         let p = b === currentBuffer ? point : b.point.position
         b.setText(text)
-        b.coding = c
+        b.coding = b.writeCodingExplicit ?? c   // 保存の側の明示（set-buffer-file-coding-system）は判定した値で消さない
         b.modified = false
         if b === currentBuffer { point = min(p, b.count) }
         message("Reverted \(url.lastPathComponent) (\(c.name))")

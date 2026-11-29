@@ -54,6 +54,9 @@ public final class Buffer {
     /// 読むときに明示した文字コード（revert-buffer-with-coding-system で指定したもの）。revert-buffer はこれで読み、nil なら判定し直す
     /// （Emacs の buffer-file-coding-system-explicit の car と同じ。2026-11-29）
     public internal(set) var readCodingExplicit: TextEncoding?
+    /// 保存の側で明示した文字コード・改行（set-buffer-file-coding-system で指定したもの）。revert-buffer で判定した値に上書きさせず、
+    /// 読み直した後もこれで保存する（Emacs の buffer-file-coding-system-explicit の cdr と同じ。2026-11-30 に直した）
+    public internal(set) var writeCodingExplicit: FileCoding?
     /// 一覧のバッファの行（0 始まり）が指すもの（*Buffer List* の行 → バッファ名）
     public internal(set) var lineItems: [Int: String] = [:]
     /// モードラインのモード名の後ろに足す文字（Dired の " by date" など）

@@ -228,7 +228,10 @@ extension Editor {
             b.undoBoundary()
             for p in found.reversed() { b.delete(p..<(p + old.count)); b.insert(new, at: p) }
             b.undoBoundary()
-            return .string("ok: \(found.count) か所（\(found.prefix(10).map { "\(b.line(of: $0) + 1) 行目" }.joined(separator: "・"))）")
+            // 行番号は置き換えた後のバッファで、各置き換えの頭の位置から引く（k 番目の頭は前の k 個の長さの差だけずれる。2026-11-30 に直した）
+            let delta = Array(new).count - old.count
+            let starts = found.enumerated().map { $0.element + $0.offset * delta }
+            return .string("ok: \(found.count) か所（\(starts.prefix(10).map { "\(b.line(of: $0) + 1) 行目" }.joined(separator: "・"))）")
         }
         define("create-file", doc: "ファイル path の中身を text にして保存する（新しいファイル・小さなファイルを一度に書く。大きなファイルは apply-patch で部分を）",
                params: [Param("path", .string, "ファイルのパス（相対ならいまのディレクトリから）"), Param("text", .string, "中身の全体")],

@@ -91,11 +91,7 @@ extension Editor {
     func isearchExit() {
         // 記録の口へは、対話の途中経過ではなく結果を search-forward / search-backward として流す（AD-2）
         if let s = isearch, !s.query.isEmpty, s.match != nil, !s.failing {
-            var args: [String: Value] = ["string": .string(s.query)]
-            if s.steps > 0 { args["count"] = .int(s.steps + 1) }
-            if s.regexp { args["regexp"] = args.removeValue(forKey: "string") }
-            emit(Invocation(s.regexp ? (s.forward ? "re-search-forward" : "re-search-backward")
-                                     : (s.forward ? "search-forward" : "search-backward"), args))
+            for inv in isearchReplay(s) { emit(inv) }
         }
         if let s = isearch, s.origin != point {
             currentBuffer.mark = currentBuffer.makeMarker(s.origin)
@@ -105,6 +101,53 @@ extension Editor {
         }
         if let s = isearch, !s.query.isEmpty { if s.regexp { lastRegexpSearch = s.query } else { lastSearch = s.query } }
         isearch = nil
+    }
+
+    /// search-* / re-search-* の 1 回分（再生と同じ規則）。from から探して移る位置。見つからない・動かないなら nil
+    func isearchStep(_ s: ISearchState, forward: Bool, from p: Int) -> Int? {
+        if s.regexp {
+            guard let re = try? Editor.compileRegex(s.query) else { return nil }
+            let t = RegexText(currentBuffer.chars)
+            guard let m = Editor.findRegex(re, in: t, from: p, forward: forward) else { return nil }
+            let r = t.range(m.range)
+            let q = forward ? (r.isEmpty && r.upperBound == p ? r.upperBound + 1 : r.upperBound) : r.lowerBound
+            return q == p ? nil : min(q, currentBuffer.count)
+        }
+        guard let r = Editor.find(Array(s.query), in: currentBuffer.chars, from: p, forward: forward) else { return nil }
+        let q = forward ? r.upperBound : r.lowerBound
+        return q == p ? nil : q
+    }
+
+    /// 検索の記録: 始めた位置から再生して、いまのポイントに着く呼び出しの列（2026-11-30 に直した）。
+    /// ① 最後の向きで n 回（count n）で着くならそれ 1 つ。② 着かない（向きを替えて始めた位置の反対側にある・一周した）なら、
+    /// 逆の向きで一致の向こうの端まで k 回探し、最後の向きで 1 回探す 2 つ。③ どちらでも着かなければ C-s・C-r の回数をそのまま
+    func isearchReplay(_ s: ISearchState) -> [Invocation] {
+        let target = point
+        func name(_ fwd: Bool) -> String { s.regexp ? (fwd ? "re-search-forward" : "re-search-backward") : (fwd ? "search-forward" : "search-backward") }
+        func inv(_ fwd: Bool, _ n: Int) -> Invocation {
+            var args: [String: Value] = [s.regexp ? "regexp" : "string": .string(s.query)]
+            if n != 1 { args["count"] = .int(n) }
+            return Invocation(name(fwd), args)
+        }
+        /// from から fwd の向きに探して to に着く回数
+        func count(_ fwd: Bool, from: Int, to: Int) -> Int? {
+            var p = from
+            for n in 1...10_000 {
+                guard let q = isearchStep(s, forward: fwd, from: p) else { return nil }
+                p = q
+                if p == to { return n }
+                if fwd ? p > to : p < to { return nil }
+            }
+            return nil
+        }
+        if let n = count(s.forward, from: s.origin, to: target) { return [inv(s.forward, n)] }
+        if let m = s.match {
+            let far = s.forward ? m.lowerBound : m.upperBound
+            if let k = count(!s.forward, from: s.origin, to: far), isearchStep(s, forward: s.forward, from: far) == target {
+                return [inv(!s.forward, k), inv(s.forward, 1)]
+            }
+        }
+        return [inv(s.forward, s.steps + 1)]
     }
 
     /// 検索中のキー。処理したら true、検索を抜けて通常処理に回すなら false

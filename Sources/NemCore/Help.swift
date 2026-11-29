@@ -37,11 +37,31 @@ extension Editor {
         return true
     }
 
-    /// コマンドに割り当てられたキー（モード → 全体）
+    /// コマンドに割り当てられた、いまのバッファで実際に効くキー（Emacs の where-is と同じ考え。2026-11-30 に直した）。
+    /// キーマップを引く順（ミニバッファ → 端末 → マイナーモード → メジャーモード → 全体）に候補を集め、
+    /// その列を resolveBinding で引いて同じコマンドになるものだけを返す（ほかのキーマップが先に取る＝隠された割り当ては返さない）。
+    /// 端末の char モードでは C-x・M-x・C-c で始まる列だけが効く
     func keysFor(_ command: String) -> String? {
         let b = currentBuffer
-        for m in modeChain(b.majorMode).reversed() { if let k = m.keymap.whereIs(command) { return k } }
-        return globalMap.whereIs(command)
+        let inMinibuffer = minibufferActive && selectedWindow === minibufferWindow
+        let inTerminal = !inMinibuffer && b.terminal != nil
+        var maps: [Keymap] = []
+        if inMinibuffer { maps.append(minibufferMap) }
+        if inTerminal { maps.append(terminalMap) }
+        if !inMinibuffer {
+            maps += activeMinorModes(b).map(\.keymap)
+            maps += modeChain(b.majorMode).reversed().map(\.keymap)
+        }
+        maps.append(globalMap)
+        let charMode = inTerminal && (b.terminal?.charMode ?? false)
+        for map in maps {
+            for k in map.allKeys(for: command) {
+                let seq = Keymap.parse(k)
+                if charMode, let first = seq.first, !["C-x", "M-x", "C-c"].contains(first) { continue }
+                if case .command(let c)? = resolveBinding(seq), c == command { return k }
+            }
+        }
+        return nil
     }
 
     func registerHelpCommands() {

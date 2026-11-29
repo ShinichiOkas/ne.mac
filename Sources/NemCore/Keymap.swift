@@ -55,6 +55,19 @@ public final class Keymap {
         return nil
     }
 
+    /// command に割り当てられたすべての列（名前の順。where-is が実際に効くかを検めるのに使う）
+    public func allKeys(for command: String) -> [String] {
+        var out: [String] = []
+        for (k, b) in table.sorted(by: { $0.key < $1.key }) {
+            switch b {
+            case .command(let c) where c == command: out.append(k)
+            case .prefix(let sub): out += sub.allKeys(for: command).map { "\(k) \($0)" }
+            default: break
+            }
+        }
+        return out
+    }
+
     /// キーの名前の修飾を決まった順（C- M- S- s-）にそろえる（"M-C-s" → "C-M-s"）。重なった修飾は 1 つにする
     public static func normalize(_ key: String) -> String {
         var mods = Set<Character>()
