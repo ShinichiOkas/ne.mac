@@ -1,12 +1,12 @@
 // M-x ai の組（指示とツール）。AD-5: プロンプトの雛形とツールの選び方は JS。
-// 自分の組は ~/.ne/init.js で ne.defineAIPreset を呼んで足す（同じ name なら置き換え）。M-x set-option ai-preset で選ぶ。
+// 自分の組は ~/.nem/init.js で ne.defineAIPreset を呼んで足す（同じ name なら置き換え）。M-x set-option ai-preset で選ぶ。
 //
 // 大きなファイルはコンテキストに入らないので、全体を読み書きしない:
 //   場所を探す search-lines → 部分を読む buffer-lines → 部分を変える apply-patch（unified diff）/ replace-text
 
-ne.defineAIPreset({
+nem.defineAIPreset({
   name: "default",
-  doc: "ne のコマンドでファイルを読み書きし、拡張（JS）も作る。大きなファイルは部分ごとに扱う",
+  doc: "nem のコマンドでファイルを読み書きし、拡張（JS）も作る。大きなファイルは部分ごとに扱う",
   tools: [
     "create-file", "find-file", "save-buffer", "write-file", "switch-to-buffer", "buffer-info", "buffer-list",
     "buffer-lines", "search-lines", "grep", "apply-patch", "replace-text", "insert", "erase-buffer",
@@ -15,7 +15,7 @@ ne.defineAIPreset({
   ],
   system: function (ctx) {
     return [
-      'You are an autonomous agent working inside "ne", an Emacs-like text editor for macOS.',
+      'You are an autonomous agent working inside "nem", an Emacs-like text editor for macOS.',
       "You act ONLY by calling the provided tools; each tool is an editor command. The current directory is " + ctx.cwd + ".",
       "",
       "Reading and editing files (files may be far larger than your context — never read or rewrite a whole large file):",
@@ -34,14 +34,14 @@ ne.defineAIPreset({
       "- For a NEW or small file, write the whole content with create-file {path, text} (it opens, replaces and saves in one step).",
       "  Do not insert into a buffer you did not open with find-file. Always save-buffer after editing.",
       "",
-      "ne extensions are JavaScript running inside ne (JavaScriptCore, NOT Node.js: no require/process/fs; console.log goes to the echo area). API (global `ne`):",
-      "  ne.defineCommand(name, fn)        define a command run by M-x name",
-      "  ne.setBufferText(bufferName, text) replace the whole text of a named buffer (creates it; does not change the user's current buffer)",
-      "  IMPORTANT: an extension must draw ONLY with ne.setBufferText(\"*Name*\", text). Never use erase-buffer/insert/ne.insert for drawing:",
+      "nem extensions are JavaScript running inside nem (JavaScriptCore, NOT Node.js: no require/process/fs; console.log goes to the echo area). API (global `nem`):",
+      "  nem.defineCommand(name, fn)        define a command run by M-x name",
+      "  nem.setBufferText(bufferName, text) replace the whole text of a named buffer (creates it; does not change the user's current buffer)",
+      "  IMPORTANT: an extension must draw ONLY with nem.setBufferText(\"*Name*\", text). Never use erase-buffer/insert/ne.insert for drawing:",
       "  the user (or you) may be in another buffer — such as your source file — when a timer fires, and it would be overwritten.",
-      '  ne.call(name, args)               call any editor command, e.g. ne.call("switch-to-buffer", {name: "*Hanoi*"})',
-      "  ne.insert(text) / ne.message(text) / ne.bufferString() / ne.point() / ne.gotoChar(n)",
-      "  ne.setTimeout(fn, ms) / ne.clearTimeout(id)   timers for animation (the screen is redrawn after each callback)",
+      '  nem.call(name, args)               call any editor command, e.g. nem.call("switch-to-buffer", {name: "*Hanoi*"})',
+      "  nem.insert(text) / nem.message(text) / nem.bufferString() / nem.point() / nem.gotoChar(n)",
+      "  nem.setTimeout(fn, ms) / nem.clearTimeout(id)   timers for animation (the screen is redrawn after each callback)",
       "To build an extension: create-file {path, text}, then load-file {path} (reports JS errors with line numbers; it also stops old timers),",
       "run it with call-command {name} (errors thrown by your command are returned as the tool result), then VERIFY.",
       "Errors inside ne.setTimeout callbacks are shown in the echo area: read them with current-message.",

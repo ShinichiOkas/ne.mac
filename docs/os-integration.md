@@ -13,13 +13,13 @@
 | タイトルバーのプロキシアイコン | 書類アイコンのドラッグ・⌘クリックでパス | representedURL | ✅ |
 | 編集中の印 | 閉じるボタンの黒点 | isDocumentEdited | ✅ |
 | クリップボード | 他アプリとのコピー・ペースト | NSPasteboard | ✅ |
-| サービス | 選択範囲を他アプリのサービスへ／他アプリから ne へ | NSServices・validRequestor | ⬜ |
+| サービス | 選択範囲を他アプリのサービスへ／他アプリから nem へ | NSServices・validRequestor | ⬜ |
 | 共有 | 共有メニュー | NSSharingServicePicker | ⬜ |
-| Spotlight（検索） | ne で書いたファイルのテキストが引ける | 通常のテキストは OS が索引。独自形式なら Spotlight importer | ⬜ 調査 |
-| Spotlight（アクション） | Spotlight から ne のコマンドを実行 | App Intents（プラグイン） | ⬜ プラグイン |
+| Spotlight（検索） | nem で書いたファイルのテキストが引ける | 通常のテキストは OS が索引。独自形式なら Spotlight importer | ⬜ 調査 |
+| Spotlight（アクション） | Spotlight から nem のコマンドを実行 | App Intents（プラグイン） | ⬜ プラグイン |
 | Siri | 「ne でメモを開いて」など | App Intents ＋ App Shortcuts（プラグイン） | ⬜ プラグイン |
-| ショートカット.app | ne の操作をショートカットに組む | コア: AppleScript・URL ／ プラグイン: App Intents | ⬜ |
-| AppleScript | `tell application "ne"`（プラグインの土台でもある） | sdef（スクリプト辞書） | ⬜ 優先 |
+| ショートカット.app | nem の操作をショートカットに組む | コア: AppleScript・URL ／ プラグイン: App Intents | ⬜ |
+| AppleScript | `tell application "nem"`（プラグインの土台でもある） | sdef（スクリプト辞書） | ⬜ 優先 |
 | URL スキーム | `ne://open?path=...&line=`（プラグインの土台でもある） | CFBundleURLTypes | ⬜ 優先 |
 | Handoff | 他の Mac・iPhone と作業の受け渡し | NSUserActivity | ⬜ |
 | 音声入力 | fn fn の音声入力 | NSTextInputClient（IME と同じ口） | 🟡 未検証 |
@@ -42,14 +42,14 @@
 
 ## MacMCP との関係（2026-11-28 検討）
 
-表の連携は ne 本体に作る。`../MacMCP` は別プロセスなので、ne のビュー内の連携や ne 名義の登録は代われない。ne を外から操作する口は、ne を MCP サーバーにする形で後で作る（`docs/architecture.md` AD-3）。
+表の連携は nem 本体に作る。`../MacMCP` は別プロセスなので、nem のビュー内の連携や nem 名義の登録は代われない。nem を外から操作する口は、nem を MCP サーバーにする形で後で作る（`docs/architecture.md` AD-3）。
 
 ## コアとプラグインの分離（2026-11-28 師匠の決定）
 
 App Intents（Siri・ショートカット・Spotlight アクション）はビルド時に Xcode のツールチェーンが要る（`appintentsmetadataprocessor` は CommandLineTools に無い。2026-11-28 実測）。そこで次のように分ける。
 
 ```
-ne.app/                          ← コア: CommandLineTools だけでビルド
+nem.app/                          ← コア: CommandLineTools だけでビルド
   Contents/MacOS/ne                 機能の本体はすべてここ
   Contents/Resources/ne.sdef        外部操作の口 ①AppleScript（Apple Events）
   Info.plist: CFBundleURLTypes      外部操作の口 ②URL スキーム ne://
@@ -59,7 +59,7 @@ ne.app/                          ← コア: CommandLineTools だけでビルド
 
 - プラグインが無くても、コアは完全に動く。ショートカット.app からは「AppleScript を実行」「URL を開く」でコアの口を直接呼べる
 - プラグインは別プロセスなので、エディタの状態に直接触れない。口を呼ぶ
-- 組み込みの流れ: プラグインをビルド → `ne.app/Contents/PlugIns/` へコピー → `ne.app` を署名し直す → `pluginkit` で登録
+- 組み込みの流れ: プラグインをビルド → `nem.app/Contents/PlugIns/` へコピー → `nem.app` を署名し直す → `pluginkit` で登録
 
 ### メモ: Siri そのものについて
 アプリから Siri に文章を渡して答えを受け取る公開 API は無い（SiriKit・App Intents は Siri からアプリを呼ぶ向き）。M-x siri は Siri と同じ Apple Intelligence の端末内モデルを FoundationModels で直接呼ぶ（2026-11-28 実測: CLT でビルド・応答 約 2 秒）。

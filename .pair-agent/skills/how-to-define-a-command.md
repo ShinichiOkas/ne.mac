@@ -6,7 +6,7 @@ maturity: draft
 occurrences: 1（2026-11-28 S002）
 scope: ne.mac
 ---
-- `define(name, doc:, params:, returns:, recordable:, interactive:) { e, a in ...; return .null }`（`NECore/Builtins.swift` が手本）
+- `define(name, doc:, params:, returns:, recordable:, interactive:) { e, a in ...; return .null }`（`NemCore/Builtins.swift` が手本）
 - 誤りは `throw EditorError(...)`。対話では signal に、`call` では呼び手に投げられる
 - 繰り返す操作は `Param.count` を付ける（C-u が自動で入る）
 - ミニバッファで尋ねる引数は `interactive: ask("param", { _ in "Prompt: " })`。body の中で readString しない（記録・ツールで呼べなくなる）

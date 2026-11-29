@@ -5,40 +5,40 @@
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:ne.mac}",
-            "name": "Debug ne",
-            "target": "ne",
+            "name": "Debug nem",
+            "target": "nem",
             "configuration": "debug",
-            "preLaunchTask": "swift: Build Debug ne"
+            "preLaunchTask": "swift: Build Debug nem"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:ne.mac}",
-            "name": "Release ne",
-            "target": "ne",
+            "name": "Release nem",
+            "target": "nem",
             "configuration": "release",
-            "preLaunchTask": "swift: Build Release ne"
+            "preLaunchTask": "swift: Build Release nem"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:ne.mac}",
-            "name": "Debug ne-selftest",
-            "target": "ne-selftest",
+            "name": "Debug nem-selftest",
+            "target": "nem-selftest",
             "configuration": "debug",
-            "preLaunchTask": "swift: Build Debug ne-selftest"
+            "preLaunchTask": "swift: Build Debug nem-selftest"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:ne.mac}",
-            "name": "Release ne-selftest",
-            "target": "ne-selftest",
+            "name": "Release nem-selftest",
+            "target": "nem-selftest",
             "configuration": "release",
-            "preLaunchTask": "swift: Build Release ne-selftest"
+            "preLaunchTask": "swift: Build Release nem-selftest"
         }
     ]
 }

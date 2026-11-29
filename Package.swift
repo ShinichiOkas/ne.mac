@@ -2,31 +2,31 @@
 import PackageDescription
 
 let package = Package(
-    name: "ne",
+    name: "nem",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "ne", targets: ["ne"]),
-        .executable(name: "ne-mcp", targets: ["ne-mcp"]),
+        .executable(name: "nem", targets: ["nem"]),
+        .executable(name: "nem-mcp", targets: ["nem-mcp"]),
     ],
     targets: [
         // エディタの中核（AppKit に依存しない。テスト対象）
-        .target(name: "NECore"),
+        .target(name: "NemCore"),
         // 拡張言語 JavaScript（JavaScriptCore）
-        .target(name: "NEScript", dependencies: ["NECore"],
+        .target(name: "NemScript", dependencies: ["NemCore"],
                 linkerSettings: [.linkedFramework("JavaScriptCore")]),
         // Apple Intelligence（端末内モデル。FoundationModels は CLT の SDK に含まれる）
-        .target(name: "NEAssist", dependencies: ["NECore"],
+        .target(name: "NemAssist", dependencies: ["NemCore"],
                 linkerSettings: [.linkedFramework("FoundationModels")]),
         // AppKit のアプリ本体
-        .executableTarget(name: "ne", dependencies: ["NECore", "NEScript", "NEAssist"],
+        .executableTarget(name: "nem", dependencies: ["NemCore", "NemScript", "NemAssist"],
                           linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("WebKit")]),
         // 単体テスト（CommandLineTools には XCTest/Testing が無いので自前の実行形式で回す）
-        .executableTarget(name: "ne-selftest", dependencies: ["NECore", "NEScript", "NEAssist"]),
+        .executableTarget(name: "nem-selftest", dependencies: ["NemCore", "NemScript", "NemAssist"]),
         // 速さの計測（release で走らせる）
-        .executableTarget(name: "ne-bench", dependencies: ["NECore"]),
+        .executableTarget(name: "nem-bench", dependencies: ["NemCore"]),
         // 画面なしで M-x ai を走らせる（検証・自動化）
-        .executableTarget(name: "ne-agent", dependencies: ["NECore", "NEScript", "NEAssist"]),
-        // 起動中の ne を MCP のツールとして見せる（AD-3。~/.ne/ne.sock につなぐ）
-        .executableTarget(name: "ne-mcp"),
+        .executableTarget(name: "nem-agent", dependencies: ["NemCore", "NemScript", "NemAssist"]),
+        // 起動中の nem を MCP のツールとして見せる（AD-3。~/.nem/nem.sock につなぐ）
+        .executableTarget(name: "nem-mcp"),
     ]
 )

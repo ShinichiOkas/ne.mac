@@ -1,6 +1,6 @@
 ---
 name: コアは CLT だけでビルド、Xcode が要る機能はプラグインに分ける
-description: ne.app 本体は CommandLineTools の範囲に限る。App Intents など Xcode 必須の機能は PlugIns/ の .appex として別ビルドし、コアの外部操作の口を呼ぶだけにする
+description: nem.app 本体は CommandLineTools の範囲に限る。App Intents など Xcode 必須の機能は PlugIns/ の .appex として別ビルドし、コアの外部操作の口を呼ぶだけにする
 type: process
 maturity: confirmed
 confirmed_by: 師匠

@@ -1,6 +1,6 @@
 ---
 name: AI を使う三つの道（AD-6）
-description: ne.mac で AI を使う道は ① M-x ai（手軽・育てない）② 外のエージェント＋ne の MCP（本格）③ 端末の中の CLI エージェント。① を本格的なコーディングエージェントに育てない
+description: ne.mac で AI を使う道は ① M-x ai（手軽・育てない）② 外のエージェント＋nem の MCP（本格）③ 端末の中の CLI エージェント。① を本格的なコーディングエージェントに育てない
 type: domain
 maturity: confirmed
 confirmed_by: 師匠

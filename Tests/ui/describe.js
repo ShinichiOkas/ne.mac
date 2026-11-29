@@ -1,4 +1,4 @@
 // コマンドの宣言（引数・戻り値・ツール定義）を *Help* に出す
-ne.keys("M-x"); ne.insert("describe-command"); ne.keys("RET");
-ne.insert("search-forward"); ne.keys("RET");
-ne.keys("C-u 1 2");
+nem.keys("M-x"); nem.insert("describe-command"); nem.keys("RET");
+nem.insert("search-forward"); nem.keys("RET");
+nem.keys("C-u 1 2");

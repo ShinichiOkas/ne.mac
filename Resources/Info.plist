@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleName</key><string>ne</string>
-	<key>CFBundleDisplayName</key><string>ne</string>
-	<key>CFBundleIdentifier</key><string>app.ne.mac</string>
-	<key>CFBundleExecutable</key><string>ne</string>
+	<key>CFBundleName</key><string>nem</string>
+	<key>CFBundleDisplayName</key><string>nem</string>
+	<key>CFBundleIdentifier</key><string>app.nem.mac</string>
+	<key>CFBundleExecutable</key><string>nem</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>0.1.0</string>
@@ -16,7 +16,7 @@
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
-			<key>CFBundleURLName</key><string>app.ne.mac.open</string>
+			<key>CFBundleURLName</key><string>app.nem.mac.open</string>
 			<key>CFBundleURLSchemes</key><array><string>nemac</string></array>
 		</dict>
 	</array>

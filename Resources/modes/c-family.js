@@ -1,12 +1,12 @@
-// C 系の言語のモード（ne に同梱。AD-5: モードの中身は JS、仕組みと色付けの処理本体は Swift）
+// C 系の言語のモード（nem に同梱。AD-5: モードの中身は JS、仕組みと色付けの処理本体は Swift）
 // c-mode を親にして、c++・java・js・swift はキーと字下げを受け継ぐ。
 
-ne.defineOption({name: "c-basic-offset", type: "integer", default: 4, scope: "buffer", group: "c",
+nem.defineOption({name: "c-basic-offset", type: "integer", default: 4, scope: "buffer", group: "c",
                  doc: "C 系のモードの字下げの幅（桁数）"});
 
 // 行の頭の空白の桁（タブは tab-width で数える）
 function cIndentOf(s) {
-  const tw = ne.getOption("tab-width");
+  const tw = nem.getOption("tab-width");
   let col = 0;
   for (const ch of s) {
     if (ch === " ") col++;
@@ -23,11 +23,11 @@ function cCode(s) {
 
 // 行 line の字下げの桁: 前の空でない行の字下げ ＋ 開いた括弧の分、閉じ括弧で始まる行は戻す
 function cIndent(line) {
-  const off = ne.getOption("c-basic-offset");
+  const off = nem.getOption("c-basic-offset");
   let p = line - 1;
-  while (p >= 0 && ne.lineText(p).trim() === "") p--;
+  while (p >= 0 && nem.lineText(p).trim() === "") p--;
   if (p < 0) return 0;
-  const prev = ne.lineText(p);
+  const prev = nem.lineText(p);
   const code = cCode(prev);
   let col = cIndentOf(prev);
   // 前の行で開いたまま閉じていない括弧の数（閉じ括弧で始まる前の行は、その行の字下げが既に戻っている）
@@ -37,18 +37,18 @@ function cIndent(line) {
     else if (ch === "}" || ch === ")" || ch === "]") depth = Math.max(0, depth - 1);
   }
   if (depth > 0) col += off;
-  if (/^\s*[}\])]/.test(ne.lineText(line))) col -= off;
+  if (/^\s*[}\])]/.test(nem.lineText(line))) col -= off;
   return Math.max(0, col);
 }
 
-ne.defineCommand("c-insert-block", function () {
-  ne.insert("{");
-  ne.call("newline", {});
-  ne.call("newline", {});
-  ne.insert("}");
-  ne.call("indent-for-tab-command", {});
-  ne.call("previous-line", {});
-  ne.call("indent-for-tab-command", {});
+nem.defineCommand("c-insert-block", function () {
+  nem.insert("{");
+  nem.call("newline", {});
+  nem.call("newline", {});
+  nem.insert("}");
+  nem.call("indent-for-tab-command", {});
+  nem.call("previous-line", {});
+  nem.call("indent-for-tab-command", {});
 });
 
 // 色付けの規則（宣言だけ。行に当てるのは Swift の処理本体）
@@ -75,7 +75,7 @@ function withKeywords(base, extra) {
   return Object.assign({}, base, {keywords: k});
 }
 
-ne.defineMajorMode({
+nem.defineMajorMode({
   name: "c-mode", lighter: "C", parent: "prog-mode", doc: "C 言語の編集。TAB・RET で字下げ、} で字下げし直す。",
   extensions: ["c", "h"],
   options: {"tab-width": 4, "indent-tabs-mode": false},
@@ -85,14 +85,14 @@ ne.defineMajorMode({
   syntax: cSyntax,
 });
 
-ne.defineMajorMode({name: "c++-mode", lighter: "C++", parent: "c-mode", doc: "C++ の編集。",
+nem.defineMajorMode({name: "c++-mode", lighter: "C++", parent: "c-mode", doc: "C++ の編集。",
   extensions: ["cc", "cpp", "cxx", "hpp", "hh"],
   syntax: withKeywords(cSyntax, {
     keyword: ["class", "namespace", "template", "typename", "public", "private", "protected", "virtual", "override",
               "new", "delete", "this", "using", "try", "catch", "throw", "operator", "friend", "constexpr", "noexcept"],
     type: ["auto", "string", "vector", "map"], constant: ["nullptr"]})});
 
-ne.defineMajorMode({name: "java-mode", lighter: "Java", parent: "c-mode", doc: "Java の編集。",
+nem.defineMajorMode({name: "java-mode", lighter: "Java", parent: "c-mode", doc: "Java の編集。",
   extensions: ["java"],
   syntax: Object.assign(withKeywords({keywords: {}}, {
     keyword: ["if", "else", "for", "while", "do", "switch", "case", "default", "break", "continue", "return",
@@ -103,7 +103,7 @@ ne.defineMajorMode({name: "java-mode", lighter: "Java", parent: "c-mode", doc: "
     constant: ["null", "true", "false"]}),
     {lineComment: "//", blockComment: ["/*", "*/"], strings: "\"'", escape: "\\", patterns: cSyntax.patterns.slice(1)})});
 
-ne.defineMajorMode({name: "js-mode", lighter: "JavaScript", parent: "c-mode", doc: "JavaScript・TypeScript の編集。",
+nem.defineMajorMode({name: "js-mode", lighter: "JavaScript", parent: "c-mode", doc: "JavaScript・TypeScript の編集。",
   extensions: ["js", "mjs", "cjs", "ts", "tsx", "jsx"], options: {"c-basic-offset": 2},
   syntax: {lineComment: "//", blockComment: ["/*", "*/"], strings: "\"'`", escape: "\\", wordChars: "$",
     keywords: {
@@ -113,10 +113,10 @@ ne.defineMajorMode({name: "js-mode", lighter: "JavaScript", parent: "c-mode", do
                 "in", "of", "delete", "interface", "type", "enum", "implements", "static", "get", "set"],
       type: ["string", "number", "boolean", "any", "unknown", "never", "void", "object"],
       constant: ["null", "undefined", "true", "false", "NaN", "Infinity"],
-      builtin: ["ne", "console", "Math", "JSON", "Object", "Array", "Promise"]},
+      builtin: ["nem", "console", "Math", "JSON", "Object", "Array", "Promise"]},
     patterns: [{match: "\\b([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\(", group: 1, face: "function-name"}]}});
 
-ne.defineMajorMode({name: "swift-mode", lighter: "Swift", parent: "c-mode", doc: "Swift の編集。",
+nem.defineMajorMode({name: "swift-mode", lighter: "Swift", parent: "c-mode", doc: "Swift の編集。",
   extensions: ["swift"],
   syntax: {lineComment: "//", blockComment: ["/*", "*/"], strings: "\"", escape: "\\",
     keywords: {

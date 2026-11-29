@@ -1,4 +1,4 @@
-// Markdown のモード（ne に同梱。text-mode の子）。
+// Markdown のモード（nem に同梱。text-mode の子）。
 // AD-5: 色付けは規則の宣言だけ（行に当てるのは Swift）。プレビューの HTML への変換と編集のコマンドは、たまにしか走らない処理なので JS。
 //   見出し・太字・斜体・打ち消し・コード・コードブロック（中は言語のモードで色付け）・リンク・画像・引用・リスト・チェックボックス・表・水平線
 //   C-c C-c p プレビュー（打つと追従）・RET リストの続き・C-c C-x チェックボックス・C-c C-s b/i/c/s 太字・斜体・コード・打ち消し
@@ -111,9 +111,9 @@ function mdBlocks(lines) {
       i++;
       while (i < lines.length && !new RegExp("^\\s*" + fence + "\\s*$").test(lines[i])) body.push(lines[i++]);
       i++;
-      // 中は ne の色付け（バッファと同じ規則・Swift の処理）で色を付ける
+      // 中は nem の色付け（バッファと同じ規則・Swift の処理）で色を付ける
       const l = (mdAliases[lang.toLowerCase()] || lang).replace(/-mode$/, "");
-      const code = lang ? ne.highlight(body.join("\n"), l) : mdEscape(body.join("\n"));
+      const code = lang ? nem.highlight(body.join("\n"), l) : mdEscape(body.join("\n"));
       out.push('<pre><code' + (lang ? ' class="language-' + mdEscape(lang) + '"' : "") + ">" + code + "</code></pre>");
       continue;
     }
@@ -269,96 +269,96 @@ function mdPage(text) {
 
 // ---------------------------------------------------------------- 編集のコマンド
 
-function mdLine() { const l = ne.currentLine(); return {n: l, text: ne.lineText(l), start: ne.lineStart(l)}; }
+function mdLine() { const l = nem.currentLine(); return {n: l, text: nem.lineText(l), start: nem.lineStart(l)}; }
 
 // RET: リストや引用の中なら、次の行に印を続ける。中身の無い項目で押したらリストを終える
-ne.defineCommand("markdown-enter", function () {
+nem.defineCommand("markdown-enter", function () {
   const L = mdLine();
-  const col = ne.point() - L.start;
+  const col = nem.point() - L.start;
   const m = /^(\s*)([-*+]|(\d+)([.)]))(\s+)(\[[ xX]\]\s+)?(.*)$/.exec(L.text);
   const q = /^(\s*>+\s?)(.*)$/.exec(L.text);
   if (m && col >= L.text.length - m[7].length) {
     if (m[7].trim() === "") {   // 空の項目 → 印を消してリストを終える
-      ne.call("delete-region", {start: L.start, end: L.start + L.text.length});
-      ne.call("newline", {});
+      nem.call("delete-region", {start: L.start, end: L.start + L.text.length});
+      nem.call("newline", {});
       return;
     }
     const marker = m[3] ? (parseInt(m[3], 10) + 1) + m[4] : m[2];
-    ne.call("newline", {});
-    ne.insert(m[1] + marker + m[5] + (m[6] ? "[ ] " : ""));
+    nem.call("newline", {});
+    nem.insert(m[1] + marker + m[5] + (m[6] ? "[ ] " : ""));
     return;
   }
   if (q && col >= q[1].length) {
-    if (q[2].trim() === "") { ne.call("delete-region", {start: L.start, end: L.start + L.text.length}); ne.call("newline", {}); return; }
-    ne.call("newline", {});
-    ne.insert(q[1]);
+    if (q[2].trim() === "") { nem.call("delete-region", {start: L.start, end: L.start + L.text.length}); nem.call("newline", {}); return; }
+    nem.call("newline", {});
+    nem.insert(q[1]);
     return;
   }
-  ne.call("newline", {});
+  nem.call("newline", {});
 });
 
 // C-c C-x: チェックボックスを切り替える（無ければ付ける）
-ne.defineCommand("markdown-toggle-checkbox", function () {
+nem.defineCommand("markdown-toggle-checkbox", function () {
   const L = mdLine();
   const m = /^(\s*[-*+]\s+)\[([ xX])\]/.exec(L.text);
-  const p = ne.point();
+  const p = nem.point();
   if (m) {
     const at = L.start + m[1].length + 1;
-    ne.call("delete-region", {start: at, end: at + 1});
-    ne.gotoChar(at); ne.insert(m[2] === " " ? "x" : " ");
-    ne.gotoChar(p);
+    nem.call("delete-region", {start: at, end: at + 1});
+    nem.gotoChar(at); nem.insert(m[2] === " " ? "x" : " ");
+    nem.gotoChar(p);
     return;
   }
   const lm = /^(\s*[-*+]\s+)/.exec(L.text);
-  ne.gotoChar(L.start + (lm ? lm[1].length : 0));
-  ne.insert(lm ? "[ ] " : "- [ ] ");
-  ne.gotoChar(p + (lm ? 4 : 6));
+  nem.gotoChar(L.start + (lm ? lm[1].length : 0));
+  nem.insert(lm ? "[ ] " : "- [ ] ");
+  nem.gotoChar(p + (lm ? 4 : 6));
 });
 
 // 領域を印で囲む（領域が無ければ印の対を入れて間に入る）
 function mdWrap(open, close) {
-  const r = ne.call("region", {});
+  const r = nem.call("region", {});
   if (r && r.active && r.end > r.start) {
-    ne.call("delete-region", {start: r.start, end: r.end});
-    ne.gotoChar(r.start);
-    ne.insert(open + r.text + close);
+    nem.call("delete-region", {start: r.start, end: r.end});
+    nem.gotoChar(r.start);
+    nem.insert(open + r.text + close);
     return;
   }
-  ne.insert(open + close);
-  ne.gotoChar(ne.point() - close.length);
+  nem.insert(open + close);
+  nem.gotoChar(nem.point() - close.length);
 }
-ne.defineCommand("markdown-insert-bold", function () { mdWrap("**", "**"); });
-ne.defineCommand("markdown-insert-italic", function () { mdWrap("*", "*"); });
-ne.defineCommand("markdown-insert-code", function () { mdWrap("`", "`"); });
-ne.defineCommand("markdown-insert-strike", function () { mdWrap("~~", "~~"); });
-ne.defineCommand("markdown-insert-link", function () {
-  const r = ne.call("region", {});
+nem.defineCommand("markdown-insert-bold", function () { mdWrap("**", "**"); });
+nem.defineCommand("markdown-insert-italic", function () { mdWrap("*", "*"); });
+nem.defineCommand("markdown-insert-code", function () { mdWrap("`", "`"); });
+nem.defineCommand("markdown-insert-strike", function () { mdWrap("~~", "~~"); });
+nem.defineCommand("markdown-insert-link", function () {
+  const r = nem.call("region", {});
   if (r && r.active && r.end > r.start) {
-    ne.call("delete-region", {start: r.start, end: r.end});
-    ne.gotoChar(r.start);
-    ne.insert("[" + r.text + "]()");
-    ne.gotoChar(ne.point() - 1);
+    nem.call("delete-region", {start: r.start, end: r.end});
+    nem.gotoChar(r.start);
+    nem.insert("[" + r.text + "]()");
+    nem.gotoChar(nem.point() - 1);
     return;
   }
-  ne.insert("[]()");
-  ne.gotoChar(ne.point() - 3);
+  nem.insert("[]()");
+  nem.gotoChar(nem.point() - 3);
 });
 
 // 次・前の見出しへ
 function mdHeading(dir) {
-  let l = ne.currentLine() + dir;
-  while (l >= 0 && l < ne.lineCount()) {
-    if (/^#{1,6}\s/.test(ne.lineText(l))) { ne.gotoChar(ne.lineStart(l)); return; }
+  let l = nem.currentLine() + dir;
+  while (l >= 0 && l < nem.lineCount()) {
+    if (/^#{1,6}\s/.test(nem.lineText(l))) { nem.gotoChar(nem.lineStart(l)); return; }
     l += dir;
   }
-  ne.message(dir > 0 ? "最後の見出しです" : "最初の見出しです");
+  nem.message(dir > 0 ? "最後の見出しです" : "最初の見出しです");
 }
-ne.defineCommand("markdown-next-heading", function () { mdHeading(1); });
-ne.defineCommand("markdown-previous-heading", function () { mdHeading(-1); });
+nem.defineCommand("markdown-next-heading", function () { mdHeading(1); });
+nem.defineCommand("markdown-previous-heading", function () { mdHeading(-1); });
 
 // ---------------------------------------------------------------- モード
 
-ne.defineMajorMode({
+nem.defineMajorMode({
   name: "markdown-mode", lighter: "Markdown", parent: "text-mode",
   doc: "Markdown の編集。見出し・強調・コード（言語ごとに色付け）・リンク・リスト・表を見た目で出す。C-c C-c p でプレビュー",
   extensions: ["md", "markdown", "mdown", "mkd", "mdx"],

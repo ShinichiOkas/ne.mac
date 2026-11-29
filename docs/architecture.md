@@ -5,10 +5,10 @@
 **師匠の言葉（原文）**: 「AI関係は疎通まで確認できたら後回し。基本的に後でこのエディターを操作するツールを定義してAPIからツールコールでエディターを操作できるようにする。アーキテクチャ上重要なことなので記録しておいて。」
 
 ### 目標（後で作る）
-LLM API のツールコールで ne を操作する。エディタの操作をツールとして定義し、LLM がそれを呼んでバッファ・窓・ファイルを読み書きする。
+LLM API のツールコールで nem を操作する。エディタの操作をツールとして定義し、LLM がそれを呼んでバッファ・窓・ファイルを読み書きする。
 
 ### いまから守る制約
-外から ne を操作する口は、どれも同じコマンドの面を通す。
+外から nem を操作する口は、どれも同じコマンドの面を通す。
 
 ```
             ┌───────────── 外からの操作の口 ─────────────┐
@@ -18,7 +18,7 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
                              ▼
                  Editor.commands（名前付きコマンドの登録簿）  ← 唯一の操作の面
                              ▼
-                   NECore（Buffer・Window・Layout …）
+                   NemCore（Buffer・Window・Layout …）
 ```
 
 1. **機能はまずコマンドとして登録する。** キー・メニュー・JS・AppleScript・URL・LLM ツールは、登録簿のコマンドを名前で呼ぶだけ。口ごとに別の実装を持たない
@@ -63,16 +63,16 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 
 | 部品 | 場所 | 役 |
 |---|---|---|
-| `Value` | `NECore/Value.swift` | 引数・戻り値の値。JSON と同じ形（null・bool・int・string・list・object） |
+| `Value` | `NemCore/Value.swift` | 引数・戻り値の値。JSON と同じ形（null・bool・int・string・list・object） |
 | `Param` | 同上 | 引数の宣言（名前・型・説明・省略時の値。省略時の値が無ければ必須） |
 | `Invocation` | 同上 | 1 回の呼び出し `{name, args}`。マクロの記録とツールコールの単位 |
-| `Command` | `NECore/CommandSystem.swift` | doc・params・returns・recordable・interactive・body |
+| `Command` | `NemCore/CommandSystem.swift` | doc・params・returns・recordable・interactive・body |
 | `Editor.define` | 同上 | コマンドを定義する。body は `(Editor, Args) throws -> Value` |
 | `Editor.call(name, args)` | 同上 | **構造化した呼び出し**（ツール・マクロ再生・JS の `ne.call`）。型を確かめ、誤りは投げる。対話しない |
 | `Editor.run(name)` | 同上 | **対話の呼び出し**（キー・M-x）。C-u を count に入れ、足りない引数は `interactive` がミニバッファで集め、同じ body を実行する |
 | `invocationObserver` | 同上 | 対話で実行された、記録してよいコマンドの、いちばん外側の呼び出しを `{name, 解決済み args}` で流す |
 | `commandSchemas()` | 同上 | 全コマンドのツール定義（`name`・`description`・`input_schema`）。Anthropic のツール定義の形 |
-| `Builtins.swift` | `NECore/` | 組み込みコマンド 69 件（実装済み）。読む操作（point・buffer-string・buffer-info・region・window-list など）を含む |
+| `Builtins.swift` | `NemCore/` | 組み込みコマンド 69 件（実装済み）。読む操作（point・buffer-string・buffer-info・region・window-list など）を含む |
 
 記録の規則:
 - ミニバッファの中での操作（文字入力・RET）は記録しない。ミニバッファで集めた値は、そのコマンドの引数として記録する
@@ -90,25 +90,25 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 **師匠の言葉（原文）**: 「なるほど、neをMCPサーバーにするのはありかも、その場合のクライアントを外部に実装する感じね？そう言うことにして後回しにしておくと言うのはあり」
 
 ### 決定
-- ne は自分のコマンドを **MCP のツールとして公開するサーバー**になる。ツール定義は `commandSchemas()`（AD-1・S002）をそのまま使う
-- **クライアントは ne の外に実装する**（Claude Code・Claude Desktop・Mnemo・拡張した MacMCP など）。外の LLM から ne を操作できるようになる
+- nem は自分のコマンドを **MCP のツールとして公開するサーバー**になる。ツール定義は `commandSchemas()`（AD-1・S002）をそのまま使う
+- **クライアントは nem の外に実装する**（Claude Code・Claude Desktop・Mnemo・拡張した MacMCP など）。外の LLM から nem を操作できるようになる
 - **後回し**。いま作らない
 
 ### 経緯（検討したこと）
 - 「OS 連携を `../MacMCP` で済ませられないか」→ `docs/os-integration.md` の大半は、ne 本体でしかできない（IME・作文ツール・VoiceOver・印刷など、ne のビューやプロセスの中で OS とやりとりするもの）か、ne の名義で OS に登録すべきもの（Finder から開く・サービス・Dock メニュー・URL・AppleScript）。別プロセスの MacMCP では代われない
 - 「MacMCP を双方向に」→ MCP のサーバー→クライアント方向は sampling・elicitation・roots だけで、クライアントのツールを呼ぶ仕組みは無い。双方向にするなら、ne がサーバーになり、外がクライアントになる形になる（＝この決定）
-- MacMCP を常駐アプリにして Siri・ショートカットの入口を持たせる案は、名義が MacMCP になり、Xcode が要るので見送り。必要になった時点で、ne の `.appex` プラグインにするか MacMCP 側にするかを決める
+- MacMCP を常駐アプリにして Siri・ショートカットの入口を持たせる案は、名義が MacMCP になり、Xcode が要るので見送り。必要になった時点で、nem の `.appex` プラグインにするか MacMCP 側にするかを決める
 
 ### 作るときのメモ
-- 外のクライアントから届くには、ne は常駐している側なので stdio ではなく待ち受けの口（Unix ドメインソケットか localhost の HTTP）が要る。stdio しか話せないクライアント向けには、つなぐだけの小さな中継の実行ファイルを置く
-- 書き込み系のツールを外から呼ばせるときの承認は、ne の画面（ミニバッファ）で尋ねる
+- 外のクライアントから届くには、nem は常駐している側なので stdio ではなく待ち受けの口（Unix ドメインソケットか localhost の HTTP）が要る。stdio しか話せないクライアント向けには、つなぐだけの小さな中継の実行ファイルを置く
+- 書き込み系のツールを外から呼ばせるときの承認は、nem の画面（ミニバッファ）で尋ねる
 - MCP の実装はネイティブ（外部パッケージを入れない方針）
 
 ### 実装（2026-11-29）
 - 師匠の問い「今開いてるneのバッファってあなたから参照できる？」から。推奨の形（ソケット＋ MCP・既定は読むだけ）に「その形でAD-3を進めて」
-- **ne.app**（`NECore/RemoteServer.swift`）: `~/.ne/ne.sock`（0600・ディレクトリ 0700）で 1 行 1 JSON を受ける。`{"command", "args"}` でコマンドを呼び、`{"method": "tools"}` で呼べるコマンドの宣言（commandSchemas）を返す。既定は読むだけの 24 コマンド（buffer-list・buffer-lines・search-lines など）。`remote-allow-write` が t なら書き換えるコマンドも（終了・API キーなどは常に閉じる）。`remote-enabled` で開くかを決める。撮影・検証では `NE_SOCKET` を与えたときだけ
-- **ne-mcp**（`Sources/ne-mcp`）: 標準入出力の MCP サーバー（JSON-RPC 1 行 1 メッセージ）。initialize・tools/list・tools/call を ne のソケットへ取り次ぐ。ne が起動していなければそう答える。`install.sh` が `~/.local/bin/ne-mcp` に置く
-- Claude Code への登録: `claude mcp add ne -- ~/.local/bin/ne-mcp`
+- **nem.app**（`NemCore/RemoteServer.swift`）: `~/.nem/nem.sock`（0600・ディレクトリ 0700）で 1 行 1 JSON を受ける。`{"command", "args"}` でコマンドを呼び、`{"method": "tools"}` で呼べるコマンドの宣言（commandSchemas）を返す。既定は読むだけの 24 コマンド（buffer-list・buffer-lines・search-lines など）。`remote-allow-write` が t なら書き換えるコマンドも（終了・API キーなどは常に閉じる）。`remote-enabled` で開くかを決める。撮影・検証では `NEM_SOCKET` を与えたときだけ
+- **nem-mcp**（`Sources/ne-mcp`）: 標準入出力の MCP サーバー（JSON-RPC 1 行 1 メッセージ）。initialize・tools/list・tools/call を nem のソケットへ取り次ぐ。nem が起動していなければそう答える。`install.sh` が `~/.local/bin/ne-mcp` に置く
+- Claude Code への登録: `claude mcp add nem -- ~/.local/bin/ne-mcp`
 
 ## AD-4 バッファの中でターミナルが動き、その中で Coding agent が動く（2026-11-28 師匠・確定）
 
@@ -133,11 +133,11 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 ### 実装（S003・2026-11-28）
 | 部品 | 場所 | 役 |
 |---|---|---|
-| `TerminalEmulator` | `NECore/TerminalEmulator.swift` | xterm 互換の解析と画面（CSI の移動・消去・挿入削除・スクロール領域、SGR 16/256/フルカラー、代替画面、bracketed paste、アプリカーソル、DSR・DA・OSC 10/11 への返事、全角幅、履歴 5000 行） |
-| `PTYProcess` | `NECore/PTYProcess.swift` | forkpty でログインシェル（または `シェル -c コマンド`）を起動。出力はメインスレッドへ |
-| `TerminalSession` | `NECore/TerminalSession.swift` | 画面と履歴を普通のバッファへ写す（文字＋ text properties）。カーソル＝ポイント。キー → バイト列 |
-| `Buffer.styles` | `NECore/Buffer.swift` | 文字ごとの見た目（`StyleTable` の番号）。構文の色付けにも使う |
-| コマンド | `NECore/TerminalCommands.swift` | `terminal {command}`・`terminal-send-key {key}`・`terminal-send-string {text}`・`terminal-paste`・`terminal-interrupt`（C-c C-c）・`terminal-copy-mode`（C-c C-j）・`terminal-char-mode`（C-c C-k）・`terminal-screen`（画面を読む） |
+| `TerminalEmulator` | `NemCore/TerminalEmulator.swift` | xterm 互換の解析と画面（CSI の移動・消去・挿入削除・スクロール領域、SGR 16/256/フルカラー、代替画面、bracketed paste、アプリカーソル、DSR・DA・OSC 10/11 への返事、全角幅、履歴 5000 行） |
+| `PTYProcess` | `NemCore/PTYProcess.swift` | forkpty でログインシェル（または `シェル -c コマンド`）を起動。出力はメインスレッドへ |
+| `TerminalSession` | `NemCore/TerminalSession.swift` | 画面と履歴を普通のバッファへ写す（文字＋ text properties）。カーソル＝ポイント。キー → バイト列 |
+| `Buffer.styles` | `NemCore/Buffer.swift` | 文字ごとの見た目（`StyleTable` の番号）。構文の色付けにも使う |
+| コマンド | `NemCore/TerminalCommands.swift` | `terminal {command}`・`terminal-send-key {key}`・`terminal-send-string {text}`・`terminal-paste`・`terminal-interrupt`（C-c C-c）・`terminal-copy-mode`（C-c C-j）・`terminal-char-mode`（C-c C-k）・`terminal-screen`（画面を読む） |
 
 確かめたこと（この Mac）: 師匠が実機のキーボードで Claude Code・agy を使い、色・レイアウト・日本語入力とも概ね問題なし（2026-11-28）。AI の自己検証: zsh（コマンド・日本語・色・`stty size`・終了）、Claude Code v2.1.332 の起動画面と日本語入力、Gemini CLI の信頼確認ダイアログ（OSC 11 に答えて明るい背景の配色になる）。
 
@@ -151,7 +151,7 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 - **コア（Swift）＝仕組み**: 処理の本体と最小単位の操作、**一打ごと・描画ごとに走るもの**（描画・色付けの処理本体・キー入力・補完・検索）、OS・秘密の情報（API キー）・プロセスに触れるもの。軽快さはここで担保する
 - **JS＝宣言と、たまにしか走らない処理**: 設定値、文法の規則・キーワード、キーの割り当て、テーマなどの**宣言（データ）**。インデントの計算（TAB・RET のときだけ）、利用者や同梱のコマンド、LLM のプロンプトの組み立てとモデルの使い分け、compile の出力の読み方などの**変化の多い方針**
 - 基準は「機能かパラメータか」ではなく「何度も走るか」。パラメータだけを JS に出すと、モードや LLM の使い方を足すたびに Swift の改修と作り直しが要り、変化の多いところを JS に置く狙いが果たせない
-- **ne.app に同梱する JS**（標準の言語モードなど）は配布物の一部だが、層としては拡張。利用者は同梱のモードと同じ API で自分のモードを書ける
+- **nem.app に同梱する JS**（標準の言語モードなど）は配布物の一部だが、層としては拡張。利用者は同梱のモードと同じ API で自分のモードを書ける
 
 ### 界面（決めておくもの。customize の前に 0〜3）
 | # | 界面 | コア（Swift） | JS |
@@ -166,20 +166,20 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 | 8 | プロセス | PTY・プロセスを起こす口 | 出力の読み方（compile・grep の飛び先） |
 | 9 | 見た目 | face の名前付き登録簿・描画 | テーマ |
 | 10 | モードライン・メニュー | 差し込み口 | 中身（後回し） |
-| 11 | 読み込みと配置 | `~/.ne/` の構成、同梱（`ne.app/Contents/Resources/` 下）と利用者の分け方 | ES modules |
+| 11 | 読み込みと配置 | `~/.nem/` の構成、同梱（`nem.app/Contents/Resources/` 下）と利用者の分け方 | ES modules |
 | 12 | 暴走対策・版 | JS の処理に時間の上限を設けて打ち切る | `ne.*` の API に版を付け、外部との契約として扱う |
 
 ### 状態（S004・2026-11-29）
 | # | 実装 | 場所 |
 |---|---|---|
-| 2' | モードの基本の形（Emacs と同じ・2026-11-29 師匠「その形で進めて」）: fundamental-mode（根。親を書かなければ自動で）→ special-mode（読み取り専用。q・g〈revert-buffer。一覧は自分の読み直し方〉・SPC・DEL・< >・h）／ text-mode（.txt）／ prog-mode（C-x C-; / M-; でコメント）。dired・compilation・customize・help・completion-list は special-mode の子、c-mode は prog-mode の子。フックは親 → 子、最後に after-change-major-mode-hook。マイナーモードは バッファごと・全体（global）・自分で状態を答える（read-only-mode）の 3 種。実例: read-only-mode（C-x C-q）・auto-fill-mode | `NECore/ModeBasics.swift`・`Modes.swift` |
-| 3' | 色付けの広がり（Markdown のため・2026-11-29）: システムの色（`@link`・`@accent`・`@code-bg` など。外観に合わせる）、正規表現の組ごとの顔（`faces: {1: "markup", 2: "bold"}`）、先に当たった規則を優先（`exclusive`）、コードブロックの中を言語のモードの規則で色付けして背景を重ねる（`codeBlock`。行の状態に言語の番号を入れる）、`ne.highlight(code, lang)`（同じ規則で HTML に）。プレビューはモードの `preview`（JS で HTML を作る）を WebKit の窓に出し、打つと追従（`changeTick`） | `Highlight.swift`・`Preview.swift`・`Resources/modes/markdown.js` |
-| 1' | M-x customize（*Customize* のバッファ・⌘,）: 設定項目と顔を並べて変え、custom.json（顔は "@faces"）に保存。状態（既定・変更（未保存）・保存済み）を出す | `NECore/Customize.swift` |
-| 1 | 設定項目の登録簿（型・既定値・全体／バッファごと）。`set-option`・`get-option`・`describe-option`・`list-options`・`save-options`。読み込み順は 既定値 → `~/.ne/custom.json` → `~/.ne/init.js`。JS: `ne.defineOption`・`setOption`・`getOption`。コアの項目: `font-size`・`font-family`・`tab-width`・`indent-tabs-mode` | `NECore/Options.swift` |
-| 2 | メジャー／マイナーモードの登録簿・親子・キーの優先順位（ミニバッファ → 端末 → マイナー → メジャー → 親 → 全体）・ファイル名の表・モードを変えるとバッファごとの値を消す・フック（誤りを出したフックは外す）・TAB/RET/electric の字下げ（字下げの桁は JS、空白の書き換えは Swift）。JS: `ne.defineMajorMode`・`defineMinorMode`・`addHook` | `NECore/Modes.swift` |
-| 3 | 色付けの処理本体（行ごとの状態を持ち、見えている行まで付ける jit-lock。変更の行から付け直す）。規則は JS の宣言（コメント・文字列・キーワード・正規表現）で、定義の時点で正規表現を検める。顔は 16 色の番号（外観に合わせる）。JS: `ne.setFace` | `NECore/Highlight.swift` |
-| 同梱 | C 系のモード（c・c++・java・js・swift）を JS で | `Resources/modes/c-family.js` → `ne.app/Contents/Resources/modes/` |
-| 8 | M-x compile: プロジェクトの根を探す・裏で走らせる・エラーの行（`ファイル:行:桁:`）を読むのは Swift、プロジェクトの種類と既定のコマンドの表は JS（`ne.defineProjectType`） | `NECore/Compile.swift`・`Resources/modes/project-types.js` |
+| 2' | モードの基本の形（Emacs と同じ・2026-11-29 師匠「その形で進めて」）: fundamental-mode（根。親を書かなければ自動で）→ special-mode（読み取り専用。q・g〈revert-buffer。一覧は自分の読み直し方〉・SPC・DEL・< >・h）／ text-mode（.txt）／ prog-mode（C-x C-; / M-; でコメント）。dired・compilation・customize・help・completion-list は special-mode の子、c-mode は prog-mode の子。フックは親 → 子、最後に after-change-major-mode-hook。マイナーモードは バッファごと・全体（global）・自分で状態を答える（read-only-mode）の 3 種。実例: read-only-mode（C-x C-q）・auto-fill-mode | `NemCore/ModeBasics.swift`・`Modes.swift` |
+| 3' | 色付けの広がり（Markdown のため・2026-11-29）: システムの色（`@link`・`@accent`・`@code-bg` など。外観に合わせる）、正規表現の組ごとの顔（`faces: {1: "markup", 2: "bold"}`）、先に当たった規則を優先（`exclusive`）、コードブロックの中を言語のモードの規則で色付けして背景を重ねる（`codeBlock`。行の状態に言語の番号を入れる）、`nem.highlight(code, lang)`（同じ規則で HTML に）。プレビューはモードの `preview`（JS で HTML を作る）を WebKit の窓に出し、打つと追従（`changeTick`） | `Highlight.swift`・`Preview.swift`・`Resources/modes/markdown.js` |
+| 1' | M-x customize（*Customize* のバッファ・⌘,）: 設定項目と顔を並べて変え、custom.json（顔は "@faces"）に保存。状態（既定・変更（未保存）・保存済み）を出す | `NemCore/Customize.swift` |
+| 1 | 設定項目の登録簿（型・既定値・全体／バッファごと）。`set-option`・`get-option`・`describe-option`・`list-options`・`save-options`。読み込み順は 既定値 → `~/.nem/custom.json` → `~/.nem/init.js`。JS: `ne.defineOption`・`setOption`・`getOption`。コアの項目: `font-size`・`font-family`・`tab-width`・`indent-tabs-mode` | `NemCore/Options.swift` |
+| 2 | メジャー／マイナーモードの登録簿・親子・キーの優先順位（ミニバッファ → 端末 → マイナー → メジャー → 親 → 全体）・ファイル名の表・モードを変えるとバッファごとの値を消す・フック（誤りを出したフックは外す）・TAB/RET/electric の字下げ（字下げの桁は JS、空白の書き換えは Swift）。JS: `ne.defineMajorMode`・`defineMinorMode`・`addHook` | `NemCore/Modes.swift` |
+| 3 | 色付けの処理本体（行ごとの状態を持ち、見えている行まで付ける jit-lock。変更の行から付け直す）。規則は JS の宣言（コメント・文字列・キーワード・正規表現）で、定義の時点で正規表現を検める。顔は 16 色の番号（外観に合わせる）。JS: `ne.setFace` | `NemCore/Highlight.swift` |
+| 同梱 | C 系のモード（c・c++・java・js・swift）を JS で | `Resources/modes/c-family.js` → `nem.app/Contents/Resources/modes/` |
+| 8 | M-x compile: プロジェクトの根を探す・裏で走らせる・エラーの行（`ファイル:行:桁:`）を読むのは Swift、プロジェクトの種類と既定のコマンドの表は JS（`ne.defineProjectType`） | `NemCore/Compile.swift`・`Resources/modes/project-types.js` |
 
 速さ（release・この Mac・10,000 行の C）: 見える 60 行の初回 1.9ms、全行 63ms、1 打で 61 行を付け直して 1.3ms（1 コマ 16ms に収まる）。描画中に JS は呼ばない。
 
@@ -189,8 +189,8 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 
 | 道 | 中身 | 位置付け |
 |---|---|---|
-| ① `M-x ai`（ne の中のハーネス） | ne が Ollama などを直接呼び、コマンドをツールにする（AD-2。指示とツールの組は JS・AD-5） | 汎用・手軽。**本格的なコーディングエージェントには育てない**。作り込むなら利用者が JS で |
-| ② 外のエージェント ＋ ne の MCP（AD-3） | Claude Code などが ne-mcp を通して起動中の ne を操作する | 本格的な・高度な作業はこちら。ne は利用者が見ている編集の場 |
-| ③ ne の端末の中の CLI エージェント（AD-4） | バッファの中の端末で claude などを動かす | いつものエージェントを ne の中で |
+| ① `M-x ai`（nem の中のハーネス） | nem が Ollama などを直接呼び、コマンドをツールにする（AD-2。指示とツールの組は JS・AD-5） | 汎用・手軽。**本格的なコーディングエージェントには育てない**。作り込むなら利用者が JS で |
+| ② 外のエージェント ＋ nem の MCP（AD-3） | Claude Code などが nem-mcp を通して起動中の nem を操作する | 本格的な・高度な作業はこちら。nem は利用者が見ている編集の場 |
+| ③ nem の端末の中の CLI エージェント（AD-4） | バッファの中の端末で claude などを動かす | いつものエージェントを nem の中で |
 
 **これで決まること**: ne が力を入れるのは「コマンドの集合（AD-1・AD-2）を良くすること」と「② の口（MCP・部分ごとの読み書き・確かめに使える読み取りのコマンド）」と「③ の端末」。① のハーネスは、壊れにくさ（誤りが見える・待てる・部分ごとに書ける）を保つ程度にとどめ、計画・記憶・長い作業の管理などの機能は足さない。
