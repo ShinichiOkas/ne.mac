@@ -367,7 +367,7 @@ CLAUDE.md の全プロジェクト共通の規則（install.bat の作法・exe 
 
 ## 気になる点（ソースで見つけたもの。仕様にはしていない）
 
-1. **grep-command が絶対パスで保存されうる**: 同梱の `grep.js` は `nem.setOption("grep-command", "/opt/homebrew/bin/rg …")` で全体の値を変える。この値は既定と違うので、利用者が後で `save-options`（customize の C-c C-c）をすると custom.json に書かれ、`~/.nem` を Windows と共有すると mac のパスが入る。また `~/.cargo/bin/rg` は `nem.fileExists` が `~` を展開するかに依存する（未確認）。
+1. **grep-command が絶対パスで保存されうる**: 同梱の `grep.js` は `nem.setOption("grep-command", "/opt/homebrew/bin/rg …")` で全体の値を変える。この値は既定と違うので、利用者が後で `save-options`（customize の C-c C-c）をすると custom.json に書かれ、`~/.nem` を Windows と共有すると mac のパスが入る。（`~/.cargo/bin/rg` の候補は `nem.fileExists` が `~` を展開して確かめ、値には `~` のまま入る。シェルが展開するので動く。）
 2. **docs/os-integration.md が古い**: URL スキームを「`ne://open?path=...&line=` ⬜ 優先」としているが、実装は `nemac://` で済んでいる。AppleScript の行の `nem.app/Contents/MacOS/ne`・`ne.sdef` も旧い名前。
 3. `describe-coding-system` の `name`（`utf-8-with-signature-unix` など）を `set-buffer-file-coding-system` に渡すと誤りになる（対称でない）。BOM を付ける手段も無い。
 4. `revert-buffer-with-coding-system` の対話は `-dos`／`-unix` を受け付けるが、`eol` を捨てる（改行は読み直しで判定し直す）。

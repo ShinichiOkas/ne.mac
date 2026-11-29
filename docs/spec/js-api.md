@@ -132,7 +132,7 @@ nem.defineCommand("js-async-boom", async function () { throw new Error("async ba
 - 関数は **34 個**（§3.1〜§3.9）。ここに無い名前は無い。`nem` のプロパティは関数だけで、値のプロパティ（版の番号など）は無い（API の版は**未実装**・AD-5 界面 12）。
 - **位置の単位（必須）**: `nem.point()`・`nem.gotoChar(n)`・`nem.lineStart(n)`、およびコマンドの `start`/`end`/`pos` などの位置は、**バッファの先頭からの文字の数（0 始まり）**。ここでの「文字」は Swift の `Character`＝**拡張書記素クラスタ**（`é`〈e＋結合アクセント〉も 👨‍👩‍👧 も 1 文字）。UTF-16 の単位**ではない**。
   - JS の文字列の添字・`.length` は UTF-16 の単位なので、書記素クラスタが 2 単位以上になる文字（サロゲート対・結合文字・絵文字の連結）を含む行では、`nem.point() - nem.lineStart(l)` と `nem.lineText(l).length` が食い違う。nem.win も書記素クラスタで数える（Windows の UTF-16 に寄せない）。ASCII と BMP の普通の文字（日本語の大半）では両者は一致する。
-- **行の番号（必須）**: 0 始まり。改行は `\n`（バッファの中では CRLF も `\n` 1 文字）。
+- **行の番号（必須）**: 0 始まり。行の区切りは `\n`（CRLF のファイルの読み書きは文字コードの章。nem.mac のバッファは `\r\n` を 1 文字として持つ場合も行の区切りとして数える）。
 - **「いまのバッファ」**: `insert`・`point`・`gotoChar`・`bufferString`・`bufferName` は**選ばれている窓のバッファ**（ミニバッファを使っている最中はミニバッファ）。`lineText`・`lineCount`・`currentLine`・`lineStart`・`readFile`/`fileExists` の相対パスは**作業のバッファ**（ミニバッファを使っている最中は、ミニバッファを呼んだ窓のバッファ。それ以外は選ばれている窓のバッファ）。ミニバッファの外では両者は同じ。
 - **引数の型の変換（現状）**: 文字列を受ける引数に文字列以外を渡すと JS の `String(x)` で文字列にする（`nem.message(1)` → `"1"`、`undefined` → `"undefined"`）。整数を受ける引数に数以外・小数を渡すと 0 へ向けて切り捨てた整数（`3.7` → 3、`-1.5` → -1、`undefined`・`NaN` → 0）。nem.win は型の誤りとして例外にしてもよい（推奨: 同梱のファイルは正しい型でしか呼ばない）。
 
@@ -648,9 +648,9 @@ nem.win は**この 5 つのファイルを書き換えずに読み込める**�
 ### 7.4 `markdown.js`
 - 定数・関数（グローバル）: `mdSyntax`・`mdAliases`・`mdEscape`・`mdSlug`・`mdInline`・`mdCells`・`mdListRe`・`mdBlocks`・`mdToHtml`・`mdStyle`・`mdPage`・`mdLine`・`mdWrap`・`mdHeading`
 - コマンド: `markdown-enter`・`markdown-toggle-checkbox`・`markdown-insert-bold`・`markdown-insert-italic`・`markdown-insert-code`・`markdown-insert-strike`・`markdown-insert-link`・`markdown-next-heading`・`markdown-previous-heading`
-- メジャーモード `markdown-mode`（親 `text-mode`・`.md` `.markdown` `.mdown` `.mkd` `.mdx`・キー 11 個・`syntax`〈`exclusive`・`codeBlock`・組ごとの顔〉・`preview`〈GitHub 風の CSS を含む完全な HTML〉）
+- メジャーモード `markdown-mode`（親 `text-mode`・`.md` `.markdown` `.mdown` `.mkd` `.mdx`・キー 10 個・`syntax`〈`exclusive`・`codeBlock`・組ごとの顔〉・`preview`〈GitHub 風の CSS を含む完全な HTML〉）
 - 使う API: `defineCommand`・`defineMajorMode`・`highlight`・`call`（`newline`・`delete-region`・`region`）・`insert`・`gotoChar`・`point`・`currentLine`・`lineText`・`lineStart`・`lineCount`・`message`
-- 頼っている性質: `nem.call("region", {})` が `{active, start, end, text}` を返すこと（region コマンドの戻り値の形・コマンドの章）。ICU の正規表現の後読み（§3.4）。`nem.highlight` の `<span class="f-…">` の形と、CSS のクラス名 `f-keyword` などの一致。
+- 頼っている性質: `nem.call("region", {})` がマークの無いとき `null`、あるとき `{active, start, end, text}` を返すこと（region コマンドの戻り値の形・コマンドの章）。ICU の正規表現の後読み（§3.4）。`nem.highlight` の `<span class="f-…">` の形と、CSS のクラス名 `f-keyword` などの一致。
 - CSS のフォントは `-apple-system, "Hiragino Sans"`。Windows では別のフォントに落ちるだけで動く（**固有**。nem.win 用の見た目を足すなら `init.js` か別ファイルで `preview` を持つモードを定義し直す）。
 
 ### 7.5 `project-types.js`
@@ -662,7 +662,7 @@ nem.win は**この 5 つのファイルを書き換えずに読み込める**�
 
 1. §1 の実行環境（1 つの realm・classic script・後読みを含む正規表現・async/await・マイクロタスクを呼び出しごとに流す）。
 2. §3 の 34 個の関数が同じ名前・同じ引数の形・同じ誤りの出し方で在ること。`ne` が `nem` の別名であること。
-3. 同梱のファイルが参照するコマンドとその引数・戻り値の形: `newline`・`indent-for-tab-command`・`previous-line`・`delete-region {start, end}`・`region`（→ `{active, start, end, text}`）・`preview-buffer`、および組の `tools` の 24 個。
+3. 同梱のファイルが参照するコマンドとその引数・戻り値の形: `newline`・`indent-for-tab-command`・`previous-line`・`delete-region {start, end}`・`region`（→ `null` か `{active, start, end, text}`）・`preview-buffer`、および組の `tools` の 24 個。
 4. 同梱のファイルが参照する設定項目: `tab-width`・`indent-tabs-mode`・`grep-command`・`ai-preset`（宣言はコア）。
 5. モードの親 `prog-mode`・`text-mode`・`fundamental-mode` がコアで先に登録されていること。
 6. 位置は書記素クラスタ、行は 0 始まり（§3.0）。

@@ -167,7 +167,8 @@ public final class AIAgent {
         }
         var results = results
         var args: [String: Value] = [:]
-        if case .object(let o)? = Value(any: c.args) { args = o }
+        let parsed = Value(any: c.args)
+        if case .object(let o)? = parsed { args = o }
         onEvent?(.toolCall(name: c.name, args: args))
         func record(_ out0: String, _ isError: Bool) {
             var out = out0
@@ -178,6 +179,11 @@ public final class AIAgent {
             case .ollama: messages.append(["role": "tool", "content": out, "tool_name": c.name])
             default: messages.append(["role": "tool", "tool_call_id": c.id, "content": out])
             }
+        }
+        // 読めない引数（整数でない数など）を黙って {} にせず、モデルに言い直させる
+        if parsed == nil {
+            record("ERROR: 引数が読めません（数は整数だけ）: \(c.args)", true)
+            runCalls(calls.dropFirst(), results: results); return
         }
         if !tools.contains(where: { $0.name == c.name }) {
             record("ERROR: \(c.name) はツールにありません（call-command で名前を指定して呼べます）", true)
