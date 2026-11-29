@@ -663,5 +663,50 @@ do {
     e.feedKeys("ESC"); check(e.keySequencePending, "ESC pending"); e.feedKeys("C-g")
 }
 
+// MARK: 設定項目（AD-5 の界面 1）
+do {
+    let e = Editor()
+    check(e.option("tab-width") == .int(8), "option default")
+    _ = try? e.call("set-option", ["name": "tab-width", "value": 4])
+    check(e.option("tab-width") == .int(4), "set-option global")
+    let b2 = e.createBuffer("other")
+    _ = try? e.call("set-option", ["name": "tab-width", "value": 2, "local": true])
+    check(e.option("tab-width") == .int(2) && e.option("tab-width", in: b2) == .int(4), "buffer-local option")
+    check((try? e.call("set-option", ["name": "tab-width", "value": "x"])) == nil, "type checked")
+    check((try? e.call("set-option", ["name": "font-size", "value": 14, "local": true])) == nil, "global option can't be local")
+    check((try? e.call("set-option", ["name": "no-such", "value": 1])) == nil, "unknown option")
+    // 対話: 名前を補完し、型に合わせて読む
+    e.feedKeys("M-x"); e.insertText("set-option"); e.feedKeys("RET")
+    e.insertText("indent-t"); e.feedKeys("TAB")
+    check(e.minibufferBuffer.string == "indent-tabs-mode", "option name completion")
+    e.feedKeys("RET"); e.insertText("t"); e.feedKeys("RET")
+    check(e.option("indent-tabs-mode") == .bool(true), "interactive set-option parses bool")
+    var changed: [String] = []
+    e.optionChanged = { changed.append($0) }
+    _ = try? e.call("set-option", ["name": "font-size", "value": 18])
+    check(changed == ["font-size"], "optionChanged hook")
+    // 保存と読み込み
+    let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ne-custom-\(getpid()).json")
+    try? e.saveCustomOptions(to: url)
+    let e2 = Editor()
+    let bad = e2.loadCustomOptions(from: url)
+    check(bad.isEmpty && e2.option("font-size") == .int(18) && e2.option("tab-width") == .int(4)
+          && e2.option("indent-tabs-mode") == .bool(true), "custom.json round trip")
+    try? "{\"tab-width\": \"wide\", \"later-option\": 3}".write(to: url, atomically: true, encoding: .utf8)
+    let e3 = Editor()
+    check(e3.loadCustomOptions(from: url) == ["tab-width"], "custom.json type error reported")
+    try? e3.defineOption(Option("later-option", .int, default: .int(0), doc: ""))
+    check(e3.option("later-option") == .int(3), "custom value for option defined later")
+    try? FileManager.default.removeItem(at: url)
+    // JS
+    let js = Scripting(editor: e)
+    _ = js.evaluate("ne.defineOption({name: 'my-width', default: 70, doc: 'test', scope: 'buffer'})")
+    check(e.options["my-width"]?.type == .int && e.options["my-width"]?.scope == .buffer, "JS defineOption infers type")
+    _ = js.evaluate("ne.setOption('my-width', 80)")
+    check(js.evaluate("ne.getOption('my-width')") == "80", "JS set/get option")
+    check(js.evaluate("ne.setOption('my-width', 'x')").hasPrefix("JS error"), "JS type error is exception")
+    if case .list(let l)? = try? e.call("list-options") { check(l.count >= 5, "list-options") }
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

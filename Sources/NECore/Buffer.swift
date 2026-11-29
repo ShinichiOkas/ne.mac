@@ -42,6 +42,8 @@ public final class Buffer {
     public var markActive = false
     /// 編集コマンドを受け付けない（端末のバッファなど）
     public var readOnly = false
+    /// バッファごとの設定値（モードを変えると消える。Emacs の buffer-local variables）
+    public internal(set) var localOptions: [String: Value] = [:]
     /// このバッファで動いている端末（AD-4）
     public internal(set) var terminal: TerminalSession?
     /// 表示されていないときのポイント（Emacs の buffer の point）

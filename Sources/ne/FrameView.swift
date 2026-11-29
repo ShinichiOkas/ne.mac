@@ -28,6 +28,14 @@ final class FrameView: NSView, NSTextInputClient {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// font-size・font-family の設定を当てる
+    func applyFontOptions() {
+        let size = CGFloat(editor.intOption("font-size") ?? 13)
+        let family = editor.stringOption("font-family") ?? ""
+        let f = family.isEmpty ? nil : NSFont(name: family, size: size)
+        setFont(f ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular))
+    }
+
     func setFont(_ f: NSFont) {
         font = f
         let ctf = f as CTFont
@@ -111,6 +119,9 @@ final class FrameView: NSView, NSTextInputClient {
             return min(m.position, w.point.position)..<max(m.position, w.point.position)
         }()
         let match: Range<Int>? = selected ? editor.isearch?.match : nil
+        // タブの幅はバッファごと（tab-width）
+        paragraph.defaultTabInterval = charWidth * CGFloat(max(1, editor.intOption("tab-width", in: b) ?? 8))
+        defer { paragraph.defaultTabInterval = charWidth * 8 }
 
         for i in 0..<visible {
             let line = firstLine + i

@@ -48,6 +48,13 @@ public final class Editor {
     /// 端末のバッファで、全体の割り当てより先に引く割り当て（C-c C-j など）
     public let terminalMap = Keymap()
     public internal(set) var commands: [String: Command] = [:]
+    /// 設定項目の登録簿と全体の値（AD-5 の界面 1）
+    public internal(set) var options: [String: Option] = [:]
+    var globalOptions: [String: Value] = [:]
+    /// 設定項目が変わったとき（表示側がフォントなどを当て直す）
+    public var optionChanged: ((String) -> Void)?
+    /// customize の書き先（アプリが ~/.ne/custom.json を与える。検証では与えない）
+    public var customFile: URL?
 
     var pendingKeys: [String] = []
     /// 直前に受けたキー（digit-argument が数字を知るため）

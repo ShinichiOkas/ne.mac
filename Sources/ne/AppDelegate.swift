@@ -71,6 +71,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 return .null
             }
         }
+        // 設定の読み込み順: 既定値 → ~/.ne/custom.json（customize が書く）→ ~/.ne/init.js（手書き。後から上書き）
+        editor.optionChanged = { [unowned self] name in
+            if name == "font-size" || name == "font-family" { self.view.applyFontOptions() }
+            self.view.refresh()
+        }
+        if !snapshotMode {
+            let custom = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ne/custom.json")
+            editor.customFile = custom
+            let bad = editor.loadCustomOptions(from: custom)
+            if !bad.isEmpty { editor.message("custom.json: 型の合わない値を飛ばしました: \(bad.joined(separator: ", "))") }
+        }
+        view.applyFontOptions()
+
         _ = scripting
         if !snapshotMode {
             let initURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ne/init.js")

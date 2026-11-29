@@ -70,6 +70,14 @@ extension Editor {
         return p
     }
 
+    /// *Help* に出す
+    func showHelp(_ t: String) {
+        let h = buffer(named: "*Help*") ?? createBuffer("*Help*")
+        h.setText(t)
+        h.modified = false
+        showInOtherWindow(h)
+    }
+
     func showInOtherWindow(_ b: Buffer) {
         if layout.windows.count == 1 { splitWindow(sideBySide: false) }
         let target = layout.windows.first { $0 !== selectedWindow } ?? selectedWindow
@@ -465,10 +473,7 @@ extension Editor {
             }
             if !c.returns.isEmpty { t += "\n戻り値: \(c.returns)\n" }
             t += "\nマクロに記録: \(c.recordable ? "する" : "しない")\n\nツール定義:\n\(e.schema(c).jsonString)\n"
-            let h = e.buffer(named: "*Help*") ?? e.createBuffer("*Help*")
-            h.setText(t)
-            h.modified = false
-            e.showInOtherWindow(h); return .null
+            e.showHelp(t); return .null
         }
 
         // MARK: 前置引数
@@ -503,6 +508,8 @@ extension Editor {
 
         // まだ口だけのもの（UI ファースト: 呼ぶと「未実装」と答える）
         registerCompletionCommands()
+        registerCoreOptions()
+        registerOptionCommands()
         registerHistoryCommands()
         for name in ["query-replace", "transpose-chars", "capitalize-word", "upcase-word", "downcase-word",
                      "fill-paragraph", "yank-pop", "redo", "dired", "shell", "describe-key-briefly"] {

@@ -15,6 +15,8 @@ import NECore
 ///   ne.runCommand("name")            コマンドを対話で実行（足りない引数はミニバッファで尋ねる）
 ///   ne.keys("C-x 2")                 キー列を流す（台本・テスト用）
 ///   ne.findFile(path)                ファイルを開く
+///   ne.defineOption({name, type, default, doc, scope: "global"|"buffer", group})  設定項目を宣言
+///   ne.setOption(name, value, local) / ne.getOption(name)                            設定項目の値
 public final class Scripting {
     public let context: JSContext
     unowned let editor: Editor
@@ -91,6 +93,34 @@ public final class Scripting {
         fn("findFile", { (p: String) in
             do { e.switchTo(try e.findFile(p)) } catch { e.message("\(error)") }
         } as @convention(block) (String) -> Void)
+        // 設定項目（AD-5 の界面 1）
+        func throwJS(_ m: String) { ctx.exception = JSValue(newErrorFromMessage: m, in: ctx) }
+        fn("defineOption", { (spec: JSValue) in
+            let o = spec.toDictionary() ?? [:]
+            guard let name = o["name"] as? String else { throwJS("defineOption: name が要ります"); return }
+            let d = Value(any: o["default"]) ?? .null
+            let typeName = o["type"] as? String
+            let type = typeName.flatMap(ValueType.init(rawValue:)) ?? {
+                switch d { case .int: return .int; case .bool: return .bool; case .string: return .string
+                           case .list: return .list; case .object: return .object; case .null: return .any }
+            }()
+            if let typeName, ValueType(rawValue: typeName) == nil {
+                throwJS("defineOption: type は integer・string・boolean・array・object・any のどれか: \(typeName)"); return
+            }
+            let scope: Option.Scope = (o["scope"] as? String) == "buffer" ? .buffer : .global
+            do {
+                try e.defineOption(Option(name, type, default: d, doc: o["doc"] as? String ?? "",
+                                          scope: scope, group: o["group"] as? String ?? "user"))
+            } catch let err as EditorError { throwJS(err.message) } catch {}
+        } as @convention(block) (JSValue) -> Void)
+        fn("setOption", { (name: String, v: JSValue, local: JSValue) in
+            do { try e.setOption(name, Value(any: v.toObject()) ?? .null, local: local.toBool()) }
+            catch let err as EditorError { throwJS(err.message) } catch {}
+        } as @convention(block) (String, JSValue, JSValue) -> Void)
+        fn("getOption", { (name: String) -> JSValue in
+            guard e.options[name] != nil else { throwJS("設定項目がありません: \(name)"); return JSValue(undefinedIn: ctx) }
+            return JSValue(object: e.option(name).any, in: ctx)
+        } as @convention(block) (String) -> JSValue)
         fn("defineCommand", { (name: String, f: JSValue) in
             e.defineCommand(name, doc: "JavaScript で定義") { _ in f.call(withArguments: []) }
         } as @convention(block) (String, JSValue) -> Void)
