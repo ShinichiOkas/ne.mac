@@ -120,7 +120,7 @@ final class FrameView: NSView, NSTextInputClient {
             guard b.markActive, let m = b.mark else { return nil }
             return min(m.position, w.point.position)..<max(m.position, w.point.position)
         }()
-        let match: Range<Int>? = selected ? editor.isearch?.match : nil
+        let match: Range<Int>? = selected ? editor.searchHighlight : nil
         // タブの幅はバッファごと（tab-width）
         paragraph.defaultTabInterval = charWidth * CGFloat(max(1, editor.intOption("tab-width", in: b) ?? 8))
         defer { paragraph.defaultTabInterval = charWidth * 8 }

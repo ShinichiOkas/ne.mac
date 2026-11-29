@@ -8,17 +8,21 @@ public struct ISearchState {
     public var failing: Bool
     /// C-s / C-r で次の一致へ進んだ回数（記録では search-forward の count になる）
     public var steps = 0
+    /// 正規表現で探す（C-M-s / C-M-r。書き方は ICU）
+    public var regexp = false
+    /// 正規表現が書きかけ（読めない）
+    public var incomplete = false
 }
 
 extension Editor {
-    func isearchStart(forward: Bool) {
-        isearch = ISearchState(forward: forward, query: "", origin: point, match: nil, failing: false)
+    func isearchStart(forward: Bool, regexp: Bool = false) {
+        isearch = ISearchState(forward: forward, query: "", origin: point, match: nil, failing: false, regexp: regexp)
         isearchEcho()
     }
 
     func isearchEcho() {
         guard let s = isearch else { return }
-        message("\(s.failing ? "Failing " : "")I-search\(s.forward ? "" : " backward"): \(s.query)")
+        message("\(s.failing ? "Failing " : "")\(s.regexp ? "Regexp " : "")I-search\(s.forward ? "" : " backward"): \(s.query)\(s.incomplete ? " [incomplete input]" : "")")
     }
 
     /// 書記素の並びで query を探す（小文字だけの query は大小を区別しない）
@@ -50,7 +54,20 @@ extension Editor {
             point = s.origin
             isearchEcho(); return
         }
-        if let r = Editor.find(Array(s.query), in: currentBuffer.chars, from: from, forward: s.forward) {
+        s.incomplete = false
+        var found: Range<Int>?
+        if s.regexp {
+            if let re = try? Editor.compileRegex(s.query) {
+                let t = RegexText(currentBuffer.chars)
+                found = Editor.findRegex(re, in: t, from: from, forward: s.forward).map { t.range($0.range) }
+            } else {
+                s.incomplete = true
+                isearch = s; isearchEcho(); return
+            }
+        } else {
+            found = Editor.find(Array(s.query), in: currentBuffer.chars, from: from, forward: s.forward)
+        }
+        if let r = found {
             s.match = r
             s.failing = false
             point = s.forward ? r.upperBound : r.lowerBound
@@ -76,7 +93,9 @@ extension Editor {
         if let s = isearch, !s.query.isEmpty, s.match != nil, !s.failing {
             var args: [String: Value] = ["string": .string(s.query)]
             if s.steps > 0 { args["count"] = .int(s.steps + 1) }
-            emit(Invocation(s.forward ? "search-forward" : "search-backward", args))
+            if s.regexp { args["regexp"] = args.removeValue(forKey: "string") }
+            emit(Invocation(s.regexp ? (s.forward ? "re-search-forward" : "re-search-backward")
+                                     : (s.forward ? "search-forward" : "search-backward"), args))
         }
         if let s = isearch, s.origin != point {
             currentBuffer.mark = currentBuffer.makeMarker(s.origin)
@@ -84,7 +103,7 @@ extension Editor {
         } else {
             message("")
         }
-        if let q = isearch?.query, !q.isEmpty { lastSearch = q }
+        if let s = isearch, !s.query.isEmpty { if s.regexp { lastRegexpSearch = s.query } else { lastSearch = s.query } }
         isearch = nil
     }
 
@@ -92,9 +111,9 @@ extension Editor {
     func isearchHandle(_ key: String) -> Bool {
         guard var s = isearch else { return false }
         switch key {
-        case "C-s", "C-r":
-            let fwd = key == "C-s"
-            if s.query.isEmpty { s.query = lastSearch }
+        case "C-s", "C-r", "C-M-s", "C-M-r":
+            let fwd = key == "C-s" || key == "C-M-s"
+            if s.query.isEmpty { s.query = s.regexp ? lastRegexpSearch : lastSearch }
             let dirChanged = fwd != s.forward
             s.forward = fwd
             if s.match != nil && !dirChanged { s.steps += 1 }

@@ -125,6 +125,7 @@ extension Editor {
             ("C-/", "undo"), ("C-_", "undo"), ("C-x u", "undo"),
             ("C-g", "keyboard-quit"),
             ("C-s", "isearch-forward"), ("C-r", "isearch-backward"),
+            ("C-M-s", "isearch-forward-regexp"), ("C-M-r", "isearch-backward-regexp"),
             ("M-%", "query-replace"), ("C-t", "transpose-chars"),
             ("M-c", "capitalize-word"), ("M-u", "upcase-word"), ("M-l", "downcase-word"),
             ("M-q", "fill-paragraph"), ("C-u", "universal-argument"), ("M-g g", "goto-line"), ("M-g M-g", "goto-line"), ("M--", "negative-argument"),

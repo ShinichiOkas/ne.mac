@@ -104,6 +104,7 @@ extension Editor {
     }
 
     func registerEditingExtras() {
+        registerQueryReplace()
         try? defineOption(Option("fill-column", .int, default: .int(70), doc: "M-q で詰め直す幅（桁数）", scope: .buffer))
 
         define("yank-pop", doc: "直前に貼った文字列を、kill ring の一つ前のものに入れ替える（M-y。C-y の直後だけ）",

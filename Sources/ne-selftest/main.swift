@@ -932,5 +932,62 @@ do {
     check(e.commands["shell"]?.implemented == true, "M-x shell is terminal")
 }
 
+// MARK: query-replace（M-%・C-M-%）・正規表現の検索
+do {
+    let e = Editor()
+    var log: [Invocation] = []
+    e.invocationObserver = { log.append($0) }
+    e.currentBuffer.setText("cat dog cat bird cat"); e.point = 0
+    e.feedKeys("M-%"); e.insertText("cat"); e.feedKeys("RET"); e.insertText("fox"); e.feedKeys("RET")
+    check(e.queryReplace?.match == 0..<3 && e.searchHighlight == 0..<3, "first match highlighted")
+    e.insertText(" ")             // 置換して次
+    e.feedKeys("DEL")             // 飛ばす
+    e.insertText("y")             // 置換
+    check(e.currentBuffer.string == "fox dog cat bird fox" && e.queryReplace == nil, "SPC / DEL / y (\(e.currentBuffer.string))")
+    check(e.echo == "Replaced 2 occurrences", "count message")
+    check(log.last == Invocation("query-replace", ["from": "cat", "to": "fox", "answers": "yny"]), "recorded with answers")
+    // 記録を再生すると同じ結果
+    e.currentBuffer.setText("cat dog cat bird cat"); e.point = 0
+    _ = try? e.call(log.last!)
+    check(e.currentBuffer.string == "fox dog cat bird fox", "replay answers")
+    // ! で残りすべて・領域の中だけ
+    e.currentBuffer.setText("a a a | a a"); e.point = 0
+    e.feedKeys("C-SPC"); e.point = 5
+    e.feedKeys("M-%"); e.insertText("a"); e.feedKeys("RET"); e.insertText("b"); e.feedKeys("RET")
+    e.insertText("!")
+    check(e.currentBuffer.string == "b b b | a a", "! within region")
+    // ^ で戻る・. で置換して終わる・, で留まる
+    e.currentBuffer.setText("x x x"); e.point = 0
+    e.feedKeys("M-%"); e.insertText("x"); e.feedKeys("RET"); e.insertText("y"); e.feedKeys("RET")
+    e.feedKeys("DEL"); e.insertText("^"); e.insertText(",")
+    check(e.currentBuffer.string == "y x x" && e.queryReplace != nil, ", replaces and stays")
+    e.insertText(" "); e.insertText(".")
+    check(e.currentBuffer.string == "y y x" && e.queryReplace == nil, "^ back, . finish")
+    // 正規表現（ICU・$1）
+    e.currentBuffer.setText("foo1 bar22 baz333"); e.point = 0
+    let n = try? e.call("query-replace-regexp", ["from": "([a-z]+)(\\d+)", "to": "$2-$1"])
+    check(e.currentBuffer.string == "1-foo 22-bar 333-baz" && n == .int(3), "regexp replace with groups")
+    check((try? e.call("query-replace-regexp", ["from": "(", "to": ""])) == nil, "bad regexp rejected")
+    // C-g で抜ける
+    e.currentBuffer.setText("q q"); e.point = 0
+    e.feedKeys("M-%"); e.insertText("q"); e.feedKeys("RET"); e.insertText("r"); e.feedKeys("RET C-g")
+    check(e.queryReplace == nil && e.currentBuffer.string == "q q", "C-g quits")
+    // 正規表現の検索（日本語・絵文字の後ろでも位置がずれない）
+    e.currentBuffer.setText("😀あいう abc123 def456"); e.point = 0
+    _ = try? e.call("re-search-forward", ["regexp": "[a-z]+\\d+", "count": 2])
+    check(e.point == e.currentBuffer.count, "re-search-forward count 2")
+    _ = try? e.call("re-search-backward", ["regexp": "\\d+"])
+    check(e.point == 15, "re-search-backward (\(e.point))")
+    e.point = 0
+    log.removeAll()
+    e.feedKeys("C-M-s"); e.insertText("c\\d")
+    check(e.isearch?.regexp == true && e.isearch?.match == 7..<9, "regexp isearch (\(String(describing: e.isearch?.match)))")
+    e.insertText("+("); check(e.isearch?.incomplete == true, "incomplete regexp shown")
+    e.feedKeys("DEL DEL RET")
+    check(log.last == Invocation("re-search-forward", ["regexp": "c\\d"]), "regexp isearch recorded")
+    e.point = 0
+    e.feedKeys("ESC C-s"); check(e.isearch?.regexp == true, "ESC C-s is C-M-s"); e.feedKeys("C-g")
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

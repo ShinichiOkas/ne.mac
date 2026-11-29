@@ -86,6 +86,12 @@ public final class Editor {
 
     public internal(set) var isearch: ISearchState?
     var lastSearch = ""
+    var lastRegexpSearch = ""
+    /// 置換の対話（M-%）
+    public internal(set) var queryReplace: QueryReplaceState?
+    var lastQueryReplaceCount = 0
+    /// 強調して見せる一致（isearch・query-replace）
+    public var searchHighlight: Range<Int>? { isearch?.match ?? queryReplace?.match }
 
     // 表示・環境側から差し込む口
     public var quitHandler: (() -> Void)?
@@ -278,10 +284,13 @@ public final class Editor {
     /// 修飾つきのキー・特殊キー（"C-f", "RET" など）を 1 つ処理する
     public func handleKey(_ rawKey: String) {
         var key = rawKey
+        // ESC C-s は M-C-s、Ctrl+Option は C-M- と書く（C-M- にそろえる）
+        if key.hasPrefix("M-C-") { key = "C-M-" + key.dropFirst(4) }
         minibufferNote = ""
         if pendingKeys.isEmpty && !minibufferActive && !prefixPending { echo = "" }
 
         if charReader != nil && feedCharReader(key) { return }
+        if queryReplace != nil && queryReplaceHandle(key) { return }
         if isearch != nil {
             if isearchHandle(key) { return }
         }
@@ -302,7 +311,7 @@ public final class Editor {
         }
         if pendingKeys.last == "ESC" && key != "ESC" && !key.hasPrefix("M-") {
             pendingKeys.removeLast()
-            key = "M-" + key
+            key = key.hasPrefix("C-") && !key.hasPrefix("C-M-") ? "C-M-" + key.dropFirst(2) : "M-" + key
         }
         pendingKeys.append(key)
         lastKey = key
@@ -346,6 +355,7 @@ public final class Editor {
         if !pendingKeys.isEmpty { pendingKeys.removeAll() }
         minibufferNote = ""
         if charReader != nil, s.count == 1, feedCharReader(s) { return }
+        if queryReplace != nil, s.count == 1, queryReplaceHandle(s) { return }
         // 補完のあるミニバッファでは SPC・? を補完に使う（コマンド名など。ファイル名・バッファ名では文字のまま）
         if minibufferActive && selectedWindow === minibufferWindow && isearch == nil,
            let t = minibufferCompletion, t.spaceCompletes, s == " " || s == "?" {

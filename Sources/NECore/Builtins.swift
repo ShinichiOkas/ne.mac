@@ -453,6 +453,21 @@ extension Editor {
                returns: "移った位置", interactive: ask("string", { _ in "Search backward: " })) { e, a in
             .int(try e.search(a.string("string"), forward: false, count: a.count))
         }
+        let rx = Param("regexp", .string, "正規表現（ICU の書き方。小文字だけなら大小を区別しない）")
+        define("re-search-forward", doc: "ポイントから後ろへ正規表現 regexp を探し、count 個目の一致の後ろへ移る", params: [rx, count],
+               returns: "移った位置", interactive: ask("regexp", { _ in "RE search: " })) { e, a in
+            .int(try e.reSearch(a.string("regexp"), forward: true, count: a.count))
+        }
+        define("re-search-backward", doc: "ポイントから前へ正規表現 regexp を探し、count 個目の一致の頭へ移る", params: [rx, count],
+               returns: "移った位置", interactive: ask("regexp", { _ in "RE search backward: " })) { e, a in
+            .int(try e.reSearch(a.string("regexp"), forward: false, count: a.count))
+        }
+        define("isearch-forward-regexp", doc: "正規表現のインクリメンタル検索（前方・C-M-s）。記録では re-search-forward になる", recordable: false) { e, _ in
+            e.isearchStart(forward: true, regexp: true); return .null
+        }
+        define("isearch-backward-regexp", doc: "正規表現のインクリメンタル検索（後方・C-M-r）。記録では re-search-backward になる", recordable: false) { e, _ in
+            e.isearchStart(forward: false, regexp: true); return .null
+        }
         define("isearch-forward", doc: "インクリメンタル検索（前方）。記録では search-forward になる", recordable: false) { e, _ in
             e.isearchStart(forward: true); return .null
         }

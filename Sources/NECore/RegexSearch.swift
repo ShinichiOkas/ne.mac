@@ -1,0 +1,73 @@
+import Foundation
+
+/// バッファを正規表現（ICU・今の書き方）で探す。位置は文字（Character）の番号で受け渡す
+struct RegexText {
+    let string: String
+    /// 文字の番号 → UTF-16 の位置（末尾に全体の長さ）
+    let u16: [Int]
+
+    init(_ chars: [Character]) {
+        string = String(chars)
+        var a = [Int](); a.reserveCapacity(chars.count + 1)
+        var o = 0
+        for c in chars { a.append(o); o += c.utf16.count }
+        a.append(o)
+        u16 = a
+    }
+
+    /// UTF-16 の位置 → 文字の番号（文字の途中なら次の文字）
+    func charIndex(_ off: Int) -> Int {
+        var lo = 0, hi = u16.count - 1
+        while lo < hi { let m = (lo + hi) / 2; if u16[m] < off { lo = m + 1 } else { hi = m } }
+        return lo
+    }
+
+    func range(_ r: NSRange) -> Range<Int> { charIndex(r.location)..<charIndex(r.location + r.length) }
+    func nsRange(_ r: Range<Int>) -> NSRange { NSRange(location: u16[r.lowerBound], length: u16[r.upperBound] - u16[r.lowerBound]) }
+}
+
+extension Editor {
+    /// 正規表現を作る（小文字だけなら大小を区別しない。isearch と同じ）
+    static func compileRegex(_ pattern: String) throws -> NSRegularExpression {
+        let fold = !pattern.contains { $0.isUppercase }
+        do { return try NSRegularExpression(pattern: pattern, options: fold ? [.anchorsMatchLines, .caseInsensitive] : [.anchorsMatchLines]) }
+        catch { throw EditorError("正規表現が読めません: \(pattern)") }
+    }
+
+    /// from から前（後ろ）へ探す。後ろへ探すときは、頭が from より前にある一致のうち最も後ろのもの
+    static func findRegex(_ re: NSRegularExpression, in t: RegexText, from: Int, forward: Bool,
+                          limit: Range<Int>? = nil) -> NSTextCheckingResult? {
+        let lim = limit ?? 0..<(t.u16.count - 1)
+        if forward {
+            let start = max(from, lim.lowerBound)
+            guard start <= lim.upperBound else { return nil }
+            return re.firstMatch(in: t.string, options: [.withTransparentBounds],
+                                 range: t.nsRange(start..<lim.upperBound))
+        }
+        var best: NSTextCheckingResult?
+        let end = min(from, lim.upperBound)
+        guard end >= lim.lowerBound else { return nil }
+        re.enumerateMatches(in: t.string, options: [.withTransparentBounds], range: t.nsRange(lim.lowerBound..<lim.upperBound)) { m, _, stop in
+            guard let m else { return }
+            if t.charIndex(m.range.location) < end { best = m } else { stop.pointee = true }
+        }
+        return best
+    }
+
+    /// re-search-forward / backward の本体。移った位置を返す
+    func reSearch(_ pattern: String, forward: Bool, count: Int) throws -> Int {
+        let re = try Editor.compileRegex(pattern)
+        let t = RegexText(currentBuffer.chars)
+        var p = point
+        for _ in 0..<max(1, count) {
+            guard let m = Editor.findRegex(re, in: t, from: p, forward: forward) else {
+                throw EditorError("Search failed: \"\(pattern)\"")
+            }
+            let r = t.range(m.range)
+            // 空の一致で止まらないように 1 文字進める
+            p = forward ? (r.isEmpty && r.upperBound == p ? r.upperBound + 1 : r.upperBound) : r.lowerBound
+        }
+        point = min(p, currentBuffer.count)
+        return point
+    }
+}
