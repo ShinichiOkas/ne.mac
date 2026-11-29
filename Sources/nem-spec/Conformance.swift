@@ -24,7 +24,8 @@ func runConformance(_ args: [String]) -> Int32 {
             print("FAIL \(name): 読めません"); failed += 1; continue
         }
         // 台本ごとに新しいエディタ・空の *scratch*・一時ディレクトリ（setup.files を置く）
-        let tmp = (NSTemporaryDirectory() as NSString).appendingPathComponent("nem-conf-\(getpid())-\(name)")
+        // 一時ディレクトリの名前は台本の名前（拡張子なし）。Dired のバッファ名などが両版で同じになるように
+        let tmp = (NSTemporaryDirectory() as NSString).appendingPathComponent("nem-conf-\(getpid())/\((name as NSString).deletingPathExtension)")
         try? fm.removeItem(atPath: tmp)
         try? fm.createDirectory(atPath: tmp, withIntermediateDirectories: true)
         if let files = (script["setup"] as? [String: Any])?["files"] as? [String: String] {
@@ -70,6 +71,15 @@ func runConformance(_ args: [String]) -> Int32 {
                 e.feedKeys(keys)
             } else if let text = step["type"] as? String {
                 e.insertText(text)
+            } else if let req = step["remote"] as? [String: Any] {
+                // 外部操作の口の 1 行（ソケットに送る JSON と同じ）。応答のオブジェクトを比べる（docs/spec/remote-mcp.md）
+                let srv = RemoteServer(editor: e, path: "")
+                let line = (try? JSONSerialization.data(withJSONObject: retmp(req))) ?? Data()
+                let got = untmp((try? JSONSerialization.jsonObject(with: srv.handle(line))) ?? NSNull())
+                if record { if step["expect"] != nil { step["expect"] = got } }
+                else if let want = step["expect"], !same(want, got) {
+                    print("FAIL \(label): remote\n  want \(jsonText(want))\n  got  \(jsonText(got))"); ok = false
+                }
             } else if let f = step["readFile"] as? String {
                 // ディスクの中身をバイト列（base64）で読む。保存の文字コード・改行の確かめ用
                 let got = fm.contents(atPath: (tmp as NSString).appendingPathComponent(f))?.base64EncodedString() ?? ""
@@ -88,8 +98,9 @@ func runConformance(_ args: [String]) -> Int32 {
                         print("FAIL \(label): \(cmd) の戻り値 \(r.jsonString) は returnType \(e.returnType(of: c)) に合いません"); ok = false
                     }
                     if record {
+                        // expect の鍵がある段だけ書き込む（比べたくない段〈日時・大きさが入るもの〉は鍵を書かない）
                         step.removeValue(forKey: "error")
-                        if r != .null || step["expect"] != nil { step["expect"] = got }
+                        if step["expect"] != nil { step["expect"] = got }
                     } else if step["error"] as? Bool == true {
                         print("FAIL \(label): \(cmd) は誤りになるはず（結果 \(r.jsonString)）"); ok = false
                     } else if let want = step["expect"] {
