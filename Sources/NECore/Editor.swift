@@ -181,16 +181,18 @@ public final class Editor {
         let url = URL(fileURLWithPath: expandPath(path)).standardizedFileURL
         if let b = buffers.first(where: { $0.fileURL == url }) { return b }
         var text = ""
+        var coding = FileCoding()
         var exists = false
         if FileManager.default.fileExists(atPath: url.path) {
             exists = true
             do {
-                text = try String(contentsOf: url, encoding: .utf8)
-            } catch {
-                throw EditorError("Cannot read \(url.path): UTF-8 以外の文字コードは未実装")
+                (text, coding) = try FileCoding.decode(try Data(contentsOf: url))
+            } catch let err as EditorError {
+                throw EditorError("Cannot read \(url.path): \(err.message)")
             }
         }
         let b = createBuffer(url.lastPathComponent, text: text)
+        b.coding = coding
         b.setFile(url)
         setModeFromFileName(b)
         runHooks("find-file-hook", b)
@@ -200,7 +202,7 @@ public final class Editor {
 
     public func save(_ b: Buffer) throws {
         guard let url = b.fileURL else { throw EditorError("Buffer has no file") }
-        try b.string.write(to: url, atomically: true, encoding: .utf8)
+        try b.coding.encode(b.string).write(to: url, options: .atomic)
         b.modified = false
         message("Wrote \(url.path)")
         runHooks("after-save-hook", b)

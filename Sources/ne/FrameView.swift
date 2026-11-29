@@ -160,7 +160,7 @@ final class FrameView: NSView, NSTextInputClient {
             if firstLine + visible >= b.lineCount { return "Bot" }
             return "\(firstLine * 100 / max(1, b.lineCount - visible))%"
         }()
-        let s = " \(state)  \(b.name)    \(pct)  L\(pointLine + 1)  C\(col)    (\(modeName(b)))"
+        let s = " \(b.coding.encoding.mnemonic)\(b.coding.lineEnding.mnemonic)\(state)  \(b.name)    \(pct)  L\(pointLine + 1)  C\(col)    (\(modeName(b)))"
         let attrs: [NSAttributedString.Key: Any] = [
             .font: selected ? NSFont.monospacedSystemFont(ofSize: font.pointSize, weight: .semibold) : font,
             .foregroundColor: selected ? fg : NSColor.secondaryLabelColor,

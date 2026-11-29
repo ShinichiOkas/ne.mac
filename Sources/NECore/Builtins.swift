@@ -529,6 +529,7 @@ extension Editor {
         // まだ口だけのもの（UI ファースト: 呼ぶと「未実装」と答える）
         registerCompletionCommands()
         registerModeCommands()
+        registerCodingCommands()
         registerCoreOptions()
         registerOptionCommands()
         registerHistoryCommands()

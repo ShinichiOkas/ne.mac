@@ -47,6 +47,8 @@ public final class Buffer {
     /// メジャーモードの名前とマイナーモード（AD-5 の界面 2）
     public internal(set) var majorMode = "fundamental-mode"
     public internal(set) var minorModes: [String] = []
+    /// ファイルの文字コードと改行（バッファの中は LF）
+    public var coding = FileCoding()
     /// このバッファで動いている端末（AD-4）
     public internal(set) var terminal: TerminalSession?
     /// 表示されていないときのポイント（Emacs の buffer の point）

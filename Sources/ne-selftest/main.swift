@@ -850,5 +850,47 @@ do {
     check(redone <= 61 && tKey < frameBudget, "keystroke refontify within a frame")
 }
 
+// MARK: 文字コード・改行（UTF-8・CP932、LF・CRLF）
+do {
+    let e = Editor()
+    let dir = NSTemporaryDirectory() + "ne-coding-\(getpid())/"
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    let sjis = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosJapanese.rawValue)))
+    // CP932・CRLF のファイル（① や ～ は CP932 の拡張）
+    let orig = "日本語①～\r\n二行目\r\n"
+    try? orig.data(using: sjis)!.write(to: URL(fileURLWithPath: dir + "sj.txt"))
+    _ = try? e.call("find-file", ["path": .string(dir + "sj.txt")])
+    let b = e.currentBuffer
+    check(b.coding.encoding == .cp932 && b.coding.lineEnding == .crlf, "detect cp932 + crlf")
+    check(b.string == "日本語①～\n二行目\n" && b.lineCount == 3, "crlf becomes lf in buffer")
+    e.point = b.lineEnd(0); e.insertText("！")
+    _ = try? e.call("save-buffer")
+    let saved = try? Data(contentsOf: URL(fileURLWithPath: dir + "sj.txt"))
+    check(saved == "日本語①～！\r\n二行目\r\n".data(using: sjis), "save keeps cp932 + crlf")
+    // CP932 で表せない文字は保存しない
+    e.insertText("😀")
+    check((try? e.call("save-buffer")) == nil && b.modified, "unencodable char refused")
+    _ = try? e.call("set-buffer-file-coding-system", ["coding": "utf-8", "eol": "lf"])
+    _ = try? e.call("save-buffer")
+    check((try? String(contentsOfFile: dir + "sj.txt", encoding: .utf8)) == "日本語①～！😀\n二行目\n", "convert to utf-8 unix")
+    // UTF-8 の BOM は保つ
+    var bomData = Data([0xEF, 0xBB, 0xBF]); bomData.append("a\nb\n".data(using: .utf8)!)
+    try? bomData.write(to: URL(fileURLWithPath: dir + "bom.txt"))
+    _ = try? e.call("find-file", ["path": .string(dir + "bom.txt")])
+    check(e.currentBuffer.string == "a\nb\n" && e.currentBuffer.coding.bom, "bom stripped and remembered")
+    e.insertText("x"); _ = try? e.call("save-buffer")
+    check((try? Data(contentsOf: URL(fileURLWithPath: dir + "bom.txt")))?.prefix(3) == Data([0xEF, 0xBB, 0xBF]), "bom written back")
+    // 読み直し（文字コードを指定）
+    try? "abc".data(using: .utf8)!.write(to: URL(fileURLWithPath: dir + "r.txt"))
+    _ = try? e.call("find-file", ["path": .string(dir + "r.txt")])
+    e.insertText("zzz")
+    _ = try? e.call("revert-buffer")
+    check(e.currentBuffer.string == "abc" && !e.currentBuffer.modified, "revert-buffer")
+    // 対話: C-x RET f で cp932-dos
+    e.feedKeys("C-x RET f"); e.insertText("cp932-dos"); e.feedKeys("RET")
+    check(e.currentBuffer.coding == FileCoding(encoding: .cp932, lineEnding: .crlf), "C-x RET f cp932-dos")
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
