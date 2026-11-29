@@ -65,7 +65,7 @@ extension Editor {
             let how = r.timedOut ? "interrupted (timed out after \(secs) s)" :
                 hits.isEmpty ? (r.status <= 1 ? "finished with no matches found" : "exited abnormally with code \(r.status)")
                              : "finished with \(hits.count) match\(hits.count == 1 ? "" : "es") found"
-            b.insert("\nGrep \(how)\n", at: b.count)
+            b.withInhibitReadOnly { b.insert("\nGrep \(how)\n", at: b.count) }
             b.modified = false
             e.errorBufferName = Editor.grepBufferName
             e.compilationErrorLine = nil
