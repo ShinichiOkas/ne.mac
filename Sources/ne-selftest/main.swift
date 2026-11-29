@@ -1067,5 +1067,45 @@ do {
     check(e.currentBuffer.string.hasSuffix("kk"), "F3/F4")
 }
 
+// MARK: シェルのコマンド（M-!・M-|）
+do {
+    let e = Editor()
+    let dir = (NSTemporaryDirectory() as NSString).appendingPathComponent("ne-sh-\(getpid())")
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    _ = try? e.call("cd", ["directory": .string(dir)])
+    e.currentBuffer.setText(""); e.point = 0
+    e.feedKeys("M-!"); e.insertText("echo こんにちは"); e.feedKeys("RET")
+    check(e.echo == "こんにちは", "M-! one line to echo area (\(e.echo))")
+    e.feedKeys("M-!"); e.insertText("basename \"$(pwd)\""); e.feedKeys("RET")
+    check(e.echo == (dir as NSString).lastPathComponent, "runs in default-directory (\(e.echo))")
+    e.feedKeys("M-!"); e.insertText("printf 'a\\nb\\nc\\n'"); e.feedKeys("RET")
+    check(e.buffer(named: "*Shell Command Output*")?.string == "a\nb\nc\n", "multi-line to output buffer")
+    e.feedKeys("C-x 1")
+    e.feedKeys("C-u M-!"); e.insertText("echo inserted"); e.feedKeys("RET")
+    check(e.currentBuffer.string == "inserted\n" && e.point == 0, "C-u M-! inserts at point")
+    e.feedKeys("M-!"); e.insertText("echo oops; exit 3"); e.feedKeys("RET")
+    check(e.echo.contains("oops") && e.echo.contains("code 3"), "failure code shown (\(e.echo))")
+    // M-| と C-u M-|
+    e.currentBuffer.setText("pear\napple\nfig\n"); e.point = 0
+    e.feedKeys("C-x h M-|"); e.insertText("sort"); e.feedKeys("RET")
+    check(e.buffer(named: "*Shell Command Output*")?.string == "apple\nfig\npear\n" && e.currentBuffer.string == "pear\napple\nfig\n", "M-| shows output")
+    e.feedKeys("C-x 1 C-x h C-u M-|"); e.insertText("tr a-z A-Z"); e.feedKeys("RET")
+    check(e.currentBuffer.string == "PEAR\nAPPLE\nFIG\n", "C-u M-| replaces region")
+    // 構造化の呼び出し（AI のツール）は {status, output} を返す
+    if case .object(let o)? = try? e.call("shell-command", ["command": "echo hi; exit 1"]) {
+        check(o["status"] == .int(1) && o["output"] == "hi\n", "structured result")
+    } else { check(false, "structured result") }
+    // 時間切れ
+    _ = try? e.call("set-option", ["name": "shell-command-timeout", "value": 1])
+    let t0 = Date()
+    _ = try? e.call("shell-command", ["command": "sleep 5"])
+    check(Date().timeIntervalSince(t0) < 4 && e.echo.contains("timed out"), "timeout stops command")
+    if case .string(let n)? = try? e.call("shell-command", ["command": "echo async-ok &"]), let b = e.buffer(named: n) {
+        wait({ b.string.contains("async-ok") }, 10)
+        check(n == "*Async Shell Command*" && b.string.contains("async-ok"), "& runs in terminal buffer")
+    } else { check(false, "& runs in terminal buffer") }
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

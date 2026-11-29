@@ -52,7 +52,7 @@ ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival
 | Registers | C-x r s・C-x r i・C-x r SPC・C-x r j | ✅ |
 | Rectangles | C-x r r・k・y・t・o・c | ⏸ 保留 |
 | Shells | M-x shell（= M-x terminal） | ✅ |
-|  | M-!・M-\|・C-u M-\| | ❌ |
+|  | M-!・M-\|・C-u M-\|（C-u M-! で挿入・末尾 & は端末で裏に） | ✅ |
 | Spelling Check | M-$・M-x ispell-region・ispell-buffer | ⏸ 保留（今の流儀に合わない・師匠 2026-11-29） |
 | International | C-\・C-x RET C-\・list-input-methods（IME の切り替え） | ⏸ 保留 |
 |  | 文字コード UTF-8・CP932、改行 LF・CRLF（C-x RET f・C-x RET r） | ✅ |
