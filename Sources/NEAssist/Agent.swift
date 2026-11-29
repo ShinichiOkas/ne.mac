@@ -192,58 +192,24 @@ public final class AIAgent {
 // MARK: - コマンド（M-x ai）
 
 extension Assistant {
-    /// AI に直接渡すツール（コマンド）。ほかは call-command で呼ぶ
-    public static let defaultAITools = [
-        "find-file", "save-buffer", "write-file", "buffer-string", "buffer-substring", "buffer-info", "buffer-list",
-        "switch-to-buffer", "insert", "delete-region", "erase-buffer", "goto-char", "goto-line", "point",
-        "search-forward", "re-search-forward", "query-replace", "shell-command", "cd", "pwd", "call-command",
-        "load-file", "eval-expression", "describe-command",
-    ]
-
     static var agent: AIAgent?
-
-    static func agentSystem(_ e: Editor) -> String {
-        """
-        You are an autonomous agent working inside "ne", an Emacs-like text editor for macOS. \
-        ne's extension language is JavaScript (JavaScriptCore inside ne: there is NO Node.js API — no require, process, fs; console.log goes to the echo area). \
-        You act ONLY by calling the provided tools; each tool is an editor command. Buffer positions are 0-based character offsets. \
-        The current directory is \(e.workingBuffer.defaultDirectory).
-
-        ne extension API (global object `ne`):
-          ne.defineCommand(name, fn)          define a command runnable as M-x name
-          ne.call(name, args)                 call any editor command with structured args and get its result (throws on error), e.g.
-                                              ne.call("switch-to-buffer", {name: "*Hanoi*"}); ne.call("erase-buffer", {});
-                                              ne.call("goto-char", {position: 0}); ne.call("delete-region", {start: 0, end: 10})
-          ne.insert(text)                     insert text at point in the current buffer
-          ne.message(text)                    show a message in the echo area
-          ne.bufferString() / ne.point() / ne.gotoChar(n) / ne.bufferName()
-          ne.setTimeout(fn, ms) / ne.clearTimeout(id)   timers for animation (the screen is redrawn after each callback)
-
-        Workflow to build an extension command:
-        1. find-file {path} of the .js file (a missing file opens as an empty new buffer); erase-buffer if it has old content
-        2. insert {text} with the whole program; save-buffer
-        3. load-file {path} — loads it into ne and reports JavaScript errors
-        4. call-command {name: "<the command you defined>"} to run it
-        5. check the result: switch-to-buffer {name} and buffer-string (wait for animations by calling buffer-string again), or eval-expression {code}
-        6. if something is wrong, fix the file (buffer-string, erase-buffer + insert, or query-replace {from, to}), save, load-file and run again
-        When the task is complete, reply with a short summary in Japanese and do not call any tool.
-        """
-    }
 
     static func installAgent(on editor: Editor) {
         try? editor.defineOption(Option("ai-max-steps", .int, default: .int(40), doc: "M-x ai が LLM と往復する回数の上限", group: "ai"))
-        try? editor.defineOption(Option("ai-tools", .list, default: .list(defaultAITools.map { .string($0) }),
-                                        doc: "M-x ai が AI に直接渡すコマンド（ほかは call-command で呼べる）", group: "ai"))
+        try? editor.defineOption(Option("ai-preset", .string, default: .string("default"),
+                                        doc: "M-x ai の組（指示とツール。ne.defineAIPreset で定義。同梱は Resources/modes/ai-presets.js）", group: "ai"))
 
         editor.define("ai", doc: "AI にやってほしいことを渡し、ne のコマンドをツールとして呼びながら進めてもらう（経過は *AI*。C-g か M-x ai-stop で止める）",
                       params: [Param("task", .string, "やってほしいこと"),
                                Param("provider", .string, "提供元（ollama・anthropic・openai・grok。省略で選んでいるもの）", default: .null),
-                               Param("model", .string, "モデル（省略で提供元の既定）", default: .null)],
+                               Param("model", .string, "モデル（省略で提供元の既定）", default: .null),
+                               Param("preset", .string, "組（指示とツール。省略で ai-preset）", default: .null)],
                       returns: "始めたか", recordable: false,
                       interactive: { e, _, proceed in
                           e.readString("AI task: ", history: "ai") { proceed(["task": .string($0)]) }
                       }) { e, a in
-            try startAgent(e, task: a.string("task"), provider: a["provider"]?.stringValue, model: a["model"]?.stringValue)
+            try startAgent(e, task: a.string("task"), provider: a["provider"]?.stringValue, model: a["model"]?.stringValue,
+                           preset: a["preset"]?.stringValue)
             return .bool(true)
         }
         // C-g でも止める
@@ -263,7 +229,7 @@ extension Assistant {
 
     /// エージェントを始める（検証では transport で HTTP を差し替える）
     @discardableResult
-    public static func startAgent(_ e: Editor, task: String, provider: String? = nil, model: String? = nil,
+    public static func startAgent(_ e: Editor, task: String, provider: String? = nil, model: String? = nil, preset: String? = nil,
                                   transport: ((URLRequest, @escaping (Result<[String: Any], Error>) -> Void) -> Void)? = nil) throws -> AIAgent {
         if let ag = agent, !ag.finished { throw EditorError("AI が走っています（M-x ai-stop で止める）") }
         guard !task.trimmingCharacters(in: .whitespaces).isEmpty else { throw EditorError("やってほしいことが空です") }
@@ -278,13 +244,14 @@ extension Assistant {
             throw EditorError("API キーが未設定です（M-x llm-set-api-key）")
         }
         let m = model ?? LLMSettings.model(for: p)
-        let names = (e.option("ai-tools").any as? [String]) ?? defaultAITools
-        let tools = names.compactMap { e.commands[$0] }.filter(\.implemented)
-        let ag = AIAgent(editor: e, provider: p, model: m, system: agentSystem(e), task: task, tools: tools,
+        let ps = try e.aiPreset(preset)
+        let tools = ps.tools.compactMap { e.commands[$0] }.filter(\.implemented)
+        let system = try ps.system(e)
+        let ag = AIAgent(editor: e, provider: p, model: m, system: system, task: task, tools: tools,
                          maxSteps: e.intOption("ai-max-steps") ?? 40)
         ag.transport = transport
         let log = AILog(editor: e)
-        log.begin(task: task, label: "\(p.rawValue):\(m)", tools: tools.count)
+        log.begin(task: task, label: "\(p.rawValue):\(m)・組 \(ps.name)", tools: tools.count)
         ag.onEvent = { ev in log.add(ev); e.redisplayHandler?() }
         agent = ag
         e.message("AI: \(p.rawValue):\(m) で始めました（C-g で止める）")

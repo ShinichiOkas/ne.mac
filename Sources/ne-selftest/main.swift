@@ -1660,7 +1660,7 @@ do {
           "tool results sent back in ollama shape")
     // Anthropic の形: tool_use → tool_result（id を返す）
     var aScript: [[String: Any]] = [
-        ["stop_reason": "tool_use", "content": [["type": "text", "text": "見ます"], ["type": "tool_use", "id": "tu_1", "name": "pwd", "input": [:]]]],
+        ["stop_reason": "tool_use", "content": [["type": "text", "text": "見ます"], ["type": "tool_use", "id": "tu_1", "name": "find-file", "input": ["path": dir + "/via-anthropic.txt"]]]],
         ["stop_reason": "end_turn", "content": [["type": "text", "text": "終わり"]]],
     ]
     var aReqs: [[String: Any]] = []
@@ -1674,7 +1674,7 @@ do {
     let last = (aReqs.last?["messages"] as? [[String: Any]])?.last
     let blocks = last?["content"] as? [[String: Any]] ?? []
     check(last?["role"] as? String == "user" && blocks.first?["type"] as? String == "tool_result" && blocks.first?["tool_use_id"] as? String == "tu_1"
-          && (blocks.first?["content"] as? String ?? "").contains(dir), "anthropic tool_result round trip")
+          && (blocks.first?["content"] as? String ?? "").contains("via-anthropic.txt"), "anthropic tool_result round trip")
     check((aReqs.first?["tools"] as? [[String: Any]])?.first?["input_schema"] != nil, "anthropic tool schema")
     // 手数の上限・C-g で止める・走っているあいだは二重に始めない
     _ = try? e.call("set-option", ["name": "ai-max-steps", "value": 2])
@@ -1722,6 +1722,53 @@ do {
     _ = try? e.call("save-buffer", ["path": .string(f)])
     check(e.currentBuffer.name == (f as NSString).lastPathComponent, "save-buffer with same path keeps name (\(e.currentBuffer.name))")
     try? FileManager.default.removeItem(atPath: f)
+}
+
+// MARK: 部分ごとの読み書き（大きなファイル: buffer-lines・search-lines・apply-patch・replace-text）
+do {
+    let e = Editor()
+    let b = e.currentBuffer
+    b.setText((1...30).map { "line \($0)" }.joined(separator: "\n") + "\n")
+    if case .string(let s)? = try? e.call("buffer-lines", ["start": 9, "count": 3]) {
+        check(s.contains(" 9| line 9") && s.contains("11| line 11") && s.contains("全 31 行") && !s.contains("line 12"), "buffer-lines (\(s))")
+    } else { check(false, "buffer-lines") }
+    if case .string(let s)? = try? e.call("search-lines", ["regexp": "line 2\\d$"]) {
+        check(s.contains("20| line 20") && s.contains("（10 件"), "search-lines")
+    }
+    // 行番号がずれていても文脈で当たる・2 つの塊
+    let patch = "--- a/x\n+++ b/x\n@@ -3,3 +3,3 @@\n line 5\n-line 6\n+LINE SIX\n line 7\n@@ -20,2 +20,3 @@\n line 22\n+inserted\n line 23\n"
+    if case .string(let s)? = try? e.call("apply-patch", ["patch": .string(patch)]) {
+        check(s.hasPrefix("ok") && b.lineText(5) == "LINE SIX" && b.lineText(22) == "inserted" && b.lineText(23) == "line 23" && b.lineCount == 32,
+              "apply-patch with offset hints and two hunks (\(s))")
+    } else { check(false, "apply-patch") }
+    _ = try? e.call("undo")
+    check(b.lineText(5) == "line 6" && b.lineCount == 31, "apply-patch undoes in one step")
+    var msg = ""
+    do { _ = try e.call("apply-patch", ["patch": "@@ -1,2 +1,2 @@\n line 1\n-line 99\n+x\n"]) } catch let err as EditorError { msg = err.message } catch {}
+    check(msg.contains("当たりません") && b.lineText(0) == "line 1", "failed hunk leaves buffer unchanged (\(msg))")
+    // 末尾の行・行末の空白の違い
+    b.setText("a\nb  \nc")
+    _ = try? e.call("apply-patch", ["patch": "@@ -2,2 +2,2 @@\n b\n-c\n+C\n"])
+    check(b.string == "a\nb  \nC", "loose match on trailing spaces, last line without newline (\(b.string.debugDescription))")
+    // replace-text: 1 か所だけ
+    b.setText("foo bar foo\nbaz")
+    msg = ""
+    do { _ = try e.call("replace-text", ["old": "foo", "new": "X"]) } catch let err as EditorError { msg = err.message } catch {}
+    check(msg.contains("2 か所") && b.string == "foo bar foo\nbaz", "replace-text refuses ambiguous")
+    _ = try? e.call("replace-text", ["old": "bar foo", "new": "BAR"])
+    check(b.string == "foo BAR\nbaz", "replace-text unique")
+    _ = try? e.call("replace-text", ["old": "a", "new": "4", "all": true])
+    check(b.string == "foo BAR\nb4z", "replace-text all")
+    // 名前のバッファに書く・組を JS で定義
+    let js = Scripting(editor: e)
+    _ = js.evaluate("ne.setBufferText('*Draw*', 'frame 1')")
+    check(e.buffer(named: "*Draw*")?.string == "frame 1" && e.currentBuffer === b, "setBufferText does not switch buffer")
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    let ps = try? e.aiPreset(nil)
+    check(ps?.tools.contains("apply-patch") == true && ps?.tools.contains("buffer-string") == false
+          && ((try? ps?.system(e)) ?? "")?.contains("apply-patch") == true, "default AI preset from JS")
+    _ = js.evaluate("ne.defineAIPreset({name: 'tiny', tools: ['pwd'], system: function(c){ return 'cwd=' + c.cwd; }})")
+    check(((try? e.aiPreset("tiny").system(e)) ?? "").hasPrefix("cwd=") && (try? e.aiPreset("nope")) == nil, "custom preset")
 }
 
 print("selftest: \(passed) passed, \(failures) failed")

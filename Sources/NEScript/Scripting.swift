@@ -21,6 +21,8 @@ import NECore
 ///   ne.defineMinorMode({name, lighter, doc, keys, global, toggled(on)})   global: true で全部のバッファ
 ///   ne.addHook(hookName, id, fn(bufferName)) / ne.removeHook(hookName, id)   例: "c-mode-hook"・"find-file-hook"・"after-save-hook"
 ///   ne.lineText(n) / ne.lineCount() / ne.currentLine() / ne.lineStart(n)    行の読み取り（字下げ・Markdown のコマンドなど）
+///   ne.defineAIPreset({name, doc, tools: [コマンド名], system: "..." | function(ctx)})   M-x ai の指示とツール
+///   ne.setBufferText(name, text)                                           名前のバッファの中身を置き換える（いまのバッファは変えない）
 ///   ne.setTimeout(fn, ms) / ne.clearTimeout(id)                            タイマー（アニメーション。終わると描き直す）
 ///   ne.highlight(code, lang)                                               言語のモードの規則で色付けした HTML（<span class="f-keyword"> など）
 ///   ne.defineProjectType({name, markers, command: "..." | function(root)})  M-x compile の既定
@@ -185,6 +187,16 @@ public final class Scripting {
         fn("lineCount", { e.workingBuffer.lineCount } as @convention(block) () -> Int)
         fn("currentLine", { e.workingBuffer.line(of: e.point) } as @convention(block) () -> Int)
         fn("lineStart", { (n: Int) in e.workingBuffer.lineStart(n) } as @convention(block) (Int) -> Int)
+        // 名前のバッファの中身を置き換える（無ければ作る。いまのバッファや窓は変えない。アニメーションの描き直しなど）
+        fn("setBufferText", { (name: String, text: String) in
+            let b = e.buffer(named: name) ?? e.createBuffer(name)
+            let ro = b.readOnly
+            b.readOnly = false
+            b.delete(0..<b.count)
+            b.insert(text, at: 0)
+            b.readOnly = ro
+            b.modified = false
+        } as @convention(block) (String, String) -> Void)
         fn("highlight", { (code: String, lang: String) in e.highlightHTML(code, language: lang) } as @convention(block) (String, String) -> String)
         fn("defineMajorMode", { [unowned self] (spec: JSValue) in
             let o = spec.toDictionary() ?? [:]
@@ -292,6 +304,24 @@ public final class Scripting {
         fn("clearTimeout", { [unowned self] (id: Int) in
             self.timers.removeValue(forKey: id)?.cancel()
         } as @convention(block) (Int) -> Void)
+        // AI の組（M-x ai の指示とツール。AD-5: プロンプトは JS）
+        fn("defineAIPreset", { [unowned self] (spec: JSValue) in
+            let o = spec.toDictionary() ?? [:]
+            guard let name = o["name"] as? String, let tools = o["tools"] as? [String] else {
+                throwJS("defineAIPreset: name と tools が要ります"); return
+            }
+            let sys = spec.objectForKeyedSubscript("system")
+            let system: (Editor) throws -> String
+            if let s = o["system"] as? String { system = { _ in s } }
+            else if let sys, sys.isObject {
+                system = { [unowned self] ed in
+                    let ctx: [String: Any] = ["cwd": ed.workingBuffer.defaultDirectory, "buffer": ed.workingBuffer.name]
+                    guard let r = try self.callJS(sys, [ctx]), r.isString else { throw EditorError("\(name): system は文字列を返す") }
+                    return r.toString()
+                }
+            } else { throwJS("defineAIPreset: system は文字列か関数"); return }
+            e.defineAIPreset(AIPreset(name: name, doc: o["doc"] as? String ?? "", tools: tools, system: system))
+        } as @convention(block) (JSValue) -> Void)
         fn("defineCommand", { (name: String, f: JSValue) in
             e.defineCommand(name, doc: "JavaScript で定義") { _ in f.call(withArguments: []) }
         } as @convention(block) (String, JSValue) -> Void)

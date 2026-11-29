@@ -583,5 +583,6 @@ extension Editor {
         registerFrameCommands()
         registerPersistCommands()
         registerCallCommand()
+        registerPartialEdit()
     }
 }

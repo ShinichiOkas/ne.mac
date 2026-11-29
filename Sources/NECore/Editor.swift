@@ -32,6 +32,8 @@ public final class Editor {
     public var keyboardQuitHandler: (() -> Void)?
     /// JS のファイルを読み込む（拡張言語が与える。誤りの文言を返す。load-file）
     public var loadFileHandler: ((String) -> String?)?
+    /// AI の組（M-x ai の指示とツール。JS の ne.defineAIPreset で定義）
+    public internal(set) var aiPresets: [String: AIPreset] = [:]
 
     // ミニバッファ
     public let minibufferBuffer = Buffer(name: " *Minibuf*")
