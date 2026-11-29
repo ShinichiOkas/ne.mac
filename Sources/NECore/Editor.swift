@@ -79,6 +79,8 @@ public final class Editor {
     public var optionChanged: ((String) -> Void)?
     /// customize の書き先（アプリが ~/.ne/custom.json を与える。検証では与えない）
     public var customFile: URL?
+    /// 再起動しても残すもの（名前を付けたマクロ・compile のコマンド）の置き場（アプリが ~/.ne を与える。検証では与えない）
+    public var stateDirectory: URL?
 
     var pendingKeys: [String] = []
     /// 直前に受けたキー（digit-argument が数字を知るため）

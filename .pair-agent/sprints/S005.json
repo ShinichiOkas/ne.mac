@@ -17,13 +17,15 @@
     "M-/ dabbrev（4759853）",
     "Dired（ゴミ箱へ移す）（e2282fc）",
     "M-x customize（⌘,）（4355ad1）",
-    "<f1> t: ne の基本の操作の一覧（簡易。本格的なチュートリアルは後で）（4488a9d）"
+    "<f1> t: ne の基本の操作の一覧（簡易。本格的なチュートリアルは後で）（4488a9d）",
+    "（後から）起動用の ne コマンドが無いファイルでも起動（URL スキーム nemac://）（8b4a617）",
+    "（後から）フレーム C-x 5（852dea4・2b4881b）",
+    "（後から）名前を付けたマクロ・compile のコマンドを ~/.ne に保存（再起動しても残る）"
   ],
   "deferred": ["Tags（後で LSP）", "Rectangles", "入力方式 C-\\", "Info", "C-z", "query-replace の C-r", "Dired の ~", "Emacs 流の正規表現", "ispell", "ほかの文字コード", "Mail（基本から外す）", "本格的なチュートリアル"],
   "verification": {"selftest": "370 passed", "snapshots": "Tests/ui/*.js（query-replace・help-key・kbd-macro・shell-command・compile・dabbrev・dired・customize・survival-card など）"},
   "known_issues": [
     "M-! / M-| は終わるまで待つ（最大 shell-command-timeout 秒。長いものは & で）",
-    "名前を付けたマクロ・compile のコマンドの記憶は再起動で消える",
     "Dired のゴミ箱へ移す動きは実機で未確認（テストではすぐ消す設定で確かめた）",
     "M-/ は大小を区別する（Emacs の case-replace は無し）"
   ]

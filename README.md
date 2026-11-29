@@ -38,12 +38,12 @@ ne ~/work               # ディレクトリは Dired
 | 文字コード | UTF-8・CP932、改行 LF・CRLF を自動で判別し保存で保つ（モードラインの U: / S\\）。C-x RET f で変える、C-x RET r で読み直す |
 | ヘルプ | <f1> k / c / w / x / o / a / m / b、<f1> <f1> で一覧（C-h は DEL のまま）。<f1> t で ne の基本の操作の一覧（*ne Survival Card*） |
 | シェル | M-!（1 行はエコー領域、長ければ *Shell Command Output*。C-u で挿入、末尾 & は端末で裏に）・M-\|（領域を入力に。C-u で置き換え）。今のディレクトリで動く。shell-command-timeout（既定 30 秒） |
-| ビルド | M-x compile: 今のディレクトリから上へプロジェクトの根を探し、種類から既定のコマンドを出す（swift build・cargo build・go build ./...・yarn/pnpm/npm run build・./gradlew build・cmake・make・xcodebuild。表は Resources/modes/project-types.js、ne.defineProjectType で足せる）。裏で走り *compilation* に出る。C-x ` / M-g n / M-g p でエラーの場所へ、*compilation* で RET・g（再実行）・C-c C-k（止める） |
+| ビルド | M-x compile: 今のディレクトリから上へプロジェクトの根を探し、種類から既定のコマンドを出す（swift build・cargo build・go build ./...・yarn/pnpm/npm run build・./gradlew build・cmake・make・xcodebuild。表は Resources/modes/project-types.js、ne.defineProjectType で足せる）。裏で走り *compilation* に出る。C-x ` / M-g n / M-g p でエラーの場所へ、*compilation* で RET・g（再実行）・C-c C-k（止める）。走らせたコマンドはプロジェクトごとに ~/.ne/compile-commands.json に覚える |
 | 語の補い | M-/: ポイントの前の語を、バッファにある語で補う（近い順に前 → 後ろ → ほかのバッファ。続けて押すと次の候補、尽きたら元に戻す） |
 | Dired | C-x d（C-x C-f でディレクトリを開いても）。d 消す印・u 外す・x 印のものを消す（既定はゴミ箱へ・delete-by-moving-to-trash）・C 写す・RET/f 開く・^ 上へ・s 名前順／日付順・g 読み直し・q 閉じる |
 | 設定画面 | M-x customize（または ⌘,）: *Customize* に設定項目と顔（色）を並べる。RET で変える（t/nil は切り替え、顔は「fg=#c03030 bold」）、C-c C-c で ~/.ne/custom.json に保存、r で既定に戻す。各項目に 既定・変更（未保存）・保存済み を表示。customize-group / customize-option で絞る |
 | フレーム | C-x 5 2（新しい macOS の窓）・C-x 5 0（閉じる）・C-x 5 1（これだけ残す）・C-x 5 o（次へ。⌘` も）・C-x 5 f / C-x 5 b / C-x 5 d（新しい窓でファイル・バッファ・Dired）。窓の分割（C-x 2 など）はフレームごと。赤いボタンはフレームが複数ならその窓だけ閉じる |
-| マクロ | C-x ( / C-x ) / C-x e（続けて e で繰り返し、C-u 0 で誤りが出るまで）、C-u C-x ( で足す、F3 / F4。M-x describe-kbd-macro で中身（コマンドと引数の列）、M-x name-last-kbd-macro でコマンドにする（AI のツールにもなる） |
+| マクロ | C-x ( / C-x ) / C-x e（続けて e で繰り返し、C-u 0 で誤りが出るまで）、C-u C-x ( で足す、F3 / F4。M-x describe-kbd-macro で中身（コマンドと引数の列）、M-x name-last-kbd-macro でコマンドにする（AI のツールにもなる。~/.ne/macros.json に保存し、起動時に戻る）。M-x list-kbd-macros・delete-kbd-macro |
 | IME | ESC・C-x などの前置きキーの直後の 1 打は IME を通さず英字のキーとして受ける（IME オンのままで ESC x が M-x）。M-x の入力中は入力ソースを英字に切り替え、終われば戻す |
 | 窓 | C-x 2 C-x 3 C-x o C-x 0 C-x 1 |
 | 検索 | C-s C-r（インクリメンタル。小文字だけなら大小無視） |

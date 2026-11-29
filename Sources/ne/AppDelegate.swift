@@ -82,6 +82,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !snapshotMode {
             let custom = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ne/custom.json")
             editor.customFile = custom
+            editor.stateDirectory = custom.deletingLastPathComponent()
+            let badState = editor.loadPersistentState()
+            if !badState.isEmpty { editor.message("読めなかったもの: \(badState.joined(separator: ", "))") }
             let bad = editor.loadCustomOptions(from: custom)
             if !bad.isEmpty { editor.message("custom.json: 型の合わない値を飛ばしました: \(bad.joined(separator: ", "))") }
         }

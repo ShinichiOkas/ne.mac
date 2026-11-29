@@ -75,7 +75,10 @@ extension Editor {
 
     public func compile(_ command: String, in directory: String) throws {
         if let r = compilation, r.process.isRunning { r.process.terminate() }
-        compileCommands[directory] = command
+        if compileCommands[directory] != command {
+            compileCommands[directory] = command
+            writeState(.object(compileCommands.mapValues { .string($0) }), to: compileCommandsFile)
+        }
         let b = buffer(named: Editor.compilationBufferName) ?? createBuffer(Editor.compilationBufferName)
         b.defaultDirectory = directory
         if majorModes["compilation-mode"] != nil, b.majorMode != "compilation-mode" { try? setMajorMode(b, "compilation-mode") }

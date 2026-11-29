@@ -86,13 +86,9 @@ extension Editor {
             if let c = e.commands[name], !e.namedMacros.keys.contains(name), c.implemented {
                 throw EditorError("\(name) は既にあるコマンドです")
             }
-            let m = e.lastMacro
-            e.namedMacros[name] = m
-            e.define(name, doc: "キーボードマクロ（\(m.count) 個のコマンド）: " + m.map(\.name).joined(separator: " → "),
-                     params: [Param.count]) { e, a in
-                try e.executeMacro(m, times: a.count); return .null
-            }
-            e.message("Macro named \(name)")
+            e.defineNamedMacro(name, e.lastMacro)
+            e.saveNamedMacros()
+            e.message("Macro named \(name)\(e.macrosFile == nil ? "" : "（保存しました）")")
             return .null
         }
         define("kbd-macro-contents", doc: "最後のマクロ（または name のマクロ）の中身を返す。AI のツールコールと同じ形",

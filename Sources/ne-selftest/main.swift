@@ -1396,5 +1396,53 @@ do {
     try? FileManager.default.removeItem(atPath: dir)
 }
 
+// MARK: 再起動しても残す（名前を付けたマクロ・compile のコマンド）
+do {
+    let state = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ne-state-\(getpid())")
+    let e = Editor()
+    e.stateDirectory = state
+    e.currentBuffer.setText("")
+    e.feedKeys("C-x ("); e.insertText("// "); e.feedKeys("C-a C-n C-x )")
+    e.feedKeys("M-x"); e.insertText("name-last-kbd-macro"); e.feedKeys("RET"); e.insertText("comment-line-js"); e.feedKeys("RET")
+    check(e.echo.contains("保存しました") && FileManager.default.fileExists(atPath: state.path + "/macros.json"), "named macro saved")
+    // compile のコマンドもプロジェクトごとに保存
+    let proj = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-state-proj-\(getpid())") as NSString).standardizingPath
+    try? FileManager.default.createDirectory(atPath: proj, withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: proj + "/Makefile", contents: Data("all:\n\t@true\n".utf8))
+    _ = try? e.call("cd", ["directory": .string(proj)])
+    _ = try? e.call("compile", ["command": "make all"])
+    wait({ e.buffer(named: "*compilation*")?.string.contains("Compilation finished") ?? false }, 10)
+    // 別のエディタ（再起動の代わり）で読み込む
+    let e2 = Editor()
+    e2.stateDirectory = state
+    check(e2.loadPersistentState().isEmpty, "state loads without errors")
+    check(e2.commands["comment-line-js"]?.implemented == true, "named macro restored as command")
+    e2.currentBuffer.setText("a\nb\n"); e2.point = 0
+    _ = try? e2.call("comment-line-js", ["count": 2])
+    check(e2.currentBuffer.string == "// a\n// b\n", "restored macro runs (\(e2.currentBuffer.string.debugDescription))")
+    _ = try? e2.call("cd", ["directory": .string(proj)])
+    e2.feedKeys("M-x"); e2.insertText("compile"); e2.feedKeys("RET")
+    check(e2.minibufferBuffer.string == "make all", "compile command restored (\(e2.minibufferBuffer.string))")
+    e2.feedKeys("C-g")
+    // 消すと保存からも消える
+    _ = try? e2.call("delete-kbd-macro", ["name": "comment-line-js"])
+    let e3 = Editor(); e3.stateDirectory = state; e3.loadPersistentState()
+    check(e2.commands["comment-line-js"] == nil && e3.commands["comment-line-js"] == nil, "delete-kbd-macro removes from file")
+    // 壊れたファイルは知らせる・組み込みのコマンド名は上書きしない
+    try? "{\"forward-char\": [{\"name\": \"end-of-buffer\"}]}".write(to: state.appendingPathComponent("macros.json"), atomically: true, encoding: .utf8)
+    try? "not json".write(to: state.appendingPathComponent("compile-commands.json"), atomically: true, encoding: .utf8)
+    let e4 = Editor(); e4.stateDirectory = state
+    let bad = e4.loadPersistentState()
+    check(bad.contains { $0.contains("forward-char") } && bad.contains("compile-commands.json"), "bad state reported (\(bad))")
+    e4.currentBuffer.setText("xyz"); e4.point = 0; _ = try? e4.call("forward-char")
+    check(e4.point == 1, "builtin not overridden by macro file")
+    // 保存先が無ければ書かない
+    let e5 = Editor()
+    e5.feedKeys("C-x ("); e5.insertText("q"); e5.feedKeys("C-x )")
+    _ = try? e5.call("name-last-kbd-macro", ["name": "tmp-macro"])
+    check(e5.commands["tmp-macro"] != nil && !e5.echo.contains("保存"), "no state directory, no write")
+    try? FileManager.default.removeItem(at: state); try? FileManager.default.removeItem(atPath: proj)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

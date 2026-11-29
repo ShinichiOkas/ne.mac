@@ -575,5 +575,6 @@ extension Editor {
         registerDired()
         registerCustomize()
         registerFrameCommands()
+        registerPersistCommands()
     }
 }
