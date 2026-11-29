@@ -20,7 +20,8 @@ import NECore
 ///   ne.defineMajorMode({name, lighter, doc, parent, extensions, filePatterns, options, keys, electric, indent(line), syntax})
 ///   ne.defineMinorMode({name, lighter, doc, keys, global, toggled(on)})   global: true で全部のバッファ
 ///   ne.addHook(hookName, id, fn(bufferName)) / ne.removeHook(hookName, id)   例: "c-mode-hook"・"find-file-hook"・"after-save-hook"
-///   ne.lineText(n) / ne.lineCount() / ne.currentLine()                      字下げの計算用
+///   ne.lineText(n) / ne.lineCount() / ne.currentLine() / ne.lineStart(n)    行の読み取り（字下げ・Markdown のコマンドなど）
+///   ne.highlight(code, lang)                                               言語のモードの規則で色付けした HTML（<span class="f-keyword"> など）
 ///   ne.defineProjectType({name, markers, command: "..." | function(root)})  M-x compile の既定
 ///   ne.fileExists(path) / ne.readFile(path)                                 （たまにしか走らない処理用）
 ///   ne.setFace(name, {fg: 0..255 | "#rrggbb", bg, bold, italic, underline})   顔（comment・string・keyword・type・constant・number・function-name・preprocessor・builtin）
@@ -169,6 +170,8 @@ public final class Scripting {
         fn("lineText", { (n: Int) in e.workingBuffer.lineText(n) } as @convention(block) (Int) -> String)
         fn("lineCount", { e.workingBuffer.lineCount } as @convention(block) () -> Int)
         fn("currentLine", { e.workingBuffer.line(of: e.point) } as @convention(block) () -> Int)
+        fn("lineStart", { (n: Int) in e.workingBuffer.lineStart(n) } as @convention(block) (Int) -> Int)
+        fn("highlight", { (code: String, lang: String) in e.highlightHTML(code, language: lang) } as @convention(block) (String, String) -> String)
         fn("defineMajorMode", { [unowned self] (spec: JSValue) in
             let o = spec.toDictionary() ?? [:]
             guard let name = o["name"] as? String else { throwJS("defineMajorMode: name が要ります"); return }
@@ -182,6 +185,14 @@ public final class Scripting {
                 m.indent = { [unowned self] _, _, line in
                     guard let r = try self.callJS(indent, [line]), r.isNumber else { return nil }
                     return Int(r.toInt32())
+                }
+            }
+            if let pv = spec.objectForKeyedSubscript("preview"), pv.isObject {
+                m.preview = { [unowned self] _, b in
+                    guard let r = try self.callJS(pv, [b.string, b.defaultDirectory]), r.isString else {
+                        throw EditorError("\(name): preview は文字列（HTML）を返す")
+                    }
+                    return r.toString()
                 }
             }
             if let syn = o["syntax"] as? [String: Any] {
@@ -214,6 +225,7 @@ public final class Scripting {
             var st = CellStyle()
             func color(_ v: Any?) -> TermColor? {
                 if let n = v as? Int, (0..<256).contains(n) { return .indexed(UInt8(n)) }
+                if let s = v as? String, s.hasPrefix("@"), s.count > 1 { return .named(String(s.dropFirst())) }
                 if let s = v as? String, s.hasPrefix("#"), s.count == 7, let x = UInt32(s.dropFirst(), radix: 16) {
                     return .rgb(UInt8(x >> 16 & 0xFF), UInt8(x >> 8 & 0xFF), UInt8(x & 0xFF))
                 }

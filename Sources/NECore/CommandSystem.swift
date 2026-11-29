@@ -137,7 +137,12 @@ extension Editor {
         let saved = thisCommand
         thisCommand = c.name
         defer { thisCommand = saved }
+        let tickBefore = b.changeTick
         let result = try c.body(self, args)
+        // バッファを書き換えたら領域の強調をやめる（transient-mark-mode。JS のコマンドも）
+        if b.changeTick != tickBefore && b.terminal == nil && !["set-mark-command", "exchange-point-and-mark"].contains(c.name) {
+            b.markActive = false
+        }
         // 編集したら領域の強調をやめる（transient-mark-mode）
         if ["self-insert-command", "newline", "delete-char", "delete-backward-char", "yank", "insert",
             "kill-line", "kill-word", "backward-kill-word", "undo", "open-line", "delete-region"].contains(c.name) {

@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSWindow! { frameWindows[ObjectIdentifier(editor.currentFrame)]?.window ?? frameWindows.values.first?.window }
     var view: FrameView! { frameWindows[ObjectIdentifier(editor.currentFrame)]?.view ?? frameWindows.values.first?.view }
     var allViews: [FrameView] { frameWindows.values.map(\.view) }
+    /// プレビューの窓（バッファごと）
+    private var previews: [ObjectIdentifier: PreviewWindow] = [:]
     private var pendingFiles: [OpenRequest] = []
     private var launched = false
 
@@ -41,6 +43,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         editor.quitHandler = { NSApp.terminate(nil) }
         Assistant.install(on: editor)
         editor.redisplayHandler = { [unowned self] in self.refreshAll() }
+        editor.previewHandler = { [unowned self] b in
+            if let p = self.previews[ObjectIdentifier(b)] {
+                p.window.orderFront(nil); p.update(force: true); return
+            }
+            let p = PreviewWindow(editor: self.editor, buffer: b, beside: self.window)
+            p.onClose = { [unowned self] in self.previews[ObjectIdentifier(b)] = nil }
+            self.previews[ObjectIdentifier(b)] = p
+        }
         editor.terminalColors = { [unowned self] in
             func rgb(_ c: NSColor) -> (UInt8, UInt8, UInt8) {
                 var out = (UInt8(0), UInt8(0), UInt8(0))
@@ -172,7 +182,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !first { w.makeKeyAndOrderFront(nil) }
     }
 
-    private func refreshAll() { allViews.forEach { $0.refresh() } }
+    private func refreshAll() {
+        allViews.forEach { $0.refresh() }
+        // プレビューは中身が変われば追従。バッファを閉じたら窓も閉じる
+        for (k, p) in previews {
+            if editor.buffers.contains(where: { $0 === p.buffer }) { p.update() }
+            else { previews[k] = nil; p.onClose = nil; p.window.close() }
+        }
+    }
 
     private func updateTitle(_ v: FrameView) {
         guard let w = frameWindows[ObjectIdentifier(v.neFrame)]?.window else { return }
@@ -234,6 +251,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             view.cacheDisplay(in: view.bounds, to: rep)
             let out = URL(fileURLWithPath: env["NE_SNAPSHOT"]!)
             try? rep.representation(using: .png, properties: [:])?.write(to: out)
+            // プレビューの窓も撮る（NE_PREVIEW_SNAPSHOT=出力.png）
+            if let pp = env["NE_PREVIEW_SNAPSHOT"], let p = previews.values.first {
+                print("preview: \(p.buffer.name)")
+                p.snapshot(to: URL(fileURLWithPath: pp)) { [self] in
+                    print("echo: \(editor.echo)")
+                    exit(0)
+                }
+                return
+            }
             // 台本の検査に使えるよう、状態も出す
             print("echo: \(editor.echo)")
             print("buffer: \(editor.currentBuffer.name) point: \(editor.point) windows: \(editor.layout.windows.count)\(editor.frames.count > 1 ? " frames: \(editor.frames.count) nswindows: \(NSApp.windows.filter(\.isVisible).count)" : "")")

@@ -1551,5 +1551,76 @@ do {
     }
 }
 
+// MARK: Markdown のモード
+do {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    check(js.loadErrors.isEmpty, "markdown.js loads (\(js.loadErrors))")
+    check(e.modeFor(fileName: "README.md") == "markdown-mode" && e.modeChain("markdown-mode").map(\.name) == ["fundamental-mode", "text-mode", "markdown-mode"],
+          "markdown-mode is a child of text-mode")
+    let b = e.createBuffer("t.md"); e.switchTo(b)
+    _ = try? e.call("markdown-mode")
+    let doc = "# Title\n## Sub\nSome **bold** and *it* and `co*de*` and ~~gone~~.\n[link](http://x.y) > not quote\n> quoted\n- item\n- [x] done\n1. one\n---\n```js\nconst a = 1; // c\n```\n| a | b |\n"
+    b.setText(doc)
+    e.fontify(b, through: 100)
+    func at(_ line: Int, _ col: Int) -> UInt32 { b.styles[b.lineStart(line) + col] }
+    func f(_ n: String) -> UInt32 { Faces.id(n) }
+    check(at(0, 2) == f("heading-1") && at(0, 0) == f("markup") && at(1, 3) == f("heading-2"), "headings")
+    check(at(2, 7) == f("bold") && at(2, 5) == f("markup") && at(2, 19) == f("italic"), "bold / italic")
+    check(at(2, 29) == f("code") && at(2, 31) == f("code"), "inline code wins over italic inside")
+    check(at(2, 42) == f("strike"), "strike")
+    check(at(3, 1) == f("link") && at(3, 8) == f("url"), "link and url")
+    check(at(4, 0) == f("list-marker") && at(4, 3) == f("quote"), "blockquote")
+    check(at(5, 0) == f("list-marker") && at(6, 2) == f("checkbox") && at(6, 6) == f("checkbox-done"), "list and checkbox")
+    check(at(8, 0) == f("hr"), "hr")
+    // コードブロックの中は js-mode の規則で色付けし、背景を重ねる
+    let kw = StyleTable.shared.style(at(10, 0)), cm = StyleTable.shared.style(at(10, 14))
+    check(kw.fg == Faces.table["keyword"]!.fg && kw.bg == .named("code-bg"), "code block keyword with bg (\(kw))")
+    check(cm.fg == Faces.table["comment"]!.fg && cm.bg == .named("code-bg"), "code block comment with bg")
+    check(StyleTable.shared.style(at(11, 0)).bg == .named("code-bg"), "fence line")
+    check(at(12, 0) == f("table"), "table pipes")
+    // 閉じていないコードブロックの後ろは全部コード（行をまたぐ状態）
+    b.setText("```c\nint x;\nnot closed\n"); e.fontify(b, through: 10)
+    check(StyleTable.shared.style(b.styles[b.lineStart(2) + 1]).bg == .named("code-bg"), "unclosed fence continues")
+    // RET でリストの続き・番号は増やす・空の項目で終える
+    b.setText("- apple"); e.point = b.count
+    e.feedKeys("RET"); e.insertText("banana"); e.feedKeys("RET")
+    check(b.string == "- apple\n- banana\n- ", "list continues (\(b.string.debugDescription))")
+    e.feedKeys("RET")
+    check(b.string == "- apple\n- banana\n\n", "empty item ends list (\(b.string.debugDescription))")
+    b.setText("9. nine"); e.point = b.count; e.feedKeys("RET")
+    check(b.string == "9. nine\n10. ", "ordered list increments")
+    b.setText("- [x] task"); e.point = b.count; e.feedKeys("RET")
+    check(b.string == "- [x] task\n- [ ] ", "task list continues unchecked")
+    b.setText("> quote"); e.point = b.count; e.feedKeys("RET")
+    check(b.string == "> quote\n> ", "quote continues")
+    // C-c C-x・C-c C-s b・C-c C-l・C-c C-n
+    b.setText("- [ ] do it"); e.point = 3; e.feedKeys("C-c C-x")
+    check(b.string == "- [x] do it", "toggle checkbox")
+    b.setText("word"); e.point = 0; e.feedKeys("C-SPC"); e.point = 4; e.feedKeys("C-c C-s b")
+    check(b.string == "**word**", "wrap bold")
+    b.setText("x"); e.point = 1; e.feedKeys("C-c C-l")
+    check(b.string == "x[]()" && e.point == 2, "insert link")
+    b.setText("a\n# One\nb\n## Two\n"); e.point = 0; e.feedKeys("C-c C-n C-c C-n")
+    check(b.line(of: e.point) == 3, "next heading")
+    // プレビューの HTML
+    b.setText("# Hi\n\nSome **b** `c<>` [l](u.html)\n\n- [x] t\n- n\n  - nested\n\n| a | b |\n|:--|--:|\n| 1 | 2 |\n\n```swift\nlet x = 1 < 2\n```\n> q\n")
+    let html = (try? e.previewHTML(b)) ?? nil ?? ""
+    check(html.contains("<h1 id=\"hi\">Hi</h1>") && html.contains("<strong>b</strong>") && html.contains("<code>c&lt;&gt;</code>")
+          && html.contains("<a href=\"u.html\">l</a>"), "preview inline html")
+    check(html.contains("checkbox") && html.contains("checked") && html.contains("<ul><li>nested</li></ul>"), "preview lists (\(html.prefix(0)))")
+    check(html.contains("text-align:right") && html.contains("class=\"language-swift\"") && html.contains("&lt;") && html.contains("<blockquote>"),
+          "preview table / code / quote")
+    check(html.contains("<span class=\"f-keyword\">let</span>"), "preview code highlighted by ne's rules")
+    check(e.highlightHTML("int x; /* a\nb */ int y;", language: "c").contains("<span class=\"f-comment\">b */</span>"), "highlightHTML carries block comment across lines")
+    var opened: Buffer?
+    e.previewHandler = { opened = $0 }
+    e.feedKeys("C-c C-c p")
+    check(opened === b, "C-c C-c p opens preview")
+    _ = try? e.call("fundamental-mode")
+    check((try? e.call("preview-buffer")) == nil, "no preview in fundamental")
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -329,10 +329,11 @@ extension Editor {
         }
         define("buffer-list", doc: "開いているバッファの一覧を返す", returns: "[{name, file, modified, size}]",
                recordable: false) { e, _ in .list(e.buffers.map(e.bufferValue)) }
-        define("region", doc: "領域を返す（マークが無ければ null）", returns: "{start, end, text} か null",
+        define("region", doc: "領域を返す（マークが無ければ null。active は強調されている＝使ってよい領域か）", returns: "{start, end, text, active} か null",
                recordable: false) { e, _ in
             guard let r = e.regionRange() else { return .null }
-            return .object(["start": .int(r.lowerBound), "end": .int(r.upperBound), "text": .string(e.currentBuffer.text(r))])
+            return .object(["start": .int(r.lowerBound), "end": .int(r.upperBound), "text": .string(e.currentBuffer.text(r)),
+                            "active": .bool(e.currentBuffer.markActive)])
         }
         define("window-list", doc: "窓の一覧を返す", returns: "[{index, buffer, point, selected}]", recordable: false) { e, _ in
             .list(e.layout.windows.enumerated().map { i, w in

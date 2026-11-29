@@ -27,6 +27,7 @@ extension Editor {
             case .default: return nil
             case .indexed(let i): return .int(Int(i))
             case .rgb(let r, let g, let b): return .string(String(format: "#%02x%02x%02x", r, g, b))
+            case .named(let n): return .string("@" + n)
             }
         }
         if let f = c(st.fg) { o["fg"] = f }
@@ -34,6 +35,7 @@ extension Editor {
         if st.bold { o["bold"] = .bool(true) }
         if st.italic { o["italic"] = .bool(true) }
         if st.underline { o["underline"] = .bool(true) }
+        if st.strike { o["strike"] = .bool(true) }
         return .object(o)
     }
 
@@ -54,10 +56,12 @@ extension Editor {
         st.bold = o["bold"]?.boolValue ?? false
         st.italic = o["italic"]?.boolValue ?? false
         st.underline = o["underline"]?.boolValue ?? false
+        st.strike = o["strike"]?.boolValue ?? false
         return st
     }
 
     static func parseColor(_ s: String) -> TermColor? {
+        if s.hasPrefix("@"), s.count > 1 { return .named(String(s.dropFirst())) }
         if let n = Int(s), (0..<256).contains(n) { return .indexed(UInt8(n)) }
         if s.hasPrefix("#"), s.count == 7, let x = UInt32(s.dropFirst(), radix: 16) {
             return .rgb(UInt8(x >> 16 & 0xFF), UInt8(x >> 8 & 0xFF), UInt8(x & 0xFF))
@@ -71,7 +75,7 @@ extension Editor {
         var parts: [String] = []
         if let f = o["fg"] { parts.append("fg=\(f.description)") }
         if let b = o["bg"] { parts.append("bg=\(b.description)") }
-        for k in ["bold", "italic", "underline"] where o[k] != nil { parts.append(k) }
+        for k in ["bold", "italic", "underline", "strike"] where o[k] != nil { parts.append(k) }
         return parts.isEmpty ? "default" : parts.joined(separator: " ")
     }
 
@@ -84,13 +88,14 @@ extension Editor {
             case "bold": st.bold = true
             case "italic": st.italic = true
             case "underline": st.underline = true
+            case "strike": st.strike = true
             default:
                 if t.hasPrefix("bg=") {
                     guard let c = parseColor(String(t.dropFirst(3))) else { throw EditorError("色が読めません: \(t)") }
                     st.bg = c
                 } else {
                     let v = t.hasPrefix("fg=") ? String(t.dropFirst(3)) : t
-                    guard let c = parseColor(v) else { throw EditorError("色が読めません: \(t)（0〜255 か #rrggbb）") }
+                    guard let c = parseColor(v) else { throw EditorError("色が読めません: \(t)（0〜255・#rrggbb・@link などのシステムの色）") }
                     st.fg = c
                 }
             }

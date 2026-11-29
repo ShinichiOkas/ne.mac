@@ -70,6 +70,8 @@ public final class Buffer {
     var fontStates: [UInt8] = [0]
     var fontChangedFrom: Int?
     var fontMode: String?
+    /// 中身が変わるたびに増える（プレビューの追従などに使う）
+    public private(set) var changeTick = 0
     private var markers: [WeakMarker] = []
     var undoList: [UndoRecord] = []
     var undoEnabled = true
@@ -135,6 +137,7 @@ public final class Buffer {
         }
         lineStartsCache = nil
         modified = true
+        changeTick += 1
         fontChangedFrom = min(fontChangedFrom ?? p, p)
         for w in markers {
             guard let m = w.marker else { continue }
@@ -156,6 +159,7 @@ public final class Buffer {
         if hasStyles { styles.removeSubrange(r) }
         lineStartsCache = nil
         modified = true
+        changeTick += 1
         fontChangedFrom = min(fontChangedFrom ?? r.lowerBound, r.lowerBound)
         for w in markers {
             guard let m = w.marker else { continue }
@@ -174,6 +178,7 @@ public final class Buffer {
         chars = Array(s)
         styles = []
         lineStartsCache = nil
+        changeTick += 1
         fontChangedFrom = 0
         undoList.removeAll()
         for w in markers { w.marker?.position = 0 }

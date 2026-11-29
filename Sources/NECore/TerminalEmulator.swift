@@ -5,6 +5,8 @@ public enum TermColor: Hashable {
     case `default`
     case indexed(UInt8)
     case rgb(UInt8, UInt8, UInt8)
+    /// システムの色の名前（表示側が明暗の外観に合わせる。link・secondary・accent・code-bg・blue・purple など）
+    case named(String)
 }
 
 /// セルの見た目（SGR）

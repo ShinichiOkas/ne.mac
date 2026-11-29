@@ -26,6 +26,8 @@ public final class Editor {
     public var frameCreated: ((Frame) -> Void)?
     public var frameDeleted: ((Frame) -> Void)?
     public var frameRaised: ((Frame) -> Void)?
+    /// プレビューの窓を開く（表示側。preview-buffer）
+    public var previewHandler: ((Buffer) -> Void)?
 
     // ミニバッファ
     public let minibufferBuffer = Buffer(name: " *Minibuf*")

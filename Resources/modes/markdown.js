@@ -1,0 +1,373 @@
+// Markdown のモード（ne に同梱。text-mode の子）。
+// AD-5: 色付けは規則の宣言だけ（行に当てるのは Swift）。プレビューの HTML への変換と編集のコマンドは、たまにしか走らない処理なので JS。
+//   見出し・太字・斜体・打ち消し・コード・コードブロック（中は言語のモードで色付け）・リンク・画像・引用・リスト・チェックボックス・表・水平線
+//   C-c C-c p プレビュー（打つと追従）・RET リストの続き・C-c C-x チェックボックス・C-c C-s b/i/c/s 太字・斜体・コード・打ち消し
+//   C-c C-l リンク・C-c C-n / C-c C-p 次・前の見出し
+
+// ---------------------------------------------------------------- 色付けの規則（宣言）
+
+const mdSyntax = {
+  numbers: false,
+  exclusive: true,            // 先に当たった規則を優先（コードの中の * などを太字にしない）
+  blockComment: ["<!--", "-->"],
+  codeBlock: {
+    begin: "^\\s*(```|~~~)\\s*([\\w+#.-]*)", end: "^\\s*(```|~~~)\\s*$", languageGroup: 2,
+    face: "code-block", fenceFace: "markup",
+    aliases: {javascript: "js-mode", typescript: "js-mode", ts: "js-mode", jsx: "js-mode", tsx: "js-mode",
+              json: "js-mode", "c++": "c++-mode", cpp: "c++-mode", objc: "c-mode", h: "c-mode"},
+  },
+  patterns: [
+    // 行内のコード（最初に。中の記号を塗らせない）
+    {match: "(`+)([^`]+?)(\\1)", faces: {1: "markup", 2: "code", 3: "markup"}},
+    // 画像・リンク・自動リンク
+    {match: "(!\\[)([^\\]]*)(\\]\\()([^)\\s]+)((?:\\s+\"[^\"]*\")?\\))", faces: {1: "markup", 2: "link", 3: "markup", 4: "url", 5: "markup"}},
+    {match: "(\\[)([^\\]]+)(\\]\\()([^)\\s]+)((?:\\s+\"[^\"]*\")?\\))", faces: {1: "markup", 2: "link", 3: "markup", 4: "url", 5: "markup"}},
+    {match: "(\\[)([^\\]]+)(\\]\\[)([^\\]]*)(\\])", faces: {1: "markup", 2: "link", 3: "markup", 4: "url", 5: "markup"}},
+    {match: "^\\s*(\\[[^\\]]+\\]:)\\s*(\\S+)", faces: {1: "link", 2: "url"}},
+    {match: "<https?://[^>\\s]+>", face: "link"},
+    {match: "https?://[^\\s)>\\]]+", face: "link"},
+    // 見出し
+    {match: "^(#)\\s+(.*)$", faces: {1: "markup", 2: "heading-1"}},
+    {match: "^(##)\\s+(.*)$", faces: {1: "markup", 2: "heading-2"}},
+    {match: "^(###)\\s+(.*)$", faces: {1: "markup", 2: "heading-3"}},
+    {match: "^(#{4,6})\\s+(.*)$", faces: {1: "markup", 2: "heading-4"}},
+    // 水平線（リストより先）
+    {match: "^\\s*([-*_])(\\s*\\1){2,}\\s*$", face: "hr"},
+    // 引用
+    {match: "^(\\s*>+)(.*)$", faces: {1: "list-marker", 2: "quote"}},
+    // チェックボックス・リスト
+    {match: "^(\\s*[-*+]\\s+)(\\[[xX]\\])(\\s+)(.*)$", faces: {1: "list-marker", 2: "checkbox", 4: "checkbox-done"}},
+    {match: "^(\\s*[-*+]\\s+)(\\[ \\])", faces: {1: "list-marker", 2: "checkbox"}},
+    {match: "^(\\s*(?:[-*+]|\\d+[.)]))\\s", faces: {1: "list-marker"}},
+    // 強調
+    {match: "(\\*\\*|__)(?=\\S)(.+?)(?<=\\S)(\\1)", faces: {1: "markup", 2: "bold", 3: "markup"}},
+    {match: "(?<![*\\w])(\\*|_)(?=[^\\s*_])(.+?)(?<=[^\\s*_])(\\1)(?![*\\w])", faces: {1: "markup", 2: "italic", 3: "markup"}},
+    {match: "(~~)(?=\\S)(.+?)(?<=\\S)(~~)", faces: {1: "markup", 2: "strike", 3: "markup"}},
+    // 脚注・表・HTML のタグ
+    {match: "\\[\\^[^\\]]+\\]", face: "link"},
+    {match: "^\\s*\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)+\\|?\\s*$", face: "table"},
+    {match: "\\|", face: "table"},
+    {match: "</?[a-zA-Z][^>]*>", face: "markup"},
+  ],
+};
+
+// ---------------------------------------------------------------- Markdown → HTML（プレビュー）
+
+// コードブロックの言語の別名（プレビューの色付け用。拡張子の名前に寄せる）
+const mdAliases = {javascript: "js", typescript: "ts", jsx: "js", tsx: "ts", json: "js", "c++": "cpp", objc: "c", h: "c"};
+
+function mdEscape(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function mdSlug(s) {
+  return s.toLowerCase().replace(/<[^>]+>/g, "").replace(/[^\w　-鿿＀-￯ -]/g, "").trim().replace(/\s+/g, "-");
+}
+
+// 行内の書式
+function mdInline(src) {
+  const codes = [];
+  let s = src.replace(/(`+)([^`]+?)\1/g, function (_, __, c) { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+  s = mdEscape(s);
+  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, function (_, alt, url, title) {
+    return '<img src="' + url + '" alt="' + alt + '"' + (title ? ' title="' + title + '"' : "") + ">";
+  });
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, function (_, text, url, title) {
+    return '<a href="' + url + '"' + (title ? ' title="' + title + '"' : "") + ">" + text + "</a>";
+  });
+  s = s.replace(/&lt;(https?:\/\/[^&\s]+)&gt;/g, '<a href="$1">$1</a>');
+  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2">$2</a>');
+  s = s.replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "<strong>$2</strong>");
+  s = s.replace(/(^|[^*\w])(\*|_)(?=[^\s*_])(.+?)(?<=[^\s*_])\2(?![*\w])/g, "$1<em>$3</em>");
+  s = s.replace(/~~(?=\S)(.+?)(?<=\S)~~/g, "<del>$1</del>");
+  s = s.replace(/\[\^([^\]]+)\]/g, '<sup class="fn"><a href="#fn-$1">$1</a></sup>');
+  s = s.replace(/(  |\\)$/gm, "<br>");
+  return s.replace(/\u0000(\d+)\u0000/g, function (_, i) { return "<code>" + mdEscape(codes[+i]) + "</code>"; });
+}
+
+// 表の行を桁に割る
+function mdCells(line) {
+  let t = line.trim();
+  if (t.startsWith("|")) t = t.slice(1);
+  if (t.endsWith("|")) t = t.slice(0, -1);
+  return t.split("|").map(function (c) { return c.trim(); });
+}
+
+const mdListRe = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+
+// ブロック（見出し・段落・リスト・引用・コード・表・水平線）
+function mdBlocks(lines) {
+  const out = [];
+  let i = 0;
+  const isBlank = function (l) { return /^\s*$/.test(l); };
+  while (i < lines.length) {
+    const line = lines[i];
+    if (isBlank(line)) { i++; continue; }
+    let m;
+    // コードブロック
+    if ((m = /^\s*(```|~~~)\s*([\w+#.-]*)/.exec(line))) {
+      const fence = m[1], lang = m[2];
+      const body = [];
+      i++;
+      while (i < lines.length && !new RegExp("^\\s*" + fence + "\\s*$").test(lines[i])) body.push(lines[i++]);
+      i++;
+      // 中は ne の色付け（バッファと同じ規則・Swift の処理）で色を付ける
+      const l = (mdAliases[lang.toLowerCase()] || lang).replace(/-mode$/, "");
+      const code = lang ? ne.highlight(body.join("\n"), l) : mdEscape(body.join("\n"));
+      out.push('<pre><code' + (lang ? ' class="language-' + mdEscape(lang) + '"' : "") + ">" + code + "</code></pre>");
+      continue;
+    }
+    // 見出し
+    if ((m = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line))) {
+      const n = m[1].length;
+      out.push("<h" + n + ' id="' + mdSlug(m[2]) + '">' + mdInline(m[2]) + "</h" + n + ">");
+      i++; continue;
+    }
+    if (i + 1 < lines.length && /^=+\s*$/.test(lines[i + 1]) && !mdListRe.test(line)) {
+      out.push('<h1 id="' + mdSlug(line) + '">' + mdInline(line.trim()) + "</h1>"); i += 2; continue;
+    }
+    if (i + 1 < lines.length && /^-+\s*$/.test(lines[i + 1]) && !mdListRe.test(line) && !/^\s*>/.test(line)) {
+      out.push('<h2 id="' + mdSlug(line) + '">' + mdInline(line.trim()) + "</h2>"); i += 2; continue;
+    }
+    // 水平線
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { out.push("<hr>"); i++; continue; }
+    // 引用
+    if (/^\s*>/.test(line)) {
+      const body = [];
+      while (i < lines.length && !isBlank(lines[i]) && (/^\s*>/.test(lines[i]) || body.length > 0)) {
+        body.push(lines[i].replace(/^\s*>\s?/, "")); i++;
+      }
+      out.push("<blockquote>" + mdBlocks(body) + "</blockquote>");
+      continue;
+    }
+    // 表
+    if (line.indexOf("|") >= 0 && i + 1 < lines.length && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(lines[i + 1])) {
+      const head = mdCells(line);
+      const aligns = mdCells(lines[i + 1]).map(function (c) {
+        return c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : c.startsWith(":") ? "left" : "";
+      });
+      const cell = function (tag, c, k) { return "<" + tag + (aligns[k] ? ' style="text-align:' + aligns[k] + '"' : "") + ">" + mdInline(c) + "</" + tag + ">"; };
+      let h = "<table><thead><tr>" + head.map(function (c, k) { return cell("th", c, k); }).join("") + "</tr></thead><tbody>";
+      i += 2;
+      while (i < lines.length && lines[i].indexOf("|") >= 0 && !isBlank(lines[i])) {
+        h += "<tr>" + mdCells(lines[i]).map(function (c, k) { return cell("td", c, k); }).join("") + "</tr>";
+        i++;
+      }
+      out.push(h + "</tbody></table>");
+      continue;
+    }
+    // リスト（字下げで入れ子）
+    if ((m = mdListRe.exec(line))) {
+      const indent = m[1].length;
+      const ordered = /\d/.test(m[2]);
+      const start = ordered ? parseInt(m[2], 10) : 1;
+      let h = ordered ? (start !== 1 ? '<ol start="' + start + '">' : "<ol>") : "<ul>";
+      while (i < lines.length) {
+        const lm = mdListRe.exec(lines[i]);
+        if (!lm || lm[1].length !== indent || /\d/.test(lm[2]) !== ordered) break;
+        const item = [lm[3]];
+        i++;
+        while (i < lines.length) {
+          const l = lines[i];
+          if (isBlank(l)) {
+            // 空行の後も字下げが続けば同じ項目
+            if (i + 1 < lines.length && /^\s+/.test(lines[i + 1]) && lines[i + 1].match(/^\s*/)[0].length > indent) { item.push(""); i++; continue; }
+            break;
+          }
+          const sub = mdListRe.exec(l);
+          if (sub && sub[1].length <= indent) break;
+          if (!sub && !/^\s/.test(l) && /^(#|>|```|~~~)/.test(l)) break;
+          item.push(l.replace(new RegExp("^\\s{0," + (indent + 4) + "}"), ""));
+          i++;
+        }
+        // チェックボックス（- [ ] / - [x]）
+        const task = /^\[([ xX])\]\s+(.*)$/.exec(item[0]);
+        let box = "";
+        if (task) { box = '<input type="checkbox" disabled' + (task[1] !== " " ? " checked" : "") + "> "; item[0] = task[2]; }
+        const inner = item.length > 1 ? mdBlocks(item) : mdInline(item[0]);
+        h += "<li" + (task ? ' class="task"' : "") + ">" + box + inner + "</li>";
+      }
+      out.push(h + (ordered ? "</ol>" : "</ul>"));
+      continue;
+    }
+    // 字下げのコード
+    if (/^( {4}|\t)/.test(line)) {
+      const body = [];
+      while (i < lines.length && (/^( {4}|\t)/.test(lines[i]) || isBlank(lines[i]))) body.push(lines[i++].replace(/^( {4}|\t)/, ""));
+      out.push("<pre><code>" + mdEscape(body.join("\n").replace(/\n+$/, "")) + "</code></pre>");
+      continue;
+    }
+    // HTML のコメントは出さない
+    if (/^\s*<!--/.test(line)) {
+      while (i < lines.length && lines[i].indexOf("-->") < 0) i++;
+      i++; continue;
+    }
+    // 段落
+    const para = [];
+    while (i < lines.length && !isBlank(lines[i]) && !/^(#{1,6}\s|\s*>|\s*(```|~~~)|\s*([-*_])(\s*\3){2,}\s*$)/.test(lines[i]) &&
+           !(para.length > 0 && mdListRe.test(lines[i]))) {
+      para.push(lines[i++]);
+    }
+    if (para.length === 0) { out.push("<p>" + mdInline(lines[i++]) + "</p>"); continue; }
+    out.push("<p>" + mdInline(para.join("\n")) + "</p>");
+  }
+  return out.join("\n");
+}
+
+function mdToHtml(text) {
+  let lines = text.replace(/\r\n?/g, "\n").split("\n");
+  // 先頭の YAML（--- … ---）は表にして出す
+  let front = "";
+  if (lines[0] === "---") {
+    const end = lines.indexOf("---", 1);
+    if (end > 0) {
+      front = '<table class="front">' + lines.slice(1, end).map(function (l) {
+        const k = l.indexOf(":");
+        return k > 0 ? "<tr><th>" + mdEscape(l.slice(0, k)) + "</th><td>" + mdEscape(l.slice(k + 1).trim()) + "</td></tr>" : "";
+      }).join("") + "</table>";
+      lines = lines.slice(end + 1);
+    }
+  }
+  return front + mdBlocks(lines);
+}
+
+const mdStyle = `
+:root { color-scheme: light dark; }
+body { font: 15px/1.7 -apple-system, "Hiragino Sans", sans-serif; max-width: 860px; margin: 0 auto; padding: 28px 36px 80px;
+       color: #1f2328; background: #ffffff; }
+h1, h2, h3, h4, h5, h6 { line-height: 1.3; margin: 1.6em 0 0.6em; font-weight: 650; }
+h1 { font-size: 2em; border-bottom: 1px solid #d0d7de; padding-bottom: .3em; }
+h2 { font-size: 1.5em; border-bottom: 1px solid #d0d7de; padding-bottom: .3em; }
+h3 { font-size: 1.25em; } h4 { font-size: 1.05em; }
+a { color: #0969da; text-decoration: none; } a:hover { text-decoration: underline; }
+code { font: 0.88em ui-monospace, Menlo, monospace; background: rgba(175,184,193,.22); padding: .15em .4em; border-radius: 6px; }
+pre { background: #f6f8fa; padding: 14px 16px; border-radius: 8px; overflow: auto; line-height: 1.45; }
+pre code { background: none; padding: 0; font-size: 0.85em; }
+blockquote { margin: 0 0 1em; padding: .2em 1em; color: #59636e; border-left: .25em solid #d0d7de; }
+table { border-collapse: collapse; margin: 1em 0; display: block; overflow: auto; }
+th, td { border: 1px solid #d0d7de; padding: 6px 13px; } tr:nth-child(2n) td { background: #f6f8fa; }
+table.front { font-size: .85em; color: #59636e; } table.front th { text-align: left; }
+img { max-width: 100%; } hr { border: 0; border-top: 2px solid #d0d7de; margin: 2em 0; }
+li.task { list-style: none; margin-left: -1.3em; } li.task input { margin-right: .4em; }
+del { color: #8b949e; }
+.f-keyword { color: #cf222e; } .f-string { color: #0a3069; } .f-comment { color: #6e7781; font-style: italic; }
+.f-type { color: #953800; } .f-constant, .f-number { color: #0550ae; } .f-function-name { color: #8250df; }
+.f-preprocessor { color: #cf222e; } .f-builtin { color: #953800; } .f-variable { color: #0550ae; }
+@media (prefers-color-scheme: dark) {
+  body { color: #e6edf3; background: #0d1117; }
+  h1, h2 { border-color: #30363d; } a { color: #4493f8; }
+  pre, tr:nth-child(2n) td { background: #161b22; } code { background: rgba(110,118,129,.4); }
+  blockquote { color: #9198a1; border-color: #3d444d; } th, td { border-color: #3d444d; } hr { border-color: #3d444d; }
+  .f-keyword { color: #ff7b72; } .f-string { color: #a5d6ff; } .f-comment { color: #8b949e; }
+  .f-type, .f-builtin { color: #ffa657; } .f-constant, .f-number, .f-variable { color: #79c0ff; } .f-function-name { color: #d2a8ff; }
+  .f-preprocessor { color: #ff7b72; }
+}`;
+
+function mdPage(text) {
+  return '<!doctype html><html><head><meta charset="utf-8"><style>' + mdStyle + "</style></head><body>" + mdToHtml(text) + "</body></html>";
+}
+
+// ---------------------------------------------------------------- 編集のコマンド
+
+function mdLine() { const l = ne.currentLine(); return {n: l, text: ne.lineText(l), start: ne.lineStart(l)}; }
+
+// RET: リストや引用の中なら、次の行に印を続ける。中身の無い項目で押したらリストを終える
+ne.defineCommand("markdown-enter", function () {
+  const L = mdLine();
+  const col = ne.point() - L.start;
+  const m = /^(\s*)([-*+]|(\d+)([.)]))(\s+)(\[[ xX]\]\s+)?(.*)$/.exec(L.text);
+  const q = /^(\s*>+\s?)(.*)$/.exec(L.text);
+  if (m && col >= L.text.length - m[7].length) {
+    if (m[7].trim() === "") {   // 空の項目 → 印を消してリストを終える
+      ne.call("delete-region", {start: L.start, end: L.start + L.text.length});
+      ne.call("newline", {});
+      return;
+    }
+    const marker = m[3] ? (parseInt(m[3], 10) + 1) + m[4] : m[2];
+    ne.call("newline", {});
+    ne.insert(m[1] + marker + m[5] + (m[6] ? "[ ] " : ""));
+    return;
+  }
+  if (q && col >= q[1].length) {
+    if (q[2].trim() === "") { ne.call("delete-region", {start: L.start, end: L.start + L.text.length}); ne.call("newline", {}); return; }
+    ne.call("newline", {});
+    ne.insert(q[1]);
+    return;
+  }
+  ne.call("newline", {});
+});
+
+// C-c C-x: チェックボックスを切り替える（無ければ付ける）
+ne.defineCommand("markdown-toggle-checkbox", function () {
+  const L = mdLine();
+  const m = /^(\s*[-*+]\s+)\[([ xX])\]/.exec(L.text);
+  const p = ne.point();
+  if (m) {
+    const at = L.start + m[1].length + 1;
+    ne.call("delete-region", {start: at, end: at + 1});
+    ne.gotoChar(at); ne.insert(m[2] === " " ? "x" : " ");
+    ne.gotoChar(p);
+    return;
+  }
+  const lm = /^(\s*[-*+]\s+)/.exec(L.text);
+  ne.gotoChar(L.start + (lm ? lm[1].length : 0));
+  ne.insert(lm ? "[ ] " : "- [ ] ");
+  ne.gotoChar(p + (lm ? 4 : 6));
+});
+
+// 領域を印で囲む（領域が無ければ印の対を入れて間に入る）
+function mdWrap(open, close) {
+  const r = ne.call("region", {});
+  if (r && r.active && r.end > r.start) {
+    ne.call("delete-region", {start: r.start, end: r.end});
+    ne.gotoChar(r.start);
+    ne.insert(open + r.text + close);
+    return;
+  }
+  ne.insert(open + close);
+  ne.gotoChar(ne.point() - close.length);
+}
+ne.defineCommand("markdown-insert-bold", function () { mdWrap("**", "**"); });
+ne.defineCommand("markdown-insert-italic", function () { mdWrap("*", "*"); });
+ne.defineCommand("markdown-insert-code", function () { mdWrap("`", "`"); });
+ne.defineCommand("markdown-insert-strike", function () { mdWrap("~~", "~~"); });
+ne.defineCommand("markdown-insert-link", function () {
+  const r = ne.call("region", {});
+  if (r && r.active && r.end > r.start) {
+    ne.call("delete-region", {start: r.start, end: r.end});
+    ne.gotoChar(r.start);
+    ne.insert("[" + r.text + "]()");
+    ne.gotoChar(ne.point() - 1);
+    return;
+  }
+  ne.insert("[]()");
+  ne.gotoChar(ne.point() - 3);
+});
+
+// 次・前の見出しへ
+function mdHeading(dir) {
+  let l = ne.currentLine() + dir;
+  while (l >= 0 && l < ne.lineCount()) {
+    if (/^#{1,6}\s/.test(ne.lineText(l))) { ne.gotoChar(ne.lineStart(l)); return; }
+    l += dir;
+  }
+  ne.message(dir > 0 ? "最後の見出しです" : "最初の見出しです");
+}
+ne.defineCommand("markdown-next-heading", function () { mdHeading(1); });
+ne.defineCommand("markdown-previous-heading", function () { mdHeading(-1); });
+
+// ---------------------------------------------------------------- モード
+
+ne.defineMajorMode({
+  name: "markdown-mode", lighter: "Markdown", parent: "text-mode",
+  doc: "Markdown の編集。見出し・強調・コード（言語ごとに色付け）・リンク・リスト・表を見た目で出す。C-c C-c p でプレビュー",
+  extensions: ["md", "markdown", "mdown", "mkd", "mdx"],
+  keys: {
+    "RET": "markdown-enter", "C-c C-c p": "preview-buffer", "C-c C-x": "markdown-toggle-checkbox",
+    "C-c C-s b": "markdown-insert-bold", "C-c C-s i": "markdown-insert-italic",
+    "C-c C-s c": "markdown-insert-code", "C-c C-s s": "markdown-insert-strike", "C-c C-l": "markdown-insert-link",
+    "C-c C-n": "markdown-next-heading", "C-c C-p": "markdown-previous-heading",
+  },
+  syntax: mdSyntax,
+  preview: function (text) { return mdPage(text); },
+});

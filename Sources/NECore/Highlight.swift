@@ -16,6 +16,10 @@ public struct SyntaxRules {
     public var patterns: [(regex: NSRegularExpression, group: Int, face: String)] = []
     /// 語に使える記号（"_" のほか。JS の "$" など）
     public var extraWordChars: Set<Character> = ["_"]
+    /// 正規表現の規則は先に当たったものを優先する（後の規則は塗られた所を塗らない）
+    public var exclusivePatterns = false
+    /// コードブロック（Markdown の ``` など）: 始まり・終わりの行と、中を色付けする言語
+    public var codeBlock: CodeBlockRule?
 
     public init() {}
 
@@ -35,19 +39,47 @@ public struct SyntaxRules {
         for (face, words) in (o["keywords"] as? [String: [String]]) ?? [:] {
             for w in words { keywords[w] = face }
         }
+        if let x = o["exclusive"] as? Bool { exclusivePatterns = x }
         for p in (o["patterns"] as? [[String: Any]]) ?? [] {
-            guard let m = p["match"] as? String, let face = p["face"] as? String else {
-                throw EditorError("patterns の各項目には match と face が要ります")
-            }
-            do {
-                let re = try NSRegularExpression(pattern: m, options: [.anchorsMatchLines])
+            guard let m = p["match"] as? String else { throw EditorError("patterns の各項目には match が要ります") }
+            let re: NSRegularExpression
+            do { re = try NSRegularExpression(pattern: m, options: [.anchorsMatchLines]) }
+            catch { throw EditorError("正規表現が読めません: \(m)") }
+            if let face = p["face"] as? String {
                 patterns.append((re, p["group"] as? Int ?? 0, face))
-            } catch { throw EditorError("正規表現が読めません: \(m)") }
+            } else if let faces = p["faces"] as? [String: String] {
+                // 組ごとの顔（{"1": "markup", "2": "bold", "3": "markup"}）
+                for (g, face) in faces.sorted(by: { $0.key < $1.key }) {
+                    guard let gi = Int(g) else { throw EditorError("faces の鍵は組の番号: \(g)") }
+                    patterns.append((re, gi, face))
+                }
+            } else { throw EditorError("patterns の各項目には face か faces が要ります: \(m)") }
+        }
+        if let c = o["codeBlock"] as? [String: Any] {
+            guard let b = c["begin"] as? String, let e = c["end"] as? String else { throw EditorError("codeBlock には begin と end が要ります") }
+            do {
+                codeBlock = CodeBlockRule(begin: try NSRegularExpression(pattern: b), end: try NSRegularExpression(pattern: e),
+                                          languageGroup: c["languageGroup"] as? Int ?? 0, face: c["face"] as? String ?? "code-block",
+                                          fenceFace: c["fenceFace"] as? String ?? "markup",
+                                          aliases: c["aliases"] as? [String: String] ?? [:])
+            } catch { throw EditorError("codeBlock の正規表現が読めません") }
         }
     }
 }
 
-/// 行の頭の状態
+/// コードブロックの規則（中は言語のモードの規則で色付けし、背景に face を重ねる）
+public struct CodeBlockRule {
+    public let begin: NSRegularExpression
+    public let end: NSRegularExpression
+    /// begin の何番目の組が言語の名前か（0 なら言語なし）
+    public let languageGroup: Int
+    public let face: String
+    public let fenceFace: String
+    /// 言語の名前 → モード（"javascript" → "js-mode" など）
+    public let aliases: [String: String]
+}
+
+/// 行の頭の状態（0: 普通・1: ブロックコメントの中・2 以上: コードブロックの中〈言語の番号 × 2 ＋ 中のブロックコメント〉）
 enum LineState: UInt8 { case normal = 0, blockComment = 1 }
 
 /// 顔（face）: 名前付きの見た目。既定は 16 色の番号（明暗の外観に合わせて表示側が色を決める）
@@ -57,7 +89,26 @@ public enum Faces {
         func f(_ i: UInt8, italic: Bool = false) -> CellStyle { var s = CellStyle(); s.fg = .indexed(i); s.italic = italic; return s }
         return ["comment": f(8, italic: true), "string": f(2), "keyword": f(5), "type": f(6), "constant": f(3),
                 "number": f(3), "function-name": f(4), "preprocessor": f(1), "builtin": f(6), "variable": f(4),
-                "error": f(1), "warning": f(3), "error-location": { var s = f(4); s.underline = true; return s }()]
+                "error": f(1), "warning": f(3), "error-location": { var s = f(4); s.underline = true; return s }(),
+                // 文章（Markdown など）の顔。色はシステムの色（外観に合わせる）
+                "bold": { var s = CellStyle(); s.bold = true; return s }(),
+                "italic": { var s = CellStyle(); s.italic = true; return s }(),
+                "strike": { var s = CellStyle(); s.strike = true; s.fg = .named("secondary"); return s }(),
+                "markup": { var s = CellStyle(); s.fg = .named("tertiary"); return s }(),
+                "code": { var s = CellStyle(); s.fg = .named("pink"); s.bg = .named("code-bg"); return s }(),
+                "code-block": { var s = CellStyle(); s.bg = .named("code-bg"); return s }(),
+                "link": { var s = CellStyle(); s.fg = .named("link"); s.underline = true; return s }(),
+                "url": { var s = CellStyle(); s.fg = .named("secondary"); return s }(),
+                "heading-1": { var s = CellStyle(); s.fg = .named("blue"); s.bold = true; s.underline = true; return s }(),
+                "heading-2": { var s = CellStyle(); s.fg = .named("purple"); s.bold = true; return s }(),
+                "heading-3": { var s = CellStyle(); s.fg = .named("teal"); s.bold = true; return s }(),
+                "heading-4": { var s = CellStyle(); s.fg = .named("indigo"); s.bold = true; return s }(),
+                "quote": { var s = CellStyle(); s.fg = .named("secondary"); s.italic = true; s.bg = .named("quote-bg"); return s }(),
+                "list-marker": { var s = CellStyle(); s.fg = .named("orange"); s.bold = true; return s }(),
+                "checkbox": { var s = CellStyle(); s.fg = .named("green"); s.bold = true; return s }(),
+                "checkbox-done": { var s = CellStyle(); s.fg = .named("secondary"); s.strike = true; return s }(),
+                "table": { var s = CellStyle(); s.fg = .named("tertiary"); return s }(),
+                "hr": { var s = CellStyle(); s.fg = .named("tertiary"); s.strike = true; return s }()]
     }()
     public static var table: [String: CellStyle] = builtin
     static var ids: [String: UInt32] = [:]
@@ -75,6 +126,7 @@ extension Editor {
     public func setFace(_ name: String, _ style: CellStyle) {
         Faces.table[name] = style
         Faces.ids[name] = nil
+        Highlighter.overlayCache = [:]
         for b in buffers { b.fontValidLines = 0; b.fontChangedFrom = nil; b.fontStates = [0] }
     }
 
@@ -109,9 +161,9 @@ extension Editor {
             let l = b.fontValidLines
             let ls = b.lineStart(l), le = b.lineEnd(l)
             let chars = Array(b.chars[ls..<le])
-            let (ids, exit) = Highlighter.line(chars, LineState(rawValue: b.fontStates[l]) ?? .normal, rules)
+            let (ids, exit) = fontifyLine(chars, b.fontStates[l], rules)
             b.setStyles(ids, at: ls)
-            b.fontStates.append(exit.rawValue)
+            b.fontStates.append(exit)
             b.fontValidLines += 1
             n += 1
         }
@@ -119,8 +171,109 @@ extension Editor {
     }
 }
 
+extension Editor {
+    /// 1 行を色付けする。コードブロックの中は、その言語のモードの規則で色付けして背景を重ねる
+    func fontifyLine(_ c: [Character], _ st: UInt8, _ r: SyntaxRules) -> ([UInt32], UInt8) {
+        guard let cb = r.codeBlock else {
+            let (ids, exit) = Highlighter.line(c, LineState(rawValue: min(st, 1)) ?? .normal, r)
+            return (ids, exit.rawValue)
+        }
+        let s = String(c)
+        let full = NSRange(location: 0, length: (s as NSString).length)
+        let fence = Highlighter.overlay(Faces.id(cb.fenceFace), cb.face)
+        if st >= 2 {
+            let v = Int(st) - 2, li = v >> 1, inner = UInt8(v & 1)
+            if cb.end.firstMatch(in: s, range: full) != nil {
+                return (Array(repeating: fence, count: c.count), 0)
+            }
+            let lang = Highlighter.languages[li]
+            guard let ir = embeddedRules(lang, cb) else {
+                return (Array(repeating: Highlighter.overlay(0, cb.face), count: c.count), st)
+            }
+            let (ids, exit) = Highlighter.line(c, LineState(rawValue: inner) ?? .normal, ir)
+            return (ids.map { Highlighter.overlay($0, cb.face) }, UInt8(2 + li * 2) + exit.rawValue)
+        }
+        if let m = cb.begin.firstMatch(in: s, range: full) {
+            var lang = ""
+            if cb.languageGroup > 0, cb.languageGroup < m.numberOfRanges, m.range(at: cb.languageGroup).location != NSNotFound {
+                lang = (s as NSString).substring(with: m.range(at: cb.languageGroup)).lowercased()
+            }
+            return (Array(repeating: fence, count: c.count), UInt8(2 + Highlighter.languageIndex(lang) * 2))
+        }
+        let (ids, exit) = Highlighter.line(c, LineState(rawValue: min(st, 1)) ?? .normal, r)
+        return (ids, exit.rawValue)
+    }
+
+    /// コードブロックの言語の規則（別名 → 拡張子からのモード → 名前-mode）
+    func embeddedRules(_ lang: String, _ cb: CodeBlockRule) -> SyntaxRules? {
+        guard !lang.isEmpty else { return nil }
+        let mode = cb.aliases[lang]
+            ?? { let m = modeFor(fileName: "x.\(lang)"); return m == "fundamental-mode" ? nil : m }()
+            ?? (majorModes["\(lang)-mode"] != nil ? "\(lang)-mode" : nil)
+        guard let mode else { return nil }
+        var r = modeChain(mode).reversed().lazy.compactMap(\.syntax).first
+        r?.codeBlock = nil   // 入れ子のコードブロックは見ない
+        return r
+    }
+}
+
+extension Editor {
+    /// コードを言語のモードの規則で色付けし、HTML にする（<span class="f-顔の名前">。プレビューなどで使う）
+    public func highlightHTML(_ code: String, language lang: String) -> String {
+        func esc(_ s: String) -> String {
+            s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        }
+        let none = CodeBlockRule(begin: try! NSRegularExpression(pattern: "$^"), end: try! NSRegularExpression(pattern: "$^"),
+                                 languageGroup: 0, face: "", fenceFace: "", aliases: [:])
+        guard let rules = embeddedRules(lang.lowercased(), none) else { return esc(code) }
+        // 顔の id → 名前
+        var names: [UInt32: String] = [:]
+        for n in Faces.table.keys.sorted() { let i = Faces.id(n); if i != 0 && names[i] == nil { names[i] = n } }
+        var out = ""
+        var state = LineState.normal
+        for (li, line) in code.components(separatedBy: "\n").enumerated() {
+            if li > 0 { out += "\n" }
+            let chars = Array(line)
+            let (ids, exit) = Highlighter.line(chars, state, rules)
+            state = exit
+            var i = 0
+            while i < chars.count {
+                var j = i
+                while j < chars.count && ids[j] == ids[i] { j += 1 }
+                let text = esc(String(chars[i..<j]))
+                if let n = names[ids[i]] { out += "<span class=\"f-\(n)\">\(text)</span>" } else { out += text }
+                i = j
+            }
+        }
+        return out
+    }
+}
+
 /// 1 行の色付け
 enum Highlighter {
+    /// コードブロックの言語の一覧（行の状態に番号で入れる）
+    static var languages: [String] = [""]
+    static func languageIndex(_ l: String) -> Int {
+        if let i = languages.firstIndex(of: l) { return i }
+        guard languages.count < 126 else { return 0 }
+        languages.append(l)
+        return languages.count - 1
+    }
+
+    /// 見た目 id に、顔 face の背景を重ねる（コードブロックの背景）
+    static var overlayCache: [String: UInt32] = [:]
+    static func overlay(_ id: UInt32, _ face: String) -> UInt32 {
+        let key = "\(id)/\(face)"
+        if let v = overlayCache[key] { return v }
+        var st = StyleTable.shared.style(id)
+        let f = Faces.table[face] ?? CellStyle()
+        if f.bg != .default { st.bg = f.bg }
+        if st.fg == .default { st.fg = f.fg }
+        let v = StyleTable.shared.id(st)
+        overlayCache[key] = v
+        return v
+    }
+
     static func line(_ c: [Character], _ entry: LineState, _ r: SyntaxRules) -> ([UInt32], LineState) {
         var ids = [UInt32](repeating: 0, count: c.count)
         var marked = [Bool](repeating: false, count: c.count)   // コメント・文字列・キーワード・数（正規表現を当てない）
@@ -184,7 +337,7 @@ enum Highlighter {
                     let rr = m.range(at: p.group)
                     guard rr.location != NSNotFound, rr.length > 0 else { return }
                     let a = u16ToChar[rr.location], b = u16ToChar[min(u16ToChar.count - 1, rr.location + rr.length)]
-                    for k in a..<b where !marked[k] { ids[k] = id }
+                    for k in a..<b where !marked[k] { ids[k] = id; if r.exclusivePatterns { marked[k] = true } }
                 }
             }
         }

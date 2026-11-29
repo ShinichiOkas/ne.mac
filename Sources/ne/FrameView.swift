@@ -508,9 +508,33 @@ final class FrameView: NSView, NSTextInputClient {
         (0.36, 0.56, 1.0), (0.90, 0.40, 0.92), (0.20, 0.82, 0.86), (1.0, 1.0, 1.0),
     ]
 
+    /// システムの色（外観に合わせて変わる）
+    static func namedColor(_ n: String) -> NSColor? {
+        switch n {
+        case "link": return .linkColor
+        case "secondary": return .secondaryLabelColor
+        case "tertiary": return .tertiaryLabelColor
+        case "accent": return .controlAccentColor
+        case "code-bg": return NSColor.labelColor.withAlphaComponent(0.07)
+        case "quote-bg": return NSColor.controlAccentColor.withAlphaComponent(0.08)
+        case "blue": return .systemBlue
+        case "purple": return .systemPurple
+        case "teal": return .systemTeal
+        case "green": return .systemGreen
+        case "orange": return .systemOrange
+        case "red": return .systemRed
+        case "pink": return .systemPink
+        case "indigo": return .systemIndigo
+        case "brown": return .systemBrown
+        case "gray": return .systemGray
+        default: return nil
+        }
+    }
+
     func termColor(_ c: TermColor, bold: Bool) -> NSColor {
         switch c {
         case .default: return fg
+        case .named(let n): return FrameView.namedColor(n) ?? fg
         case .rgb(let r, let g, let b):
             return NSColor(srgbRed: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: 1)
         case .indexed(var i):

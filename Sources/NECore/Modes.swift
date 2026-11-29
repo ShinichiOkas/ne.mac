@@ -20,6 +20,8 @@ public final class MajorMode {
     public var syntax: SyntaxRules?
     /// このモードに入るとバッファを読み取り専用にする（special-mode とその子）
     public var readOnly = false
+    /// プレビュー（バッファの中身 → HTML。Markdown など。たまにしか走らない処理なので JS でよい）
+    public var preview: ((Editor, Buffer) throws -> String)?
 
     public init(name: String, lighter: String, doc: String = "", parent: String? = nil) {
         self.name = name; self.lighter = lighter; self.doc = doc; self.parent = parent
@@ -237,7 +239,20 @@ extension Editor {
     /// モードの字下げを持つか
     func hasIndent(_ b: Buffer) -> Bool { modeChain(b.majorMode).contains { $0.indent != nil } }
 
+    /// バッファのプレビューの HTML（モードの preview。無ければ nil）
+    public func previewHTML(_ b: Buffer) throws -> String? {
+        guard let f = modeChain(b.majorMode).reversed().lazy.compactMap(\.preview).first else { return nil }
+        return try f(self, b)
+    }
+
     func registerModeCommands() {
+        define("preview-buffer", doc: "バッファのプレビューを別の窓に出す（Markdown など。打つと追従する）", returns: "プレビューできたか",
+               recordable: false) { e, _ in
+            let b = e.currentBuffer
+            guard modeHasPreview(e, b) else { throw EditorError("このモードにはプレビューがありません: \(b.majorMode)") }
+            guard let h = e.previewHandler else { throw EditorError("未実装: preview-buffer（表示側が無い）") }
+            h(b); return .bool(true)
+        }
         let fundamental = MajorMode(name: "fundamental-mode", lighter: "Fundamental", doc: "特別な扱いの無いモード")
         try? defineMajorMode(fundamental)
         registerBaseModes()
@@ -261,6 +276,8 @@ extension Editor {
         }
     }
 }
+
+private func modeHasPreview(_ e: Editor, _ b: Buffer) -> Bool { e.modeChain(b.majorMode).contains { $0.preview != nil } }
 
 extension Keymap {
     /// 割り当ての一覧（"C-c C-c" → コマンド名）
