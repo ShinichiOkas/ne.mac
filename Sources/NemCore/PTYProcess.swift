@@ -7,7 +7,6 @@ public final class PTYProcess {
     public let master: Int32
     private var readSource: DispatchSourceRead?
     private var exitSource: DispatchSourceProcess?
-    private var writer: PTYWriter!
     private static let ioQueue = DispatchQueue(label: "app.nem.mac.pty")
 
     public var onOutput: (([UInt8]) -> Void)?
@@ -52,10 +51,7 @@ public final class PTYProcess {
                 rs.cancel()
             }
         }
-        let wr = PTYWriter(fd: fd, queue: PTYProcess.ioQueue)
-        writer = wr
-        // fd を閉じるのは、読み書き両方のソースを止めた後に 1 回だけ
-        rs.setCancelHandler { wr.close { close(fd) } }
+        rs.setCancelHandler { close(fd) }
         rs.resume()
         readSource = rs
 
@@ -70,18 +66,15 @@ public final class PTYProcess {
         exitSource = es
     }
 
-    /// 子へ書く。書けない間は待ち行列にためて、書けるようになったら送り切る（捨てない。2026-11-29 に直した。
-    /// 以前は約 1 秒書けないと大きな貼り付けの残りを黙って捨てていた）。順序は呼んだ順に保つ
     public func write(_ bytes: [UInt8]) {
-        guard !bytes.isEmpty else { return }
-        let w = writer!
-        PTYProcess.ioQueue.async { w.enqueue(bytes) }
-    }
-
-    /// まだ子へ送っていないバイト数（検査用）
-    public var pendingWriteCount: Int {
-        let w = writer!
-        return PTYProcess.ioQueue.sync { w.pendingCount }
+        var off = 0
+        var spins = 0
+        while off < bytes.count {
+            let n = bytes[off...].withUnsafeBufferPointer { Darwin.write(master, $0.baseAddress, $0.count) }
+            if n > 0 { off += n; spins = 0 }
+            else if errno == EAGAIN || errno == EINTR { spins += 1; if spins > 2000 { break }; usleep(500) }
+            else { break }
+        }
     }
 
     public func resize(rows: Int, cols: Int) {
@@ -96,64 +89,5 @@ public final class PTYProcess {
     deinit {
         readSource?.cancel()   // fd は cancel ハンドラで閉じる
         exitSource?.cancel()
-    }
-}
-
-/// PTY への書き込みの待ち行列。すべて ioQueue の上で動く
-final class PTYWriter {
-    let fd: Int32
-    let queue: DispatchQueue
-    private var pending: [UInt8] = []
-    private var offset = 0
-    private var source: DispatchSourceWrite?
-    private var sourceRunning = false
-    private var closed = false
-
-    init(fd: Int32, queue: DispatchQueue) { self.fd = fd; self.queue = queue }
-
-    var pendingCount: Int { pending.count - offset }
-
-    func enqueue(_ bytes: [UInt8]) {
-        guard !closed else { return }
-        if offset > 0 && offset == pending.count { pending.removeAll(keepingCapacity: true); offset = 0 }
-        pending += bytes
-        flush()
-    }
-
-    /// 書けるだけ書く。書けなければ書ける知らせを待つ
-    private func flush() {
-        while offset < pending.count {
-            let n = pending[offset...].withUnsafeBufferPointer { Darwin.write(fd, $0.baseAddress, $0.count) }
-            if n > 0 { offset += n; continue }
-            if n < 0 && errno == EINTR { continue }
-            if n < 0 && errno == EAGAIN { waitWritable(); return }
-            // 子が居なくなった（EIO など）: 送れないので捨てる
-            pending.removeAll(); offset = 0
-            break
-        }
-        pending.removeAll(keepingCapacity: true); offset = 0
-        if sourceRunning { source?.suspend(); sourceRunning = false }
-    }
-
-    private func waitWritable() {
-        if source == nil {
-            let ws = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: queue)
-            ws.setEventHandler { [weak self] in self?.flush() }
-            source = ws
-            ws.resume(); sourceRunning = true
-            return
-        }
-        if !sourceRunning { source?.resume(); sourceRunning = true }
-    }
-
-    /// 書き込みを止め、ソースの後始末が済んでから then を呼ぶ（fd はそこで閉じる）。ioQueue の上で呼ぶ
-    func close(then: @escaping () -> Void) {
-        closed = true
-        pending.removeAll(); offset = 0
-        guard let s = source else { then(); return }
-        s.setCancelHandler(handler: then)
-        if !sourceRunning { s.resume() }   // 止めたまま cancel・解放すると落ちる
-        s.cancel()
-        source = nil; sourceRunning = false
     }
 }

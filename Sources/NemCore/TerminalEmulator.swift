@@ -59,8 +59,6 @@ public final class TerminalEmulator {
     public var maxScrollback = 5000
     /// 履歴から捨てた行の数（写しの位置合わせに使う）
     public private(set) var droppedScrollback = 0
-    /// 履歴を消した回数（ED 3）。写しはこれが変わったらバッファの履歴の部分も消す
-    public private(set) var scrollbackClears = 0
 
     public private(set) var cursorRow = 0
     public private(set) var cursorCol = 0
@@ -256,21 +254,6 @@ public final class TerminalEmulator {
             return 2
         default: return 1
         }
-    }
-
-    /// 書記素の端末上の幅（先頭のスカラーで決める。写した 1 文字 = 1 セルの本体）
-    public static func width(of ch: Character) -> Int { ch.unicodeScalars.first.map { width(of: $0) } ?? 1 }
-
-    /// 写したバッファの 1 行で、桁 column（マス目・0 始まり）にある文字の位置（行頭からの文字数）。
-    /// 全角の右半分を指せばその文字。行末より右なら行の長さ。マウスの当たり判定に使う（2026-11-29: 表示側の近似をやめてこれに揃えた）
-    public static func charIndex(in text: String, column: Int) -> Int {
-        var c = 0, i = 0
-        for ch in text {
-            let w = width(of: ch)
-            if c + w > column { break }
-            c += w; i += 1
-        }
-        return i
     }
 
     func printScalar(_ u: Unicode.Scalar) {
@@ -485,7 +468,7 @@ public final class TerminalEmulator {
             for r in 0..<cursorRow { screen[r] = blankLine() }
         case 2, 3:
             for r in 0..<rows { screen[r] = blankLine() }
-            if mode == 3 { scrollback.removeAll(); scrollbackClears += 1 }
+            if mode == 3 { scrollback.removeAll() }
         default: break
         }
     }
