@@ -13,7 +13,7 @@
 | OS | 場所 | 状態 |
 |---|---|---|
 | macOS | `~/.nem/`（`$HOME/.nem`） | 実装済み |
-| Windows | `%USERPROFILE%\.nem\` | **案**（未決）。nem.mac と同じ中身を持ち運べるよう、`%APPDATA%` ではなくホームの直下を推す |
+| Windows | `%USERPROFILE%\.nem\` | **案**（platform.md §1 の案と同じ。決めるのは W-23）。nem.mac と同じ中身を持ち運べるよう、`%APPDATA%` ではなくホームの直下 |
 
 - ディレクトリが無ければ、書くときに作る（**必須**）。nem.mac は外の口（ソケット）を開くときと、旧い `~/.ne` から写すときにだけ権限 0700 で作る。ほかの書き込みは権限を指定せずに作る（参考）。
 - 検証用の起動（環境変数 `NEM_SNAPSHOT` を与えた撮影の起動）では `~/.nem` を**読みも書きもしない**（**推奨**。利用者の状態に触れないため）。
@@ -30,8 +30,8 @@
 | `history.json` | ミニバッファの入力を確定するたび（`savehist-mode` が t のとき） | 起動時 | JSON オブジェクト | 可。ただしファイル名の履歴などはパスを含む（§1.7） |
 | `nem.sock` | nem.app が起動時に作る | — | Unix ドメインソケット | 共有しない（実行中だけのもの。§1.8） |
 
-- JSON のファイルはすべて **UTF-8・BOM なし** で書く（**必須**）。nem.mac は鍵を並べ替えた（sorted keys）1 行の詰めた JSON を書き、`/` をエスケープしない（参考。読む側は空白・改行・鍵の順に依存してはならない＝**必須**）。
-- 書くときは一時ファイルに書いてから置き換える（atomic）。書けなければエコー領域に「`<ファイル名> に書けません: <理由>`」と出して続ける（**推奨**）。
+- JSON のファイルはすべて **UTF-8・BOM なし** で書く（**必須**）。書く中身（どの鍵・どの値を書くか。各節）は**必須**。並べ方は commands.md §3.3 の正規形（鍵を並べ替えた 1 行の詰めた JSON、`/` をエスケープしない）で書くのを**参考**とする。読む側は空白・改行・鍵の順に依存してはならない（**必須**）。
+- 書くときは一時ファイルに書いてから置き換える（atomic）。書けなければエコー領域に「`<ファイル名> に書けません: <理由>`」と出して続ける（続けるのは**推奨**、文言は**必須**〈commands.md §0〉）。
   （根拠: Sources/NemCore/Persist.swift `writeState`、Sources/NemCore/Value.swift `jsonString`）
 
 ### 1.3 起動時の読み込みの順（必須）
@@ -44,7 +44,11 @@
 6. 外の口（`nem.sock`）を開く（設定項目 `remote-enabled` が t のとき）
 7. コマンドラインで渡されたファイルを開く（§4.3）
 
-- 2〜5 で起きた知らせは、起動の最後に **1 つにまとめて** エコー領域に出す（`／` でつなぐ。**推奨**）: 「`読めなかったもの: macros.json: <名前>, compile-commands.json`」「`custom.json: 型の合わない値を飛ばしました: tab-width`」「`JS の読み込みで誤り: …`」「`型の合わない設定の値を捨てました: <名前>（<値> は <型> ではない）`」。
+- 2〜5 で起きた知らせは、起動の最後に **1 つにまとめて** エコー領域に出す（**必須**。エコーの文言なので commands.md §0）。この順に、あるものだけを全角の `／` でつなぐ:
+  1. `読めなかったもの: <名前>, <名前>`（例 `macros.json: insert-ab, compile-commands.json`）
+  2. `custom.json: 型の合わない値を飛ばしました: <名前>, <名前>`
+  3. `JS の読み込みで誤り: <ファイル名>: <誤り> / <ファイル名>: <誤り>`（同梱の JS と init.js。ファイルの間は半角の ` / `）
+  4. `型の合わない設定の値を捨てました: <名前>（<値の JSON> は <型> ではない）, …`
 - 3 で取っておいた未登録の項目の値は、4・5 でその項目が宣言された時点で型を検め、合わなければ捨てる（全体の値からも保存済みの記録からも消える。**必須**）。
 - 読めないファイル（JSON でない・オブジェクトでない）は、その中身を使わずに続ける。ファイルが無いのは誤りではない（**必須**）。
   （根拠: Sources/nem/AppDelegate.swift `applicationDidFinishLaunching`、Sources/NemScript/Scripting.swift `loadStartup`・`startupReport`・`loadDirectory`、Sources/NemCore/Options.swift `defineOption`）
@@ -73,7 +77,7 @@
 - **読む規則**: `@` で始まる鍵は設定項目として扱わない。登録済みの項目で型が合わない値は飛ばして名前を報告する。顔の値が読めない（色が範囲外・オブジェクトでない）ものは `@faces.<名前>` として報告する。
 - **OS をまたぐときの注意**（共有の問題点。仕様ではなく事実）:
   - `font-family` はフォント名なので OS 依存（空文字ならシステムの等幅フォント）
-  - 同梱の `grep.js` は ripgrep を見つけると `grep-command` を `"/opt/homebrew/bin/rg -n --no-heading --color=never -e"` のような**絶対パス**に変える。これは全体の値なので、その後に `save-options` すると custom.json に書かれる（§「気になる点」）
+  - 同梱の `grep.js` は ripgrep を見つけると `grep-command` の**既定値**を `"/opt/homebrew/bin/rg -n --no-heading --color=never -e"` のような絶対パスに変えて宣言し直す。全体の値ではないので custom.json には書かれない（2026-11-29 に直した。以前は全体の値を変え、`save-options` で mac のパスが保存された）
   （根拠: Sources/NemCore/Options.swift `saveCustomOptions`・`loadCustomOptions`、Sources/NemCore/Customize.swift `faceValue`・`faceStyle`・`parseColor`、Resources/modes/grep.js、Sources/nem-selftest/main.swift「custom.json round trip」）
 
 ### 1.5 `macros.json`（必須）
@@ -112,7 +116,7 @@
 
 - `M-x compile` で走らせたコマンドが、そのディレクトリで覚えているものと違えば、覚え直してすぐ書く。
 - 値が文字列でない鍵は黙って捨てる。
-- **固有（Windows の案）**: 鍵は Windows の絶対パス（例 `C:\Users\me\work\tool`）。区切りの表記（`\`／`/`）と大小文字の正規化の規則は**未決**。nem.mac の鍵とは重ならないので、同じファイルに両方の項目が並んでよい（どちらも知らない鍵を消さない＝**必須**。nem.mac は読み込んだ全項目を書き戻すので満たしている）。
+- **固有（Windows の案）**: 鍵は Windows の絶対パス（例 `C:\Users\me\work\tool`）。区切りの表記（`\`／`/`）と大小文字の正規化の規則は未決 W-10。nem.mac の鍵とは重ならないので、同じファイルに両方の項目が並んでよい（どちらも知らない鍵を消さない＝**必須**。nem.mac は読み込んだ全項目を書き戻すので満たしている）。
   （根拠: Sources/NemCore/Compile.swift `compile`・`compileDefaults`、Sources/NemCore/Persist.swift）
 
 ### 1.7 `history.json`（必須）
@@ -140,7 +144,7 @@
 
 - 外の口（AD-3。nem-mcp がつなぐ）。手順（プロトコル）は別の章で決める。ここでは置き場所だけ: macOS は `~/.nem/nem.sock`（ソケットは 0600、ディレクトリは 0700 で作る）。環境変数 `NEM_SOCKET` で場所を変えられる。`remote-enabled` が nil なら開かない（変えたら起動し直す）。
 - `~/.nem` を持ち運ぶとき、`*.sock` は写さない（旧い名前からの引き継ぎもソケットは写さない）。
-- **Windows の案**: `%USERPROFILE%\.nem\nem.sock`（Windows 10 以降の AF_UNIX）か名前付きパイプ。**未決**。
+- **Windows の案**: `%USERPROFILE%\.nem\nem.sock`（Windows 10 以降の AF_UNIX）か名前付きパイプ。未決 W-4（推奨は remote-mcp.md §6.2）。
   （根拠: Sources/nem/AppDelegate.swift、Sources/NemCore/RemoteServer.swift）
 
 ### 1.9 `~/.nem` の外にある状態（固有）
@@ -149,8 +153,8 @@
 
 | もの | macOS での場所 | Windows の案 |
 |---|---|---|
-| LLM の選択（`llm.provider`・`llm.model.<提供元>`・`llm.ollama.host`） | UserDefaults（`app.nem.mac`） | **未決**（レジストリ `HKCU\Software\nem` か `~/.nem` の別ファイル） |
-| API キー | キーチェーン（汎用パスワード。サービス `app.nem.mac.llm`、アカウントは提供元の名前） | Windows 資格情報マネージャーを推す（案） |
+| LLM の選択（`llm.provider`・`llm.model.<提供元>`・`llm.ollama.host`） | UserDefaults（`app.nem.mac`） | 未決 W-3（推奨は両版とも `~/.nem/llm.json`） |
+| API キー | キーチェーン（汎用パスワード。サービス `app.nem.mac.llm`、アカウントは提供元の名前） | 資格情報マネージャー。対象名 `app.nem.win.llm/<提供元>`（案。ai.md §2・platform.md §1） |
 | API キー（環境変数の代わり） | `ANTHROPIC_API_KEY`・`OPENAI_API_KEY`・`GEMINI_API_KEY`／`GOOGLE_API_KEY`・`XAI_API_KEY`、`OLLAMA_HOST` | 同じ名前（**推奨**） |
 | 最初の窓の位置と大きさ | NSWindow の自動保存名 `nem.main` | OS の作法で（案） |
 
@@ -238,7 +242,7 @@ nem.win には旧い名前の利用者がいないので、この引き継ぎは
 - **`set-buffer-file-coding-system`**（`C-x RET f`。引数 `coding`・`eol`、どちらも省略可＝変えない）: 保存のときの coding を変え、バッファに変更の印を付ける（保存し直させるため）。`coding` を与えたとき、`bom` は名前で決まる: `utf-8-with-signature…` なら付け、`utf-8…`・`cp932…` なら外す（Emacs と同じ。2026-11-29 に直した。以前は BOM を付ける手段が無く、`utf-8` を与えても読んだファイルの BOM を保っていた）。`coding` を省いて `eol` だけ変えるときは `bom` を変えない。エコー「`Coding system: <name>`」。
   - 対話では 1 つの文字列で尋ねる（補完の候補 `utf-8`・`utf-8-with-signature`・`cp932`・`utf-8-unix`・`utf-8-dos`・`utf-8-with-signature-unix`・`utf-8-with-signature-dos`・`cp932-unix`・`cp932-dos`）。末尾 `-dos`／`-unix` を eol に、残りを coding に割る。例: `cp932-dos` → `{coding: "cp932", eol: "crlf"}`、`-unix` だけなら eol だけ。
 - **`revert-buffer-with-coding-system`**（`C-x RET r`。引数 `coding`、省略可）: `coding` を与えればファイルを**その文字コードで**読み直し（判定しない）、その文字コードを「読むときに明示した文字コード」としてバッファに覚える。省略（または空の入力）なら §3.2 の順（UTF-8 → CP932）で**判定し直して**読み、覚えた文字コードを忘れる。`coding` に `-with-signature` を付けても BOM は §3.2 の 1 のとおりファイルで決まる。改行はどちらでも §3.2 の 3 で判定し直す。`eol` は対話で `-dos` を付けても使わない（無視される）。
-- **`revert-buffer`**（special-mode の `g` も）: 一覧のバッファ（Dired・`*compilation*`・`*grep*`・`*Customize*`・`*Buffer List*`）ではそのバッファの読み直し方で作り直す。ファイルのバッファでは、**Emacs と同じく**、`revert-buffer-with-coding-system` で文字コードを指定して読んだバッファはその文字コードで読み直し、ほかは §3.2 の順で**判定し直す**（Emacs の `buffer-file-coding-system-explicit` の read の側。`set-buffer-file-coding-system` は保存の側だけを変えるので、読み直しには効かない）。2026-11-29 に直した（以前はいまの文字コードを指定して読み、判定し直さなかった）。編集は確かめずに捨てる。ポイントはできるだけ同じ位置（文字の番号を末尾で切る）に保つ。エコー「`Reverted <ファイル名> (<name>)`」。ファイルの無いバッファでは誤り「`このバッファは読み直せません`」。
+- **`revert-buffer`**（special-mode の `g` も）: 一覧のバッファ（Dired・`*compilation*`・`*grep*`・`*Customize*`・`*Buffer List*`）ではそのバッファの読み直し方で作り直す。ファイルのバッファでは、**Emacs と同じく**、`revert-buffer-with-coding-system` で文字コードを指定して読んだバッファはその文字コードで読み直し、ほかは §3.2 の順で**判定し直す**（Emacs の `buffer-file-coding-system-explicit` の read の側。`set-buffer-file-coding-system` は保存の側だけを変えるので、読み直しには効かない。読み直すと保存の側の coding も判定した値で上書きされ、`set-buffer-file-coding-system` で指定した保存の文字コードは消える＝nem.mac の現状。Emacs は保存の側を保つ。揃える方向は W-16）。2026-11-29 に直した（以前はいまの文字コードを指定して読み、判定し直さなかった）。編集は確かめずに捨てる。ポイントはできるだけ同じ位置（文字の番号を末尾で切る）に保つ。エコー「`Reverted <ファイル名> (<name>)`」。ファイルの無いバッファでは誤り「`このバッファは読み直せません`」。
 - **`describe-coding-system`**（引数なし）: 戻り値
 
 ```json
@@ -289,7 +293,7 @@ nem [+行] ファイル [+行] ファイル ...
 
 **アプリ本体を直接引数付きで起動したとき**（`nem.app/Contents/MacOS/nem +3 x.txt` など）も同じ規則で読む。ただし `-` で始まる引数（`-NSxxx` のような OS のフラグ）は飛ばす。フラグの値（例 `-NSDocumentRevisionsDebugMode YES` の `YES`）は飛ばさずファイルとして開く（selftest がこの振る舞いを確かめている）。
 
-**Windows の案（固有）**: `nem.exe [+行] ファイル ...` を同じ意味で受ける。単一インスタンスは名前付きミューテックスなどで判定し、既に起動している nem へ要求を渡す（渡し方は `nem.sock`・`WM_COPYDATA`・名前付きパイプのどれか。**未決**）。起動用のコマンドを別に置くか `nem.exe` 自身が兼ねるかも**未決**。
+**Windows の案（固有）**: platform.md §1 の案と同じ。`nem.exe [+行] ファイル ...` を同じ意味で受け、**`nem.exe` 自身が起動の口を兼ねる**（別の起動用コマンドは置かない）。起動中の nem を名前付きのミューテックスで見つけ、要求を外部操作の口か `WM_COPYDATA` で渡して自分は終わる。無ければ自分が起動する。渡し方を決めるのは W-23（platform.md §4）。
 （根拠: scripts/nem-launcher.zsh、Sources/NemCore/ExternalOpen.swift `openRequests(fromArguments:cwd:)`、Sources/nem-selftest/main.swift「arguments with +line」）
 
 ### 4.3 URL スキーム `nemac://`
@@ -310,14 +314,14 @@ nemac://open?path=<パーセント符号化した絶対パス>&line=<行>&column
 - 例: `nemac://open?path=%2FUsers%2Fme%2F%E6%97%A5%E6%9C%AC%E8%AA%9E%20hoge.txt&line=12&column=5`
 - `file://` の URL（Finder・`open` コマンド・ドロップ）も同じ口で受け、`path` だけの要求にする。
 - macOS では Info.plist の `CFBundleURLTypes`（名前 `app.nem.mac.open`・スキーム `nemac`）で登録し、install.sh が `lsregister -f` で知らせる。文書の種類は `public.text`・`public.data`（役割 Editor・順位 Alternate）。
-- **Windows の案（固有）**: スキーム名は同じ `nemac` を推す（同じリンクがどちらでも開く）。登録は `HKCU\Software\Classes\nemac`。`path` の絶対パスの判定を Windows では「ドライブ文字（`C:\`・`C:/`）か UNC（`\\server\share`）で始まる」にする。区切りの扱いは**未決**。
+- **Windows の案（固有）**: スキーム名は同じ `nemac` を推す（同じリンクがどちらでも開く）。登録は `HKCU\Software\Classes\nemac`。`path` の絶対パスの判定を Windows では「ドライブ文字（`C:\`・`C:/`）か UNC（`\\server\share`）で始まる」にする。区切りの扱いは**未決 W-10**。
   （根拠: Sources/NemCore/ExternalOpen.swift `openRequest(from:)`、Resources/Info.plist、install.sh、Sources/nem-selftest/main.swift「parse nemac URL」「only open is accepted」「relative path rejected」）
 
 ### 4.4 AppleScript などの外部操作の口
 
 - **AppleScript（sdef）は未実装**。ソース・リソースにスクリプト辞書も Apple Event の処理も無い（docs/os-integration.md では「⬜ 優先」）。
 - 現在の外部操作の口は §4.2・§4.3（開くだけ）と、`nem.sock`（AD-3。コマンドを名前で呼ぶ。既定は読むだけ）の 2 つ。
-- コアとプラグインの分離（CLAUDE.md）により、Siri・ショートカットなどのプラグインはこれらの口を呼ぶ薄いつなぎにとどめる。Windows での相当物（COM・URL・PowerShell からの操作など）は**未決**。
+- コアとプラグインの分離（CLAUDE.md）により、Siri・ショートカットなどのプラグインはこれらの口を呼ぶ薄いつなぎにとどめる。Windows での相当物（COM・URL・PowerShell からの操作など）は未決（W-20）。
   （根拠: Sources/NemCore/ExternalOpen.swift 冒頭の注記、docs/os-integration.md、Sources/ 全体の検索）
 
 ---
@@ -344,7 +348,7 @@ nemac://open?path=<パーセント符号化した絶対パス>&line=<行>&column
 5. `[5/5] install`: nem.app を消してから写し、`lsregister -f` で URL スキームを登録。`nem` を置いて実行可能にする。`nem-mcp` は**上書きせず、消してから置く**（署名つきの実行ファイルを同じ場所へ上書きすると macOS が起動時に止める〈終了コード 137〉ため）。
 - 旧い名前で入れたもの（`ne.app`〈バンドル ID `app.ne.mac` を確かめてから〉・`ne`〈中に `nemac://` を含むものだけ〉・`ne-mcp`〈MCP の挨拶に名前 `ne` で答えるか、答えないもの〉）を片付ける。
 - 最後に `OK:` の行と、Claude Code への登録の例（`claude mcp add nem -- <dir>/nem-mcp`）を出す。置き先が PATH に無ければ `WARN`。
-- 必須の手順（toolchain・稼働中の確認・selftest・nem.app のビルド）が失敗したら 0 以外で終わる（`set -euo pipefail`）。ただし nem-mcp を置く手順は `&&` の連なりなので、失敗しても止まらず `OK:` を出す（事実。気になる点 7）。
+- 必須の手順（toolchain・稼働中の確認・selftest・nem.app のビルド・nem-mcp のビルドと配置）が失敗したら 0 以外で終わる（`set -euo pipefail`）。
   （根拠: install.sh）
 
 ### 5.2 Windows: `install.bat`（案・固有）
@@ -353,7 +357,7 @@ CLAUDE.md の全プロジェクト共通の規則（install.bat の作法・exe 
 
 | 置くもの | 置き先の決め方 |
 |---|---|
-| `nem.exe`（本体） | 置き場所は**未決**（`%LOCALAPPDATA%\Programs\nem` などを推す） |
+| `nem.exe`（本体） | 置き場所は未決 W-23（`%LOCALAPPDATA%\Programs\nem` などを推す） |
 | 起動用の `nem`（`nem.exe` 自身が兼ねるなら不要。§4.2） | 1) `-InstallDir <パス>` 2) 環境変数 `AGENT_INSTALL_DIR` 3) 既定 `%USERPROFILE%\.local\bin` |
 | `nem-mcp.exe` | 同上 |
 
@@ -369,10 +373,10 @@ CLAUDE.md の全プロジェクト共通の規則（install.bat の作法・exe 
 
 ## 気になる点（ソースで見つけたもの。仕様にはしていない）
 
-1. **grep-command が絶対パスで保存されうる**: 同梱の `grep.js` は `nem.setOption("grep-command", "/opt/homebrew/bin/rg …")` で全体の値を変える。この値は既定と違うので、利用者が後で `save-options`（customize の C-c C-c）をすると custom.json に書かれ、`~/.nem` を Windows と共有すると mac のパスが入る。（`~/.cargo/bin/rg` の候補は `nem.fileExists` が `~` を展開して確かめ、値には `~` のまま入る。シェルが展開するので動く。）
+1. （2026-11-29 に直した）grep-command が絶対パスで保存されえた → `grep.js` は既定値を変えるだけになり、custom.json に書かれない（§1.4）。`~/.cargo/bin/rg` の候補は `nem.fileExists` が `~` を展開して確かめ、値には `~` のまま入る（シェルが展開するので動く。Windows のシェルでは未決 W-11）。
 2. **docs/os-integration.md が古い**: URL スキームを「`ne://open?path=...&line=` ⬜ 優先」としているが、実装は `nemac://` で済んでいる。AppleScript の行の `nem.app/Contents/MacOS/ne`・`ne.sdef` も旧い名前。
 3. （2026-11-29 に直した）`describe-coding-system` の `name` を `set-buffer-file-coding-system` が受けず、BOM を付ける手段も無かった → `coding` が name をそのまま受け、`utf-8-with-signature` で BOM を付ける（§3.6）。
 4. `revert-buffer-with-coding-system` の対話は `-dos`／`-unix` を受け付けるが、`eol` を捨てる（改行は読み直しで判定し直す）。
 5. （2026-11-29 に直した）`revert-buffer` がいまの文字コードで読み直し、判定し直さなかった → Emacs と同じく、指定して読んだ文字コードだけを覚え、ほかは判定し直す（§3.6）。
-7. **install.sh の nem-mcp の手順は失敗を見逃す**: `swift build … && rm -f … && cp …` の連なりは `set -e` の対象外なので、ビルドが失敗しても続き、最後に `OK: …/nem-mcp` と出る。
+7. （2026-11-29 に直した。66fbd44）install.sh の nem-mcp の手順が `&&` の連なりで失敗を見逃した → 手順を分け、`set -e` が効く。
 6. アプリ本体を直接起動したとき、`-NSxxx YES` のようなフラグの値がファイルとして開かれる（selftest が意図として確かめている）。

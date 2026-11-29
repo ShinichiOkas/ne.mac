@@ -220,7 +220,7 @@ nem のコマンドの引数・戻り値・設定の値は **JSON と同じ 6 �
 - 読み取り専用のバッファでも書ける（読み取り専用の印は元に戻す）。
 - 書いた後は「変更なし」（`modified = false`）にする。
 - 誤り: なし。
-- 取り消しの記録に残るか: **未決**（nem.mac は通常の削除・挿入として記録される）。
+- 取り消しの記録に残るか: 未決 W-20（nem.mac は通常の削除・挿入として記録される）。
 
 例（アニメーションの 1 コマを描く）:
 ```js
@@ -615,7 +615,7 @@ if (nem.platform === "mac") nem.defineProjectType({name: "xcode", markers: ["*.x
 
 - **同梱のファイルの置き場所（固有）**: nem.mac は `nem.app/Contents/Resources/modes/`（無ければソースの `Resources/modes/`）。nem.win はインストール先の `resources\modes\` など（推奨: 実行ファイルの隣の `modes\`）。中身のファイルは nem.mac と**同じファイル**を置く。
 - **`init.js` の場所（固有）**: nem.mac は `~/.nem/init.js`。nem.win は `%USERPROFILE%\.nem\init.js`（推奨。`~/.nem` の構成はファイルの章と揃える）。
-- 文字コード: すべて UTF-8 で読む（BOM の扱いは**未決**）。読めなければ黙って飛ばす。
+- 文字コード: すべて UTF-8 で読む（BOM の扱いは未決 W-20）。読めなければ黙って飛ばす。
 - 撮影モード（`NEM_SNAPSHOT`）では custom.json と init.js を読まない（nem.mac の検証用・**固有**）。
 - `init.js` の誤り: 同梱の誤りと同じまとめの文言に入る（`JS の読み込みで誤り: …init.js: <文言>`。**必須**。2026-11-29 に直した）。
 
@@ -800,3 +800,4 @@ nem.addHook("conf-mode-hook", "my-conf", function () { nem.setOption("tab-width"
 11. ~~**`syntax.patterns[].faces` の順**~~（2026-11-29 に直した）: 組の番号の数の順（§3.4）。
 12. ~~**custom.json の宣言前の値は型を検めない**~~（2026-11-29 に直した）: 宣言の時点で型を検め、合わなければ捨てて知らせる（§3.3）。
 13. **AD-5 界面 6（引数の宣言付きの `defineCommand`）・界面 12（時間の上限）は未実装**: architecture.md の表では予定として載っている。
+14. **§3.0 の「現状」の型の変換（JavaScriptCore の切り捨て・`String(x)`）を両版でどちらに揃えるか**は未決 W-16（platform.md §4）。それまでは、同梱のファイルは正しい型でしか呼ばない（必須）。

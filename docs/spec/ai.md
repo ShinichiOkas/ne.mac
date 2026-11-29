@@ -72,7 +72,7 @@ system（指示）と user（本文）の 2 つを送る。
 
 - 本文が無い・空なら誤り「応答に本文がありません」。本文は前後の空白・改行を取り除いて返す。
 
-HTTP の誤り（**推奨**: 文言を揃える）:
+HTTP の誤り（**必須**: 文言を揃える。誤りの文言は commands.md §0）:
 
 - 通信できない: `通信できません: <理由>`
 - 状態が 2xx でない、または本体が JSON オブジェクトでない: `HTTP <状態>: <文>`。`<文>` は `error.message` ＞ `error`（文字列）＞ 本体の先頭 300 バイト。
@@ -94,7 +94,7 @@ HTTP の誤り（**推奨**: 文言を揃える）:
 
 - Siri には文章を渡して答えを受け取る公開 API が無いので、Siri と同じ Apple Intelligence の**端末内モデル**（FoundationModels の `SystemLanguageModel.default`・`LanguageModelSession(instructions:)`）を使う（**固有**: macOS 26 以降）。
 - 使えないときの誤り: `Apple Intelligence が使えません（<理由>）`／`Apple Intelligence には macOS 26 以降が必要です`。
-- Windows（**固有**・案）: 端末内モデルの相当（Windows の端末内 AI API。Phi Silica など）が使える環境なら `apple` の位置に置く。提供元の名前を `apple` のままにするか、Windows 用の名前を足すかは**未決**。使えなければ、使えない理由を上の形の誤りで返す（コマンド `siri` の名前は揃える）。
+- Windows（**固有**・案）: 端末内モデルの相当（Windows の端末内 AI API。Phi Silica など）が使える環境なら `apple` の位置に置く。提供元の名前を `apple` のままにするか、Windows 用の名前を足すかは未決 W-18（platform.md §4）。使えなければ、使えない理由を上の形の誤りで返す（コマンド `siri` の名前は揃える）。
 
 ---
 
@@ -139,7 +139,7 @@ HTTP の誤り（**推奨**: 文言を揃える）:
 | 値 | `CredentialBlob`（UTF-8）・`Persist = CRED_PERSIST_LOCAL_MACHINE` |
 
 - **必須**: アカウント（UserName）が提供元の名前であること・探す順（保管庫 → 環境変数）・環境変数の名前。
-- **推奨**: TargetName の前置き `app.nem.win.llm`（mac のサービス名に対応する。別の前置きにするなら一か所で定める）。
+- **推奨**: TargetName は `app.nem.win.llm/<提供元>`（mac のサービス名に対応する。仕様の中の対象名はこれ 1 つに揃えた。platform.md §1・files-state.md §1.9 も同じ）。
 
 ### 2.4 秘密の扱い（必須）
 
@@ -317,7 +317,7 @@ loop:
 | ollama | 1 件ごとに `{"role":"tool","content":<結果>,"tool_name":<名前>}` |
 | openai・grok | 1 件ごとに `{"role":"tool","tool_call_id":<id>,"content":<結果>}` |
 
-- gemini（`functionDeclarations`・`functionCall`／`functionResponse`）は**未実装**。nem.win で先に作るなら、同じ往復・同じ結果の文字列の規則で作り、nem.mac に知らせる（未決）。
+- gemini（`functionDeclarations`・`functionCall`／`functionResponse`）は**未実装**。nem.win で先に作るなら、同じ往復・同じ結果の文字列の規則で作り、nem.mac に知らせる（未決。W-20 の細かいもの）。
 
 ### 5.4 ツールの実行（必須）
 
@@ -330,7 +330,7 @@ loop:
 - 引数のオブジェクトが値に変換できない（整数でない数を含むなど）ときは、そのツールを呼ばずに、結果 `ERROR: 引数が読めません（数は整数だけ）: <引数>`（is_error）を返す（**必須**。黙って `{}` にしない。モデルが言い直せるように）。
 - ツール名の変換はしない（MCP と違い、組に書いた名前をそのまま送る）。組には `[A-Za-z0-9_-]` だけの名前を入れること（**推奨**。`c++-mode` などを入れると提供元が拒む）。
 
-### 5.5 *AI* バッファの書式（推奨）
+### 5.5 *AI* バッファの書式（見出しの行と終わりの行は必須〈commands.md §0〉、そのほかの見た目は推奨）
 
 バッファ名 `*AI*`（**必須**）。markdown-mode（あれば）・読み取り専用・未変更扱い。どの窓にも出ていなければ他の窓に出す。走るたびに末尾へ足していく（前の走りは消さない）。末尾を見ている窓は末尾に追従する。
 
@@ -457,6 +457,7 @@ swift run nem-agent ~/work/demo "hello.js を作って load-file で読み込ん
 - 2026-11-29 に nem.mac で直した: `llm-select-provider` でモデルを省略（対話では空の入力）すると、既定のモデルを明示の値として書き込んでいた。いまは**省略ならモデルの設定に触れない**（**必須**）。`llm-set-model` の対話で空を入れたときも変えない（引数 `model` に空の文字列を渡したときは既定に戻す）。
 - **`*AI*` の結果欄**: 成功の前置き `→ ` の後に改行が入り、コードブロックが次の行から始まる（書式の現状として記した）。
 - 引数の変換の失敗が黙って `{}` になっていたのは、2026-11-29 に直した（ソケットも同じ）。
-- **単発（M-x llm）と ai の anthropic の要求が違う**: 単発だけ `anthropic-beta`・`fallbacks` を付ける。揃えるかは未決。
-- `nem-agent` は時間切れでも終了コード 0。自動化で使うなら区別したい（未決）。
+- **単発（M-x llm）と ai の anthropic の要求が違う**: 単発だけ `anthropic-beta`・`fallbacks` を付ける。揃えるかは未決（W-20 の細かいもの）。
+- **`M-x ai` は never を当てない**: ソケットは `call-command` の中の名前にも許可を当てるが（remote-mcp.md）、`M-x ai` は組のツールに無い名前でも `call-command` で呼べ、`save-buffers-kill-terminal`・`llm-set-api-key` などの never のコマンドにも届く。非同期のツール（`grep`・`shell-command` の待ちなど）が終わったときに書き込む対象のバッファも決めていない。どちらも未決 W-17。
+- `nem-agent` は時間切れでも終了コード 0。自動化で使うなら区別したい（未決。W-20 の細かいもの）。
 - 既定モデル（openai・gemini・grok）はソースの注記どおり未実測。

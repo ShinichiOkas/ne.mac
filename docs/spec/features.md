@@ -9,7 +9,8 @@
 ## 0. 共通の約束
 
 - **コマンド名・引数名・型・既定値・戻り値の形・キー割り当て・応答の文字（query-replace の y/n/! など）は必須**。引数の一覧と型は `generated/commands.md` を正とする。
-- **バッファの中の書式（一覧の桁・見出しの文言）とエコー領域の文言は推奨**。ただし、ほかの機能が読む書式（`*compilation*` のエラーの行、Dired の名前の桁など）は必須と書いたところだけ必須。
+- **文言の扱い（必須／比べない）**: 台本に入る文言——コマンドの戻り値の文字列（`ok: …` など）・`buffer-lines`／`search-lines` の書式・`describe-command` の文・`*grep*`／`*compilation*`／`*AI*` の見出しと終わりの行・エコーの文言（誤りの文言を含む）——は**必須**（一字一句そろえる）。AI や外のエージェントが読む面だからである。それ以外の doc・説明・プロンプトの言い回しは比べない（揃えるのが望ましいが、互換の条件にしない）。この規則は commands.md §0・conformance.md §2 と同じ。
+- バッファの中の一覧の桁・並び（Dired・`*Buffer List*`・`*Completions*` など）は、この章で必須と書いたものは必須、そのほかの見た目（空白の量・強調）は推奨。
 - **位置の単位は文字**（必須）。nem.mac のバッファは「文字」＝ Swift の `Character`（拡張書記素クラスタ）の列で、ポイント・領域・`goto-char` の位置、行の中の桁（`column`）はすべてこの文字の番号（0 始まり。行・桁は人向けの引数では 1 始まり）。UTF-16 の位置ではない。正規表現の照合は内部で UTF-16 に写して行い、結果を文字の番号に戻す（参考）。
 - 正規表現は **ICU の書き方**（NSRegularExpression。§12）。
 - 「special-mode」の子のバッファ（一覧・表示）は読み取り専用で、`q` 閉じる（`quit-window`）・`g` 読み直す（`revert-buffer`）・`SPC`／`DEL` 頁を送る・戻す・`<`／`>` 先頭・末尾・`h` モードの説明（**必須**。モードで上書きしてよい）。
@@ -30,7 +31,7 @@
 
 **バッファ名**: ディレクトリの最後の名前＋`/`（例 `src/`）。ルートは `/`。重なれば `src/<2>`。
 
-**書式**（名前の桁は必須、ほかは推奨）
+**書式**（名前の桁・項目の並び・見出しは必須、権限・大きさ・時刻の見た目は推奨）
 ```
   ~/work/ne.mac:
   drwxr-xr-x      384  2026-11-29 10:12  ../
@@ -45,9 +46,9 @@ D -rw-r--r--      812  2026-11-28 21:40  old.txt
 - 種類: `d`（ディレクトリ）・`l`（シンボリックリンク）・`-`（そのほか）。権限は POSIX の `rwxrwxrwx`（無いビットは `-`）。
 - 大きさ: 1024 未満はバイト数そのまま。以上は 1024 で割って `K`・`M`・`G`・`T`。値が 10 未満なら小数 1 桁（`2.0K`）、以上は整数（`12K`）。
 - 時刻はファイルの変更時刻（地方時）。
-- 項目: 先頭に必ず `..`。続いて `.` 以外のすべての項目（ドットで始まる隠しファイルも出す）。並びは既定で **名前順**（Finder と同じ自然順: 数字を数として比べ、大小を区別しない比較）、`s` で **日付順（新しい順）**。`..` は常に先頭。
+- 項目: 先頭に必ず `..`。続いて `.` 以外のすべての項目（ドットで始まる隠しファイルも出す）。並びは既定で **名前順**（Finder と同じ自然順: 数字を数として比べ、大小を区別しない比較）、`s` で **日付順（新しい順）**。`..` は常に先頭（並びは**必須**。`dired-list` の `entries` の順と、AI が行で指す位置が両版で同じになるように）。
 - ポイントは作った直後は 2 行目の項目（`..` の次）の名前の頭。読み直し・並べ替えではポイントの行の名前を保つ。
-- **固有（Windows の案）**: 権限の 9 字は POSIX が無いので、読み取り専用なら `r-xr-xr-x` 相当、ほかは `rwxrwxrwx` 相当を出すか、属性（`a`・`h`・`r`・`s`）を出すかは**未決**。ただし「41 桁目から名前」は守る。自然順は `StrCmpLogicalW` を推す。
+- **固有（Windows の案）**: 権限の 9 字の出し方と自然順の比べ方は未決 W-19（platform.md §4）。どちらにしても「41 桁目から名前」は守る。
 
 **モードのキー**（`dired-mode`。親 `special-mode`。必須）
 | キー | コマンド | 振る舞い |
@@ -106,32 +107,33 @@ D -rw-r--r--      812  2026-11-28 21:40  old.txt
 3. コマンド = 根で覚えているコマンド（`compile-commands.json`）＞ 種類の `command(根)` ＞ `make`。プロジェクト無しなら、バッファのディレクトリで覚えているコマンド ＞ `make`、場所はバッファのディレクトリ。
 4. 対話（M-x compile）では「`Compile command: `」に既定を入れて尋ねる（履歴 `compile`）。場所は手順 2・3 の場所。
 
-**プロジェクトの種類**（同梱の `Resources/modes/project-types.js`。表は JS・**推奨**で同じ表を持つ）
+**プロジェクトの種類**（同梱の `Resources/modes/project-types.js`。**必須**: 両版とも同梱のこのファイルをそのまま読むので、種類の名前・目印・コマンド・登録の順は同じになる。OS で違うものはファイルの中で `nem.platform` で分けてある）
 ```js
 nem.defineProjectType({name: "swift",  markers: ["Package.swift"], command: "swift build"});
-nem.defineProjectType({name: "xcode",  markers: ["*.xcworkspace", "*.xcodeproj"], command: "xcodebuild"});
+if (nem.platform === "mac") nem.defineProjectType({name: "xcode",  markers: ["*.xcworkspace", "*.xcodeproj"], command: "xcodebuild"});
 nem.defineProjectType({name: "cargo",  markers: ["Cargo.toml"], command: "cargo build"});
 nem.defineProjectType({name: "go",     markers: ["go.mod"], command: "go build ./..."});
 nem.defineProjectType({name: "node",   markers: ["package.json"], command: function (root) {
   // package.json の scripts.build があれば <runner> build、無く scripts.test があれば <runner> test、どちらも無ければ npm install。
   // runner: pnpm-lock.yaml があれば "pnpm"、yarn.lock があれば "yarn"、ほかは "npm run"。package.json が読めなければ "npm run build"
 }});
-nem.defineProjectType({name: "gradle", markers: ["gradlew"], command: "./gradlew build"});
+if (nem.platform === "win") nem.defineProjectType({name: "gradle", markers: ["gradlew.bat"], command: "gradlew.bat build"});
+else nem.defineProjectType({name: "gradle", markers: ["gradlew"], command: "./gradlew build"});
 nem.defineProjectType({name: "cmake",  markers: ["CMakeLists.txt"], command: "cmake -S . -B build && cmake --build build"});
 nem.defineProjectType({name: "make",   markers: ["Makefile", "makefile", "GNUmakefile"], command: "make"});
 ```
-- `nem.defineProjectType({name, markers, command})`: `command` は文字列か関数（根を受けて文字列か `null`）。**同じ name を登録し直すと置き換え、順番は末尾に移る**（事実。優先順位が変わる）。利用者は `~/.nem/init.js` で足す。
-- **固有**: `xcode` は macOS だけの種類。nem.win では `*.sln`（`msbuild`／`dotnet build`）などを足すのを推す（案）。`./gradlew` は Windows では `gradlew.bat`。**未決**。
+- `nem.defineProjectType({name, markers, command})`: `command` は文字列か関数（根を受けて文字列か `null`）。**同じ name を登録し直すと、同じ位置で置き換える**（順番＝優先順位は変わらない。2026-11-29 に直した。以前は末尾に移った）。新しい name は末尾に足す。利用者は `~/.nem/init.js` で足す（js-api.md §3.7）。
+- `xcode` は mac でだけ登録する（`nem.platform === "mac"`）。`gradle` は Windows では目印 `gradlew.bat`・コマンド `gradlew.bat build`、ほかでは `gradlew`・`./gradlew build`。nem.win で足す種類（`*.sln` → `msbuild`／`dotnet build` など）は、同梱のファイルに `nem.platform === "win"` の分岐として足し、nem.mac と同じファイルを保つ（案）。
 
 **走らせ方**（必須の部分と固有の部分）
 - 裏で走らせ、出力を少しずつバッファの末尾に足す（行がそろった分ずつ）。走っている間も編集できる（**必須**）。同じバッファで走っているものがあれば止めてから始める。
-- **固有**: macOS は `$SHELL -l -c <command>`（`$SHELL` が無ければ `/bin/zsh`）。環境に `TERM=dumb`・`NO_COLOR=1`・`CLICOLOR=0` を足す。標準入力は空、標準出力と標準エラーは混ぜる。Windows の案: `cmd.exe /d /s /c` か `pwsh -NoProfile -Command`（**未決**）、同じ環境変数を足す。
+- **固有**: macOS は `$SHELL -l -c <command>`（`$SHELL` が無ければ `/bin/zsh`）。環境に `TERM=dumb`・`NO_COLOR=1`・`CLICOLOR=0` を足す。標準入力は空、標準出力と標準エラーは混ぜる。Windows のシェル・引用・出力の文字コードは未決 W-11（platform.md §4。推奨は `cmd.exe /d /s /c`）。同じ環境変数を足す。
 - 出力は `shell-command` と同じ読み方（§4。UTF-8 → CP932 の判定、どちらでもなければ UTF-8 として読めないバイトを置換文字に、`CR LF` → `LF`）で、行のそろった分ずつ読む（**必須**。2026-11-29 に直した。以前は UTF-8 固定）。ESC の色の列（`ESC [ 数字;… 文字`）は取り除く。
 - 窓に出ていなければ別の窓に出す。末尾にポイントがある窓は出力を追う。
 
 **バッファ名**: `*compilation*`（必須）。
 
-**書式**（推奨。`directory:` の行と結果の行は人と AI が読む）
+**書式**（見出しの行・終わりの行・エコーは**必須**〈§0 の文言の扱い〉。人と AI が読む）
 ```
 -*- compilation; directory: ~/work/ne.mac -*-
 Compilation started at 2026-11-29 10:20:01
@@ -151,7 +153,7 @@ Compilation exited abnormally with code 1 at 2026-11-29 10:20:07, duration 5.8 s
 - 行ごとに当てる（ICU、`^` は行頭）。群 1 = ファイル、群 2 = 行、群 3 = 桁（無ければ 1）。`-->` は rustc の形。
 - **ファイルが実在し、ディレクトリでないときだけ** エラーの行とみなす。相対パスはバッファの `directory`（走らせた場所）から解く。
 - 行・桁は 1 始まり。桁は文字の数で、行末を超えれば行末。
-- **固有**: Windows のパス（`C:\src\a.c:12:5`）は群 1 の `[^:\n]` がドライブの `:` で切れるので一致しない。MSVC の形 `a.c(12,5): error` も一致しない。nem.win では正規表現を広げる必要がある（**未決**）。
+- Windows のパス（`C:\src\a.c:12:5`）は群 1 の `[^:\n]` がドライブの `:` で切れるので一致しない。MSVC の形 `a.c(12,5): error` も一致しない。この正規表現を両版で広げるかは未決 W-12（platform.md §4）。広げるまでは両版ともこの正規表現のまま（**必須**）。
 
 **next-error の規則**（必須）
 - 対象のバッファは、最後に compile か grep を走らせた（または `compile-goto-error` を使った）バッファ。無ければ誤り「`No compilation or grep buffer`」。
@@ -180,13 +182,13 @@ Compilation exited abnormally with code 1 at 2026-11-29 10:20:07, duration 5.8 s
   - 戻り値（string）: 結果の行を `limit` 行まで改行でつなぎ、超えたら `…ほか N 件`、最後に `（N 件）`。0 件なら `（見つかりません）`。
   - 時間切れ: 止めるまでに出た結果で上と同じ戻り値を作り、末尾に `\n（時間切れ: N 秒で止めました。途中までの結果。shell-command-timeout で延ばせます）` を足す（誤りにはしない）。エコー「`Grep timed out（N 秒で止めました）`」。
   - 時間切れでなく終了コードが 2 以上なら誤り「`grep が失敗しました（終了コード N）: <出力の先頭 300 字>`」。
-  - シェルの引用は `'…'`、中の `'` は `'\''`（**固有**。Windows のシェルでは別の規則＝**未決**）。
+  - シェルの引用は `'…'`、中の `'` は `'\''`（**固有**。Windows のシェルの引用は未決 W-11）。
 
-**設定項目**: `grep-command`（既定 `grep -rnHI --exclude-dir=.git -e`）。後ろに探す語と場所が付く前提の文字列。同梱の `grep.js` は、`grep-command` が既定のままで、ripgrep が `/opt/homebrew/bin/rg`・`/usr/local/bin/rg`・`~/.cargo/bin/rg` のどれかにあれば、`<rgのパス> -n --no-heading --color=never -e` に変える（**固有**。Windows では `rg.exe` の場所を探す案）。
+**設定項目**: `grep-command`（コアの宣言の既定 `grep -rnHI --exclude-dir=.git -e`）。後ろに探す語と場所が付く前提の文字列。同梱の `grep.js` は、ripgrep が `/opt/homebrew/bin/rg`・`/usr/local/bin/rg`・`~/.cargo/bin/rg`（Windows は `C:/ProgramData/chocolatey/bin/rg.exe`。`nem.platform` で分ける）のどれかにあれば、`grep-command` を**同じ宣言で既定値だけ** `<rgのパス> -n --no-heading --color=never -e` に変えて宣言し直す（2026-11-29 に直した。以前は全体の値を変えた）。全体の値ではないので、`save-options`・customize で custom.json に書かれず、利用者の値（custom.json・`set-option`・init.js）がいつも勝つ。registry.json はコアの宣言の既定のまま出す（nem-spec）。Windows の既定の grep は未決 W-5。
 
 **バッファ名**: `*grep*`。
 
-**書式**（推奨）
+**書式**（見出しの行・終わりの行・戻り値・エコーは**必須**〈§0〉）
 ```
 -*- grep; directory: ~/work/ne.mac -*-
 Grep started at 2026-11-29 10:30:00
@@ -221,7 +223,7 @@ Grep finished with 1 match found at 2026-11-29 10:30:00
 - `command` は前後の空白を除く。空なら誤り「`コマンドが空です`」。対話の問い「`Shell command: `」「`Shell command on region: `」（履歴 `shell-command`）。
 - **末尾が `&`**（`shell-command` だけ）: `&` を除いたコマンドを**端末のバッファ** `*Async Shell Command*` で裏で走らせる（AD-4 の端末）。
 - それ以外は**終わるまで待つ**。待つ上限は設定項目 `shell-command-timeout`（秒、既定 30、1 未満は 1）。過ぎたら止め、エコー「`Shell command timed out（N 秒で止めました）`」。止めたかどうかは戻り値の `timedOut`（boolean）に入る（2026-11-29 に足した。止めたときの `output` はそれまでの出力、`status` は止めた後の終了コード）。
-- 走らせ方（**固有**）: macOS は `$SHELL -l -c <command>`（無ければ `/bin/zsh`）、いまのバッファのディレクトリで。環境に `TERM=dumb` を足し、`LANG` が無ければ `ja_JP.UTF-8`。標準出力と標準エラーは混ぜる。`shell-command-on-region` は領域の文字列を UTF-8 で標準入力に渡す（それ以外は標準入力は空）。Windows の案は compile と同じ（**未決**）。
+- 走らせ方（**固有**）: macOS は `$SHELL -l -c <command>`（無ければ `/bin/zsh`）、いまのバッファのディレクトリで。環境に `TERM=dumb` を足し、`LANG` が無ければ `ja_JP.UTF-8`。標準出力と標準エラーは混ぜる。`shell-command-on-region` は領域の文字列を UTF-8 で標準入力に渡す（それ以外は標準入力は空）。Windows は compile・末尾 `&`・端末と一緒に未決 W-11（platform.md §4）。
 - 出力の読み方（必須）: ファイルと同じ判定（UTF-8 → CP932、`CR LF` → `LF`。files-state.md §3.2）。どちらでも読めなければ UTF-8 として読み、読めないバイトは置換文字。compile・grep の出力も同じ読み方（2026-11-29 に揃えた）。`output` はその文字列（末尾の改行を含む）。`status` は終了コード。
 
 **出力の行き先**（必須）
@@ -374,13 +376,14 @@ M-x name-last-kbd-macro で名前を付けるとコマンドになる。
 | `DEL`・`n` | 飛ばして次へ | `n` |
 | `!` | 残りをすべて置き換えて終わる | `!` |
 | `.` | 置き換えて終わる | `.` |
-| `^` | 一つ前の一致へ戻る（戻れなければ鳴らす） | `^` |
+| `^` | 一つ前に通った一致の頭へ戻り、そこから探し直す（置き換えは元に戻さない。置き換えた所はふつう飛び越えて次の一致になる）。戻れなければ鳴らし、`answers` に積まない | `^` |
 | `RET`・`q` | 終わる | `q` |
 | `C-g` | やめる（記録しない・「`Quit`」） | — |
 | `?` | 応答の一覧をエコーに出す | — |
 
 - そのほかの 1 文字は鳴らして無視する。そのほかのキー（修飾付きなど）は置換を終えてから、そのキーを普通に処理する。
-- エコー: 「`Query replacing [regexp ]<from> with <to>: (? for help)`」、終わりに「`Replaced N occurrence(s)`」（1 なら単数）。最初の一致が無ければ「`Replaced 0 occurrences`」。ポイントは一致の末尾に置く。
+- エコー: 「`Query replacing [regexp ]<from> with <to>: (? for help)`」、終わりに「`Replaced N occurrence(s)`」（1 なら単数）。最初の一致が無ければ「`Replaced 0 occurrences`」。
+- 終えた後のポイント（必須）: `!`・`.`・`,` で終えたら最後に置き換えた所の後ろ。`q`・`RET` で終えたらいまの一致の後ろ（始めた位置には戻らない）。応答が尽きて終えたときは、その時点の一致の後ろ。最後の一致を `y` で置き換えて一致が尽きたときは、目印の規則（concepts.md §3.5）で置き換えた文字列の頭になる（nem.mac の現状。Emacs は後ろ。W-16）。
 - 対話で終えたら、`{name: "query-replace"|"query-replace-regexp", args: {from, to, answers: "<記録した文字の列>"}}` として記録の口へ流す（マクロ・AD-2）。
 - 読み取り専用のバッファでは尋ねる前に誤り `Buffer is read-only: <名前>`。対話の始まりはコマンドの共通の手順を通り（取り消しの区切り）、対話の全体が 1 回の `undo` で戻る（commands.md §6.1。2026-11-29 に直した）。
 - 構造化の呼び出し: `answers` の文字を順に流す。尽きて置換が続いていれば、そこで終える（残りは置き換えない）。
@@ -413,6 +416,7 @@ M-x name-last-kbd-macro で名前を付けるとコマンドになる。
 | そのほかのキー | 検索を終えてから、そのキーを普通に処理する |
 
 - 前へ探すときポイントは一致の末尾、後ろへは一致の頭。
+- 重なる一致（必須）: 後ろへの文字列の検索は、一致の終わりがポイント以下のものだけを探す（ポイントをまたぐ一致は採らない）。`C-r` を続けると、いまの一致の終わりの 1 つ前から探すので、重なる一致も 1 つずつ見つける。正規表現の後ろへの検索は、バッファの頭から重ならない一致を並べ、頭がポイントより前の最後のものを採る（頭がポイントより前なら、ポイントをまたぐ一致も採る。頭から並べた列に入らない重なる一致は見つけない）。
 - 見つからないとき（失敗）は鳴らし、ポイントは動かさない。
 - 終えたとき、ポイントが始めた位置から動いていれば、始めた位置にマークを置く（「`Mark saved where search started`」）。
 - エコー: 「`[Failing ][Regexp ]I-search[ backward]: <語>[ [incomplete input]]`」。正規表現が書きかけで読めないときは `[incomplete input]` を付け、ポイントは動かさない。
@@ -420,7 +424,7 @@ M-x name-last-kbd-macro で名前を付けるとコマンドになる。
 
 **大小の区別**（必須）: 検索語に**大文字が 1 つも無ければ**大小を区別しない（Unicode の小文字化で比べる）。1 つでもあれば区別する。照合の単位は文字（書記素）。
 
-**search-forward 系の振る舞い**（必須）: `count` 個目の一致へ。前へは一致の末尾、後ろへは一致の頭へ移る。`search-*`・`re-search-*` は、対話で呼んだとき（キー・M-x・マクロの再生）だけ移る前の位置にマークを置く。構造化の呼び出し（外の口・JS）では置かない（2026-11-29 に直した。以前は `search-*` だけがいつも置いた）。`count` が負なら逆向きに探し、0 なら動かない。見つからなければ誤り「`Search failed: "<語>"`」、空の語は「`検索する文字列が空です`」。`re-search-forward` は空の一致で止まらないように 1 文字進める。
+**search-forward 系の振る舞い**（必須）: `count` 個目の一致へ。前へは一致の末尾、後ろへは一致の頭へ移る。`search-*`・`re-search-*` は、対話で呼んだとき（キー・M-x・マクロの再生）だけ移る前の位置にマークを置く。構造化の呼び出し（外の口・JS）では置かない（2026-11-29 に直した。以前は `search-*` だけがいつも置いた）。`count` が負なら逆向きに探し、0 なら動かない。見つからなければ誤り「`Search failed: "<語>"`」、空の語は「`検索する文字列が空です`」。空の一致（`x*` など）: `re-search-forward` は一致がポイントにちょうど空なら 1 文字進めて探し直す。`re-search-backward` はポイントの 1 つ前の空の一致へ移る。戻り値は移った後のポイント。
 
 **バッファ名**: なし。 **書式**: なし。 **モードのキー**: 上の表（検索の最中だけ）。
 
@@ -564,8 +568,8 @@ isearch・`search-forward` 系・`query-replace`・正規表現（`re-search-*`�
 
 **振る舞い**（必須）
 - `describe-key`／`describe-key-briefly`: 次に打つキー列を読む（前置キーなら続きを待ち、エコーに `… C-x-` と出す。`C-g` ならやめる）。打鍵の引き方は `handleKey` と同じ（ESC を Meta に畳む・ミニバッファ → 端末 → マイナー → メジャー〈子→親〉→ 全体。keys.md §8.2。2026-11-29 に直した）。割り当てが無い 1 文字の普通の文字は `self-insert-command`。結果: エコー「`<キー> runs the command <名前>`」か「`<キー> is undefined`」。`describe-key` は加えて `describe-command` の内容を `*Help*` に出す。
-- `where-is`（引数 `name`）: 戻り値はキー列（例 `"C-x C-f"`）か `null`。引く順はメジャーモードの連なり（子→親）→ 全体。複数あれば 1 つだけ。エコー「`<名前> is on <キー>`」か「`<名前> is not on any key`」。無いコマンドは誤り「`<名前> は定義されていません`」。
-- `describe-command`（引数 `name`）: `*Help*` に、名前（未実装なら `（未実装）`）・説明・`キー:`・`引数:`（`名前 (型[, 省略可 既定 <JSON>]) — 説明`）・`戻り値:`・`マクロに記録: する／しない`・`ツール定義:`（ツールの JSON）。
+- `where-is`（引数 `name`）: 戻り値はキー列（例 `"C-x C-f"`）か `null`。引く順はメジャーモードの連なり（子→親）→ 全体で、最初の 1 つ（キーマップの中はキー名の文字の順。マイナー・ミニバッファ・端末は見ない。commands.md §11.5）。エコー「`<名前> is on <キー>`」か「`<名前> is not on any key`」。無いコマンドは誤り「`<名前> は定義されていません`」。
+- `describe-command`（引数 `name`）: 説明の文（string）を返す。対話で呼んだとき（`<f1> x`・M-x・マクロの再生）だけ同じ文を `*Help*` にも出し、外の口・JS からは窓を変えない。文の書式（文法）は commands.md §11.4（必須）。
 - `describe-option`（引数 `name`）: `*Help*` に `<名前>  (<型>・<全体|バッファごと>・<群>)`・`値:`・`既定値:`・説明・変え方。
 - `apropos-command`（引数 `pattern`。ICU の正規表現、§11 の大小の規則）: **実装済みの**コマンドのうち、名前か説明に一致するものを名前順に `*Apropos*` に並べ（各 `名前  (キー)` と説明の 1 行目）、名前の配列を返す。
 - `describe-bindings`: `*Help*` にマイナーモード → メジャーモードの連なり（子→親）→ 全体の順で、キーとコマンドの一覧。
@@ -574,7 +578,7 @@ isearch・`search-forward` 系・`query-replace`・正規表現（`re-search-*`�
 
 **バッファ名**: `*Help*`・`*Apropos*`（`help-mode`。親 `special-mode`。別の窓に出す）。
 
-**書式**: 推奨（上の項目の並び）。
+**書式**: 推奨（上の項目の並び）。ただし `describe-command` の文（`*Help*` に出すものと戻り値）は必須（commands.md §11.4）。
 
 **モードのキー**: `help-mode` は special-mode のキーだけ。
 
@@ -710,7 +714,7 @@ C-x は Ctrl を押しながら x、M-x は Option を押しながら x（また
 - `describe-bindings` — 今効くキーの一覧
 - `help-with-tutorial` — この一覧
 
-- **固有**: `siri`（Apple Intelligence）は macOS だけ。nem.win での相当物（端末内のモデル）は**未決**。
+- **固有**: `siri`（Apple Intelligence）は macOS だけ。nem.win での相当物（端末内のモデル）は未決 W-7・W-18。
 
 **保存する状態**: なし。
 
@@ -885,7 +889,7 @@ main.swift: 9-11 行目 / 全 340 行
 
 **`search-lines`**（必須）: 引数 `regexp`（ICU、§11）・`limit`（既定 100）。行ごとに照合し、合う行を `<行番号>| <本文>` で `limit` 件まで、超えたら `…ほか N 件`、最後に `（N 件 / 全 M 行）`。0 件は `（合う行はありません。全 M 行）`。
 
-**`apply-patch`**（必須）: 引数 `patch`（unified diff）。戻り値 `ok: <塊の説明>, …（全 N 行）`（塊の説明は `<当てた行> 行目: -<消した行数> +<足した行数>`）。エコー「`パッチを当てました: …`」。
+**`apply-patch`**（必須）: 引数 `patch`（unified diff）。戻り値 `ok: <塊の説明>, …（全 N 行）`。塊の説明は `<行> 行目: -<n> +<m>` で、`<行>` は当たった位置の**元の（当てる前の）バッファでの** 1 始まりの行、`<n>` は塊の**元の行の数（文脈＋消す行）**、`<m>` は**新しい行の数（文脈＋足す行）**、N は当てた後の行数（concepts.md §13.2。台本 08・15）。例: 文脈 2 行・消す 1 行・足す 1 行の塊は `-3 +3`。エコー「`パッチを当てました: …`」（塊の説明を `、` でつなぐ）。
 - **読み方**:
   - `@@ -<旧の頭>[,<数>] +<新の頭>[,<数>] @@` で塊が始まる。旧の頭の行番号は**目安**。数（省略は 1）は塊の終わりの見分けにだけ使う（下）。
   - **ファイルの見出しは塊の外でだけ飛ばす**: 最初の `@@` より前の行（`diff`・`---`・`+++`・`index` など）は飛ばす。
@@ -915,7 +919,7 @@ main.swift: 9-11 行目 / 全 340 行
  }
 ```
 
-**`replace-text`**（必須）: 引数 `old`（複数行可）・`new`・`all`（既定 false）。`old` と**文字単位で完全に一致**する所を頭から重ならないように数える。0 か所は誤り「`old に合う所がありません（空白・字下げまで同じに。buffer-lines で今の中身を確かめる）`」。2 か所以上で `all` が偽なら書き換えず誤り「`old に合う所が N か所あります（3 行目・9 行目…）。前後の行を含めて 1 か所に絞るか、all: true`」（行は 10 個まで）。置き換えたら `ok: N か所（3 行目…）`。1 回の取り消しで戻せる。空の `old` は誤り。
+**`replace-text`**（必須）: 引数 `old`（複数行可）・`new`・`all`（既定 false）。`old` と**文字単位で完全に一致**する所を頭から重ならないように数える。0 か所は誤り「`old に合う所がありません（空白・字下げまで同じに。buffer-lines で今の中身を確かめる）`」。2 か所以上で `all` が偽なら書き換えず誤り「`old に合う所が N か所あります（3 行目・9 行目…）。前後の行を含めて 1 か所に絞るか、all: true`」（行は 10 個まで）。置き換えたら `ok: N か所（3 行目・…）`（行は置き換えた後のバッファで引く。`all` で改行の数が変わるとずれるバグがある＝concepts.md §14 の 10）。1 回の取り消しで戻せる。空の `old` は誤り「`old が空です`」。当てた後のポイントは目印の規則（concepts.md §13.2）。
 
 **`create-file`**（必須）: 引数 `path`・`text`。`find-file` と同じ規則で開き（無ければ新しいバッファ）、中身を `text` で置き換えて保存し、そのバッファに切り替える。文字コードは既存のファイルならその coding、新しいファイルは UTF-8・LF。戻り値 `ok: N 行を <パス> に保存`。
 
@@ -936,4 +940,4 @@ main.swift: 9-11 行目 / 全 340 行
 残るもの:
 
 1. **`<f3>` が Emacs と違う**（Emacs は記録中でなければ記録開始、記録中は「カウンタを入れる」。nem は記録の開始と終了の切り替え）。
-2. **`defineProjectType` で同じ名前を置き換えると優先順位が末尾に移る**（init.js で同梱の種類を直すと、ほかの種類より後ろに回る）。
+2. ~~`defineProjectType` で同じ名前を置き換えると優先順位が末尾に移る~~ → 2026-11-29 に直した（同じ位置で置き換える。§2）。

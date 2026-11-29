@@ -5,7 +5,7 @@ nem.mac と nem.win が仕様を揃えているかは、目で比べず**機械�
 | 段 | 確かめること | 道具 | 規範 |
 |---|---|---|---|
 | 1. 登録簿の突き合わせ | 名前と形: コマンド・引数・設定項目・モード・キー・顔・外から呼べる集合 | `registry.json` ＋ `scripts/spec-diff.py` | **必須** |
-| 2. 振る舞いの台本 | 振る舞い: 位置の単位・kill と yank・取り消し・前置引数・引数の検査・検索と置換・部分編集・文字コードと改行・バッファ名・窓・設定とモード・マクロ・レジスタ | `docs/spec/conformance/*.json` ＋ 各版の台本の実行器 | **必須** |
+| 2. 振る舞いの台本 | 振る舞い: 位置の単位・kill と yank・取り消し・前置引数・引数の検査・検索と置換・部分編集・文字コードと改行・バッファ名・窓・設定とモード・マクロ・レジスタ・外部操作の口・JS の API・キー | `docs/spec/conformance/*.json` ＋ 各版の台本の実行器 | **必須** |
 
 どちらも、nem.mac の側がいつも基準を通っている状態に保つ。
 
@@ -25,10 +25,11 @@ nem.win は CI でこの 2 つを回す。
   "commands": [{
     "name": "buffer-lines",
     "doc": "…", "returns": "…",           // 文言は比べない
+    "returnType": "integer",               // 戻り値の型（比べる。下）
     "params": [{"name": "start", "type": "integer", "doc": "…", "required": false, "default": 1}],
     "implemented": true,                   // false なら「未実装: 名前」と答える骨格
     "recordable": false,                   // キーボードマクロに記録するか
-    "interactive": true,                   // 対話で引数を集めるか（参考）
+    "interactive": true,                   // 対話で引数を集めるか（参考。spec-diff は比べない）
     "remote": "read",                      // read: 既定で外から呼べる / write: remote-allow-write のとき / never
     "keys": ["C-x C-f", "q (special-mode)"] // 参考（キーの比較は keymaps で行う）
   }],
@@ -44,6 +45,9 @@ nem.win は CI でこの 2 つを回す。
 ```
 
 - 型の名前は `integer`・`string`・`boolean`・`array`・`object`・`any`。JSON Schema の名前と同じにしてある。
+- `returnType` は戻り値の型。上の型の名前と `null` を `|` でつなぐ（例 `"string|null"`・`"object|string"`）。nem.mac は表（`Editor.returnTypes`）で決め、表に無いコマンドは `returns` が空なら `null`、あれば `any`（commands.md §11.0）。
+- `remote.never` は**登録されたコマンドのうち**外から呼ばせないものだけ（`ui-key-event` など登録されていない名前は出さない）。
+- JSON の書き方（空白・鍵の順・非 ASCII）は commands.md §3.3 の正規形。
 - **nem.win は同じ形の registry.json を出す道具を持つ**（必須）。
   - 出し方（実行ファイルのオプション・テスト用の実行器など）は固有。
   - 中身は、nem.win を画面なしで組み立て、同梱の JS を読み込んだ後の登録簿にする。
@@ -55,23 +59,27 @@ nem.win は CI でこの 2 つを回す。
 python3 scripts/spec-diff.py docs/spec/generated/registry.json <nem.win が出した registry.json> --allow allow-win.json
 ```
 
-**MUST**（食い違うと終了コード 1）になるもの:
+**MUST**（食い違うと終了コード 1）になるもの（`scripts/spec-diff.py` の冒頭の説明が正。ここはその写し）:
 
-- コマンドの欠け
-- 引数の名前・型・必須・既定値の違い
-- `recordable`・`remote` の違い
-- 設定項目の型・既定値・範囲の違い
-- メジャーモードの親・ファイル名の規則の違い
-- キー割り当ての違い
-- 顔の欠け
-- 外から呼べる集合の違い
+| 対象 | 比べる鍵 |
+|---|---|
+| コマンド | 欠け・引数の名前／`type`／`required`／`default`・比べる側にだけある**必須の**引数・`recordable`・`remote`・`returnType` |
+| 設定項目 | 欠け・`type`・`default`・`scope`（範囲＝`global`／`buffer`） |
+| メジャーモード | 欠け・`parent`・`readOnly`・`indent`／`syntax`／`preview` の有無・`optionDefaults`・`electricChars`・`filePatterns`（順は問わない） |
+| マイナーモード | 欠け・`global`・`derived` |
+| キー割り当て | 全体・ミニバッファ・端末・各モードの `キー → コマンド` |
+| 顔 | 欠け・`style`（見た目） |
+| フック | 欠け |
+| 外から呼べる集合 | `remote.read`・`remote.never`（登録されたものだけ） |
+
+比べないもの: `doc`・`returns`（説明の文言）・`lighter`・`interactive`・`keys`（コマンドの側の参考の列。キーは keymaps で比べる）・`group`。
 
 **info**（報告するだけ）になるもの:
 
 - 比べる側にだけあるもの（拡張は許す）
 - 比べる側で未実装のもの
 
-基準の側で未実装のものは比べない。説明文・表示名・戻り値の説明の言い回しは比べない。
+基準の側で未実装のものは比べない。
 
 ### 意図して違えるもの（allow）
 
@@ -117,8 +125,9 @@ allow は「未実装で困っている」逃げ道にしない。未実装の�
 
 1. **始まりの状態**
    - 台本ごとに、新しいエディタを組み立てる。
-   - 同梱の JS を読み込み、AI のコマンドも登録する。利用者の `~/.nem` は読まない。
-   - 空の一時ディレクトリを作り、`setup.files` を置いてから `cd` でそこへ移る。
+   - 同梱の JS を読み込み、AI のコマンドも登録する。
+   - **隔離する**（2026-11-29）: 状態の置き場（stateDirectory）を与えない（`~/.nem` を読みも書きもしない。macros.json・history.json・custom.json・compile-commands.json に触れない）。クリップボードは OS のものでなくメモリ上のもの（空から始まる）にする。AI の鍵の環境変数 `ANTHROPIC_API_KEY`・`OPENAI_API_KEY`・`GEMINI_API_KEY`・`GOOGLE_API_KEY`・`XAI_API_KEY`・`OLLAMA_HOST` を消してから始める（利用者の環境で結果が変わらないように）。
+   - 空の一時ディレクトリを作り、`setup.files` を置いてから `cd` でそこへ移る。一時ディレクトリの**最後の名前は台本の名前**（拡張子なし。例 `19-keys`）にする（Dired のバッファ名などが両版で同じになるように）。
    - いまのバッファは `*scratch*` で、中身を空、point を 0 にしておく。
 2. **`setup.files`**: 値が `base64:` で始まれば、残りをバイト列として書く。ほかは UTF-8 の文字列として書く。サブディレクトリも作る。
 3. **段の種類**
@@ -126,14 +135,16 @@ allow は「未実装で困っている」逃げ道にしない。未実装の�
    - `{"keys": "C-x C-f"}`: キー列を 1 つずつ流す（`feedKeys`）。キーの書き方は keys.md。
    - `{"call": name, "args": {...}}`: 構造化して呼ぶ（`call`。対話しない）。
    - `{"readFile": path}`: 一時ディレクトリからの相対パスのファイルを読み、中身を base64 にして `expect` と比べる。
+   - `{"remote": {…}}`: 外部操作の口の 1 行（remote-mcp.md の要求のオブジェクト。例 `{"id": 1, "command": "point"}`）を、ソケットを通さずに口の処理（nem.mac は `RemoteServer.handle`）へ直接渡す。`expect` は**応答のオブジェクトを丸ごと**（`id`・`ok`・`result`・`error` など）比べる。許可（`remote-allow-write`）は台本の中で `set-option` で変える。
 4. **判定**
-   - `"error": true` のとき: 誤りになれば合格。誤りの文言は比べない。
-   - `"expect"` のとき: 戻り値を JSON の値として比べる。オブジェクトのキーの順は問わない。数は整数として比べる。
+   - `"error": true` のとき: 誤りになれば合格。誤りの文言は比べない（文言そのものは必須。§2 の「文言の扱い」。比べ方は今後足す）。
+   - `"expect"` の鍵があるとき: 戻り値を JSON の値として比べる。オブジェクトのキーの順は問わない。数は整数として比べる。**`"expect": null` は「null を返すこと」**の意味（記録していない段は `expect` の鍵そのものが無い）。
    - どちらも無いとき: 誤りにならなければ合格。
+   - どの `call` の段でも、戻り値が registry.json のそのコマンドの `returnType` に合わなければ FAIL（`expect` の有無によらない）。
 5. **`{tmp}` の置き換え**
    - 戻り値の文字列の中の一時ディレクトリのパスは `{tmp}` に置き換えてから比べる。
    - `args` の中の `{tmp}` は、一時ディレクトリのパスに置き換えてから渡す。
-   - Windows では、パスの区切りを `/` にそろえてから置き換える（未決: パスの比較の正規化。nem.win の実装の最初に決める）。
+   - Windows では、パスの区切りを `/` にそろえてから置き換える（パスの正規化と外へ出す表記は未決 W-10。platform.md §4）。
 6. **報告**: 落ちた段を `FAIL <台本> #<段の番号>: …` の形で出す。1 本でも落ちれば終了コード 1。
 
 nem.mac の実行器は `swift run nem-spec --conformance [ディレクトリ]` である（`Sources/nem-spec/Conformance.swift`）。
@@ -141,16 +152,16 @@ nem.mac の実行器は `swift run nem-spec --conformance [ディレクトリ]` 
 ### 台本の足し方
 
 - 台本の `expect` は手で書かない。次の手順で作る。
-  1. 段だけを書き、`expect` を `null` にしておく。
-  2. `swift run nem-spec --conformance --record` で nem.mac の結果を書き込む。
+  1. 段だけを書き、`expect` を `null` にしておく（記録の印。記録の後は実際の戻り値に置き換わる。戻り値が null の段は `null` のまま残り、「null を返すこと」を意味する）。
+  2. `swift run nem-spec --conformance --record` で nem.mac の結果を書き込む。書き込むのは `expect` の鍵がある段だけ（比べたくない段には鍵を書かない）。
   3. 書き込まれた結果を**目で確かめてから**コミットする。
 - 結果がおかしければ、それは nem.mac のバグである。台本を合わせずに nem.mac を直す。
   - 例: 修飾の無い `SPC` で空白が入らなかった不具合は、この方法で見つかった（2026-11-29）。
 - 未実装のコマンドは `"error": true` で書き、台本の `doc` にそう添える。実装したら記録し直す。
-- 文言（メッセージ・`buffer-lines` の見出しなど）も `expect` に入る。文言は日本語のまま揃える（推奨より強く、台本に入ったものは必須とする）。
+- **文言の扱い（必須／比べない）**: 台本に入る文言——コマンドの戻り値の文字列（`ok: …` など）・`buffer-lines`／`search-lines` の書式・`describe-command` の文・`*grep*`／`*compilation*`／`*AI*` の見出しと終わりの行・エコーの文言（誤りの文言を含む）——は**必須**（一字一句そろえる）。AI や外のエージェントが読む面だからである。それ以外の doc・説明・プロンプトの言い回しは比べない（揃えるのが望ましいが、互換の条件にしない）。この規則は commands.md §0・features.md §0 と同じ。
   - 理由: AI のツールの戻り値は、エージェントにとっての画面であり、両版で同じに見えるべきだから。
 
-### いまの台本（16 本）
+### いまの台本（21 本）
 
 | 台本 | 確かめること |
 |---|---|
@@ -170,13 +181,18 @@ nem.mac の実行器は `swift run nem-spec --conformance [ディレクトリ]` 
 | 14-remote-surface | where-is・apropos-command・completing-read-candidates の形 |
 | 15-patch-dashes | apply-patch: 塊の中の `--- x`・`+++ x` は中身・塊の間のファイルの見出しは飛ばす・ずれは元の行で数える（2026-11-29） |
 | 16-coding-names | describe-coding-system の name を set-buffer-file-coding-system が受ける・BOM 付き・revert-buffer は指定した文字コードを覚え、ほかは判定し直す（2026-11-29） |
+| 17-remote-protocol | 外部操作の口: 1 行 1 JSON の応答の形・既定は読むだけ・`call-command` で包んでも never を通さない・整数でない数は誤り（数の検査は許可の後） |
+| 18-js-api | JS の API: `nem` と `ne` は同じ・`platform`・`call`・`defineCommand`・例外の伝わり方 |
+| 19-keys | キーの処理: ESC は Meta の前置き・前置きの途中の C-g・`M-C-` の正規化・モードの 1 文字キー（IME の経路） |
+| 20-macros-isearch | マクロ: isearch の結果は `search-forward {string, count}` で記録する・isearch の中の C-g は検索を取り消すだけで何も記録しない |
+| 21-search-case | 大文字小文字: 小文字だけなら区別しない・大文字があれば区別する・エスケープの文字（`\S`・`\W`）は数えない |
 
 ### これから足す台本（未着手）
 
 - 端末: terminal-screen の形、制御列の解釈。PTY を使わずに、エミュレータに列を食わせる段 `{"terminal-feed": "..."}` を足す。
 - 色付け: 顔の割り当てを読むコマンドが要る（未実装）。
 - Dired・compile・grep: 一時ディレクトリのファイルを使う。外のコマンドに頼るものは OS 固有になるので、出力の解析だけを台本にする。
-- JS: `eval-expression` と `load-file` で拡張を読み込み、`nem.*` の API の振る舞いを確かめる。
+- JS: 18-js-api の続き。`load-file` で拡張を読み込み、モード・フック・`setFace` など残りの `nem.*` の振る舞いを確かめる。
 - ミニバッファの補完・履歴: 対話の経路（`keys`）で流す。
 
 ## 3. 画面の確かめ（参考）

@@ -30,7 +30,7 @@ AD-5 の界面 1（設定項目）・2（モードの仕組み）・3（色付�
 - 値は JSON と同じ形（null・真偽・整数・文字列・配列・オブジェクト）。小数は持てない（JS から来た数は、整数に等しいときだけ整数になる）。
 - 型の合い方: `any` は何でも、それ以外は同じ種類だけ（`integer` に `"4"` は合わない）。`null` は `any` にしか合わない。
 - 同じ名前で登録し直すと**宣言だけ**を置き換え、既に設定された値（全体・バッファごと）は残す。
-- コア（Swift）が持つ項目は `font-size`・`font-family`・`tab-width`・`indent-tabs-mode`。他は各機能や同梱の JS が登録する（一覧は機械出力）。
+- どの項目がコア（Swift）の宣言で、どれが同梱の JS の宣言かは §7 の振り分け表。
 
 ### 1.2 値の引き順 — 必須
 
@@ -92,9 +92,9 @@ nem.getOption("tab-width");               // → 2（いまのバッファでの
 
 **書く（`save-options`・customize の保存）**:
 
-- 1 つの JSON オブジェクト。鍵は並べ替える。整形しない（1 行）。親のディレクトリが無ければ作る。
+- 1 つの JSON オブジェクト（UTF-8・BOM なし）。親のディレクトリが無ければ作る。**書く中身**（下の 3 つ）は**必須**。並べ方（鍵を並べ替えた 1 行の詰めた JSON）は**参考**で、commands.md §3.3 の正規形に従う（読む側は空白・改行・鍵の順に依存してはならない＝必須。files-state.md §1.2）。
 - 全体の値のうち**既定値と違うもの**を「項目名: 値」で書く。**まだ登録されていない項目の値**（読み込んだが未登録のもの）も残して書く。バッファごとの値は書かない。
-- 顔は、既定の顔と違うもの（新しく作った顔を含む）だけを `"@faces"` の下に書く。
+- 顔は、いまの顔の表のうち**組み込みの既定の顔と見た目が違うもの**（`nem.setFace`・customize で変えたもの、新しく作った顔を含む。init.js の `setFace` で変えたものも、保存の時点で違えば書かれる）だけを `"@faces"` の下に書く。組み込みの顔と同じ見た目に戻した顔は書かない。
 - `@` で始まる鍵は予約（いまは `@faces` だけ）。
 
 ```json
@@ -112,7 +112,7 @@ nem.getOption("tab-width");               // → 2（いまのバッファでの
 
 **読む（起動時）**:
 
-- `@` で始まらない鍵は全部、全体の値として入れる。登録済みの項目で**型が合わないものは飛ばし**、エコーに「custom.json: 型の合わない値を飛ばしました: <名前, …>」。未登録の項目の値は取っておき、後でその名前が登録されたときに効く（このとき型は検めない。§6）。
+- `@` で始まらない鍵は全部、全体の値として入れる。登録済みの項目で**型が合わないものは飛ばし**、起動のまとめの文言に「custom.json: 型の合わない値を飛ばしました: <名前, …>」。未登録の項目の値は取っておき、後でその名前が宣言された時点で型を検める。合わなければ全体の値からも保存済みの記録からも捨て、まとめの文言に「型の合わない設定の値を捨てました: <名前>（<値の JSON> は <型> ではない）」（2026-11-29 に直した。以前は検めずに使った）。
 - `@faces` の各顔を読み、読めないもの（色が範囲外・読めない文字列など）は `@faces.<名前>` として同じく飛ばす。色の文字列は `"4"` のような数字の文字列も番号として読む。
 - ファイルが無い・JSON でない・オブジェクトでないときは何もしない。
 
@@ -163,7 +163,7 @@ nem.getOption("tab-width");               // → 2（いまのバッファでの
 ```
 fundamental-mode（根）
 ├── special-mode（読み取り専用の一覧・表示）
-│   ├── help-mode・completion-list-mode・customize-mode・dired-mode
+│   ├── help-mode・completion-list-mode・customize-mode・dired-mode・buffer-menu-mode
 │   └── compilation-mode ── grep-mode
 ├── text-mode（文章）── markdown-mode
 └── prog-mode（プログラム）── c-mode ── c++-mode・java-mode・js-mode・swift-mode
@@ -268,8 +268,8 @@ nem.removeHook("after-save-hook", "log");
 
 `revert-buffer`:
 
-- バッファが自分の読み直し方を持っていれば（Dired・`*compilation*`・`*grep*`・customize）、それを呼ぶ。
-- 無ければ、ファイルのあるバッファはファイルから読み直す（**確かめずに編集を捨てる**。文字コードはいまのバッファのもので読む。ポイントはできるだけ同じ位置〈バッファの長さで切る〉。変更の印を外す）。モードは変えずフックも走らせない。
+- バッファが自分の読み直し方を持っていれば（Dired・`*compilation*`・`*grep*`・customize・`*Buffer List*`）、それを呼ぶ。
+- 無ければ、ファイルのあるバッファはファイルから読み直す（**確かめずに編集を捨てる**。文字コードは、`revert-buffer-with-coding-system` で**指定して読んだものだけを覚えて**その文字コードで読み、それ以外は判定し直す〈Emacs と同じ。2026-11-29 に直した。files-state.md §3.6〉。ポイントはできるだけ同じ位置〈バッファの長さで切る〉。変更の印を外す）。モードは変えずフックも走らせない。
 - どちらも無ければ誤り「このバッファは読み直せません」（`*Help*` など）。
 
 ### 2.7 マイナーモード — 必須
@@ -364,7 +364,7 @@ patterns: [
 ```
 
 - 各規則は**1 行のテキスト（改行を含まない）**に当てる。`^`・`$` は行頭・行末（複数行モード）。行をまたぐ一致は無い。
-- `group` の既定は 0（一致全体）。`faces` は組の番号（文字列の鍵）→ 顔。`faces` は鍵を**文字列として並べ替えた順**に、それぞれ別の規則として並ぶ。
+- `group` の既定は 0（一致全体）。`faces` は組の番号（文字列の鍵。0 以上の整数）→ 顔。`faces` は組の番号の**数の順**（`"2"` は `"10"` より先）に、それぞれ別の規則として並ぶ（2026-11-29 に直した。以前は文字列の順）。
 - 規則を並びの順に当て、各規則の**全部の一致**について、その組の範囲の文字を塗る。組が一致に無い・空なら何もしない。
 - 第 1 段で塗った文字（コメント・文字列・キーワード・数）は塗らない。
 - `exclusive: false`（既定）: 後の規則が前の規則の色を**上書き**する。`exclusive: true`: 規則で塗った文字も「塗り済み」になり、**先に当たった規則が勝つ**（Markdown で行内コードの中の `*` を強調にしないため）。
@@ -439,10 +439,11 @@ nem.setFace("comment", {fg: 8, italic: true});
 nem.setFace("my-face", {fg: "@accent", bg: "@code-bg", underline: true});   // 新しい顔も作れる
 ```
 
-- `fg` が読めなければ誤り「setFace: fg は 0〜255 か "#rrggbb"」。`bg` が読めないときは**黙って無視**、`bold`・`italic`・`underline` を読む（`strike` は JS からは付けられない。§6）。
+- `fg`・`bg` は同じ検査: 0〜255 の整数・`"#rrggbb"`・`"@名前"` のどれか（省略・null は「なし」）。どちらかが読めなければ例外「`setFace: <fg|bg> は 0〜255 の整数・"#rrggbb"・"@名前" のどれか（<JSON>）`」で、顔は変えない。`bold`・`italic`・`underline`・`strike` は真偽（省けば false）。全部を置き換える（足し合わせない）。数字の文字列（`"4"`）は受けない（custom.json と customize の文字表記は受ける）。2026-11-29 に直した（以前は `bg` の誤りを黙って無視し、`strike` を受けなかった）。js-api.md §3.6。
 
-### 3.7 jit-lock（いつ・どこまで色を付けるか）— 必須（範囲）／参考（作り）
+### 3.7 jit-lock（いつ・どこまで色を付けるか）— 参考
 
+- （この節の範囲・作りは**参考**。色付けの結果〈どの文字がどの顔か〉が §3.2〜§3.5 どおりなら、いつ・どこまで付けるかは各版で決めてよい）
 - 表示側は描画の前に、窓の**見えている最後の行**までの色付けを頼む。色付けは「まだ正しくない最初の行」から見えている最後の行まで、行を 1 つずつ順に付ける（それより後ろの行は、見えるようになるまで付けない）。
 - バッファを書き換えると、書き換えた位置の行から後ろを「正しくない」にする（複数の書き換えは最も前の位置）。後ろの行の状態が変わらなくても、見えている最後の行までは付け直す（途中で打ち切らない）。
 - 最初からやり直すとき: メジャーモードが変わった、顔が変わった、テキストを丸ごと置き換えた。
@@ -549,8 +550,8 @@ nem.defineMajorMode({
 
 ### 4.4 読み込み — 必須
 
-- 同梱のモードは、配布物の `modes` ディレクトリの `*.js` を**ファイル名の順**に読む（`ai-presets.js` → `c-family.js` → `grep.js` → `markdown.js` → `project-types.js`）。nem.win も同じファイルを同じ順で読む。
-- 1 つのファイルの例外は記録して次のファイルへ進む（起動は止めない）。エコーに「モードの読み込みで誤り: <ファイル名>: <誤り> / …」。
+- 同梱のモードは、配布物の `modes` ディレクトリの `*.js` を**ファイル名の順**に読む（`ai-presets.js` → `c-family.js` → `grep.js` → `markdown.js` → `project-types.js`）。nem.win も同じファイルを同じ順で読む（同梱の JS は仕様の一部。README「仕様の範囲」。取り込み方は未決 W-9）。
+- 1 つのファイルの例外は記録して次のファイルへ進む（起動は止めない）。init.js まで読んだ後、起動のまとめの文言に「`JS の読み込みで誤り: <ファイル名>: <誤り> / <ファイル名>: <誤り>`」（init.js の誤りも入る。ほかの知らせとは `／` でつなぐ。files-state.md §1.3・js-api.md）。
 - 利用者のモードは `~/.nem/init.js`（同梱の後）や `load-file` で、同梱と同じ API で書ける。
 - 固有: 置き場所（macOS は `nem.app/Contents/Resources/modes/`。Windows は exe と同じ場所の `modes\` などの案）。
 
@@ -562,7 +563,7 @@ nem.defineMajorMode({
 |---|---|---|
 | custom.json・init.js の場所 | `~/.nem/` | `%USERPROFILE%\.nem\` |
 | 同梱のモード | `nem.app/Contents/Resources/modes/*.js` | 配布フォルダの `modes\*.js`（同じファイル） |
-| JS の実行系 | JavaScriptCore | 未決（同じ `nem` の API・例外の扱いを満たすこと。V8・ChakraCore・QuickJS など） |
+| JS の実行系 | JavaScriptCore | 未決 W-2（同じ `nem` の API・例外の扱いを満たすこと） |
 | 正規表現 | NSRegularExpression（ICU） | `icu.dll` の `uregex_*`（同じ方言・オプション） |
 | システムの色 | NSColor のシステム色 | §3.6 の表の案 |
 | 16 色の明暗 | 外観（Aqua／Dark Aqua）で 0・7・15 を変える | アプリのテーマ（明・暗）で同じように変える |
@@ -572,11 +573,31 @@ nem.defineMajorMode({
 ## 6. 気になる点（実装の観察。仕様としては実装どおりを正とし、直すなら両方で同時に）
 
 - 2026-11-29 に直したもの（この章は直した後の振る舞いを書いている）: `find-file` がフックを窓に出す前に走らせた（§2.5）／マイナーモードのコマンドが `toggled` の誤り・文言を `<name> enabled/disabled` で上書きした（§2.7）／モードの `options` の型を検めなかった（§2.3.1）／`mode-info` の `minor` がバッファごとのものだけだった（§2.8）／読み取り専用のモードから外れても読み取り専用が外れなかった（§2.3）／`customize-option` の補完が英字入力に切り替えなかった。
+- 同じく 2026-11-29 に直したもの: custom.json の未登録の値を宣言の時点で型を検めて捨てる（§1.6）／`grep.js` は全体の値でなく既定値を変える（保存されない。§7）／JS の `setFace` の `bg` の検査と `strike`（§3.6）／`faces` の並びを数の順に（§3.3）／`revert-buffer` の文字コード（§2.6）。
 - **窓に出さない経路のフック**: `create-file`・`apply-patch`・compile のエラーへ飛ぶときは、まだモードとフックを窓に出す前に走らせる（§2.5）。
-- **custom.json の未登録の値は型を検めない**: 読み込みの時点で未登録だった項目の値は、後で登録されても型を検めずに使われる。
-- **`grep.js` が全体の値を変える**: ripgrep があると `grep-command` を全体の値として設定するので、customize で保存すると rg のコマンドが custom.json に書かれる。
-- **JS の `setFace`**: `strike` を受けない。`bg` の誤りを黙って無視する（`fg` は例外）。数字の文字列（`"4"`）は受けない（custom.json と customize の文字表記は受ける）。
 - **コードブロックの `begin` はブロックコメントより先**: Markdown で `<!--` の中に ```` ``` ```` の行があると、コードブロックの始まりとして扱う。また `end` は開いたときのフェンス（```` ``` ```` か `~~~`）を問わない。
-- **`faces` の並びは鍵の文字列の順**（`"10"` が `"2"` より先）。`exclusive: true` で組が 10 以上あると、優先が数の順にならない。
 - **`nem.highlight` の顔の名前**: 同じ見た目の顔は名前の順で最初のものの名前になる（`number` → `f-constant`）。
 
+
+---
+
+## 7. コアの宣言と同梱の JS の宣言の振り分け — 必須
+
+nem.win はコアの宣言を自分のネイティブのコードで作り、同梱の JS の宣言は**同じファイル**（`Resources/modes/*.js`）を読んで作る（README「仕様の範囲」）。どちらで宣言するかを違えると、登録の順（ファイル名の規則の優先・プロジェクトの種類の順）や、registry.json の出し方が食い違う。次の表は registry.json（同梱の JS を読んだ後の登録簿）と `Resources/modes/*.js` の宣言を突き合わせて分けたもの（2026-11-29 時点）。表に無いものはすべてコアの宣言。
+
+| 種類 | 同梱の JS が宣言するもの（ファイル） | コア（Swift）が宣言するもの |
+|---|---|---|
+| 設定項目 | `c-basic-offset`（c-family.js）。`grep-command` は**コアが宣言**し、grep.js が rg を見つけたときだけ同じ宣言で既定値を変えて宣言し直す（registry.json はコアの宣言の既定のまま出す） | `ai-max-steps`・`ai-preset`・`delete-by-moving-to-trash`・`fill-column`・`font-family`・`font-size`・`grep-command`・`indent-tabs-mode`・`remote-allow-write`・`remote-enabled`・`savehist-mode`・`shell-command-timeout`・`tab-width` |
+| メジャーモード | `c-mode`・`c++-mode`・`java-mode`・`js-mode`・`swift-mode`（c-family.js）・`markdown-mode`（markdown.js） | `fundamental-mode`・`special-mode`・`text-mode`・`prog-mode`・`help-mode`・`completion-list-mode`・`customize-mode`・`dired-mode`・`buffer-menu-mode`・`compilation-mode`・`grep-mode` |
+| マイナーモード | なし | `auto-fill-mode`・`read-only-mode` |
+| コマンド | モードと同じ名前のコマンド（上の JS のメジャーモード 6 つ）・`c-insert-block`（c-family.js）・`markdown-enter`・`markdown-toggle-checkbox`・`markdown-insert-bold`・`markdown-insert-italic`・`markdown-insert-code`・`markdown-insert-strike`・`markdown-insert-link`・`markdown-next-heading`・`markdown-previous-heading`（markdown.js） | ほかの全部（registry.json の残り） |
+| キー割り当て | `c-mode` の `C-c C-b`、`markdown-mode` の `RET`・`C-c C-c p`・`C-c C-x`・`C-c C-s b/i/c/s`・`C-c C-l`・`C-c C-n`・`C-c C-p`（JS のモードの `keys`。子は親を受け継ぐ） | 全体・ミニバッファ・端末のキーマップと、コアのモードのキーマップ |
+| モードの既定値（`optionDefaults`） | `c-mode` の `tab-width: 4`・`indent-tabs-mode: false`、`js-mode` の `c-basic-offset: 2` など（各モードの `options`） | コアのモードは持たない |
+| 色付けの規則・字下げ・プレビュー | JS のモードの `syntax`・`indent`・`electric`・`preview` | 処理の本体（§3.2〜§3.5）と顔の表 |
+| 顔 | なし（同梱の JS は `setFace` を呼ばない） | 組み込みの顔の全部 |
+| フック | なし | フックの名前の全部 |
+| プロジェクトの種類 | 全部（project-types.js。`swift`・`xcode`〈mac だけ〉・`cargo`・`go`・`node`・`gradle`〈OS で目印が違う〉・`cmake`・`make`） | なし（種類の探し方の本体だけ） |
+| AI の組（preset） | `default`（ai-presets.js） | なし（組の仕組みだけ） |
+
+- 機械的な分け方: registry.json の項目のうち、名前が `Resources/modes/*.js` の `nem.defineOption`・`defineMajorMode`・`defineMinorMode`・`defineCommand`・`defineProjectType`・`defineAIPreset` に出てくるものが JS の宣言（モードと同じ名前のコマンドはモードに付く）。
+- 同梱の JS を書き換えたら、この表と registry.json を同じコミットで直す。

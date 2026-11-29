@@ -50,6 +50,7 @@ C-c C-c p      ESC x      M-g M-g      C-/         C-_
 - 1 文字のキー名は大文字と小文字を区別する（`n` と `N` は別のキー。`C-x C-f` の `f` も小文字）。
 - `C-` と文字の組は、Control で文字が変わる前の文字で書く（`C-a`。制御文字 `\x01` では書かない）。
 - 普通のバッファでは `S-` は `S-RET` 以外に現れない。Shift＋矢印などは Shift を落として `<up>` になる（§2.3）。char モードの端末へ行くキーだけは `S-<up>`・`C-S-<left>`・`S-<f5>` のように残す（§6。terminal.md §7.1）。修飾つきの名前キーは `C-<up>`・`M-<left>`・`C-M-<up>`・`M-RET`・`C-RET`・`M-DEL`・`M-TAB` のように書く。
+- Ctrl＋Shift＋文字（Windows では `Ctrl+Shift+A` が区別して届く）のキー名は未決 W-22（推奨: mac と同じく Shift を文字に畳み、`C-a` として扱う）。
 - 修飾つきの `ESC`（Control＋Esc など）は修飾を落として `ESC` になる（§2.3）。
 
 ---
@@ -74,7 +75,7 @@ nem.mac は 1 回のキー押下を次の順で振り分ける。nem.win も同�
 |---|---|---|
 | `C-` | Control | Ctrl |
 | `M-` | Option（左右とも。常に Meta として使い、Option で特殊文字を打つ使い方はしない） | Alt（左右とも）。`WM_SYSKEYDOWN` を受け、Alt 単独押しでメニューバーへ移る既定の動作を止める |
-| `C-M-` | Control＋Option | Ctrl＋Alt。**AltGr（多くの欧州配列で Ctrl＋Alt として届く）で文字が出る場合は文字入力として扱う**ことを推奨（未決: 判別の規則） |
+| `C-M-` | Control＋Option | Ctrl＋Alt。**AltGr（多くの欧州配列で Ctrl＋Alt として届く）で文字が出る場合は文字入力として扱う**ことを推奨（判別の規則は未決 W-20） |
 | — | ⌘（Command）: **キー名にしない**（§3） | Windows キーは OS が使うので受けない。⌘ 相当は §3 |
 
 - **ESC は Meta の前置き（必須）**: `ESC` の次のキーに `M-` を付けて読む（§4.3）。Alt の無い環境・端末からでも `ESC x` で `M-x` が打てる。
@@ -107,7 +108,7 @@ nem.mac の規則（`KeyTranslator.key`）:
 | `<left>` `<right>` `<down>` `<up>` | 123 124 125 126 | `VK_LEFT` `VK_RIGHT` `VK_DOWN` `VK_UP` |
 | `<home>` `<end>` | 115 119 | `VK_HOME` `VK_END` |
 | `<prior>` `<next>` | 116 121 | `VK_PRIOR` `VK_NEXT` |
-| `<help>` | 114（Help。PC 配列の Insert もこの番号で届く）。char モードの端末へ行くときは `<insert>` | `VK_HELP`。`VK_INSERT` は char モードの端末では `<insert>`。普通のバッファでの扱いは**未決**（mac の PC 配列では Insert が `<help>` になる） |
+| `<help>` | 114（Help。PC 配列の Insert もこの番号で届く）。char モードの端末へ行くときは `<insert>` | `VK_HELP`。`VK_INSERT` は char モードの端末では `<insert>`。普通のバッファでの扱いは未決 W-20（mac の PC 配列では Insert が `<help>` になる） |
 | `<f1>`〜`<f12>` | 122 120 99 118 96 97 98 100 101 109 103 111 | `VK_F1`〜`VK_F12` |
 
 - `<f13>` 以上、`<kp-…>`（テンキーの区別）などは**今は無い**（キー名にならない）。`<insert>` は char モードの端末へ行くキーにだけ現れる（2026-11-29。terminal.md §7）。nem.win も増やさない（増やすなら両方で同時に）。
@@ -125,7 +126,9 @@ nem.mac の規則（`KeyTranslator.key`）:
 4. 補完のあるミニバッファで、補完表が「空白で補完する」もの（コマンド名など）なら、`" "` は `minibuffer-complete-word`、`"?"` は `minibuffer-completion-help` を呼ぶ（ファイル名・バッファ名では文字のまま）。
 5. インクリメンタル検索中は検索語に足す。
 6. 端末のバッファ（char モード、§6）なら `terminal-send-string {text: s}`。
-7. それ以外は `self-insert-command`（挿入する文字列は `s`）。
+7. それ以外は `self-insert-command`（挿入する文字列は `s`）。ただしミニバッファの外で `s` が 1 文字なら、先にモードのキーマップを引き、割り当てがあればそのコマンドを run する（`dired-mode` の `d` など。2026-11-29 に直した。台本 19）。
+
+物理キーから来たキー名の経路（`handleKey`）も同じ結果になる: 割り当てに当たらず、キー名が**書記素 1 つ**なら `self-insert-command`（commands.md §5.3。`SPC` は空白）。修飾や名前の付いたキー（`C-a`・`TAB`・`<f5>`）は `<キー> is undefined`。
 
 **修飾なしの 1 文字キーの割り当て（`q`・`g`・`n`・`d` など）について**:
 
@@ -315,7 +318,7 @@ IME の制御は 2 種類あり、別のものである。
 ### 7.2 英字だけを打つ入力の間は入力ソースを英字にする — 必須（いつ）／固有（どう）
 
 - エディタは「英字だけを打つ入力の最中か」（`wantsASCIIInput`）を答える。真になるのは、ミニバッファが開いていて、ミニバッファの窓を選んでいて、その補完表が英字だけ（`asciiOnly`）のとき。
-- `asciiOnly` の補完表を使うのは: **`M-x`（コマンド名）**、`set-option`・`describe-option`（設定項目の名前）。ファイル名・バッファ名などの問い（`C-x C-f` など）は日本語を打てるので切り替えない。
+- `asciiOnly` の補完表は 2 つだけ: **コマンド名**（`M-x`・`describe-command`・`where-is`）と**設定項目の名前**（`set-option`・`describe-option`・`customize-option`。`customize-option` は 2026-11-29 から）。ファイル名・バッファ名などの問い（`C-x C-f` など）は日本語を打てるので切り替えない。
 - 表示側は再描画のたびにこの値を見て、
   - 真になったとき: いまの入力ソースが英字（ASCII を打てる）でなければ覚えておき、英字の入力ソースに切り替える。もともと英字なら何もしない。
   - 偽に戻ったとき: 切り替えていたなら、覚えていた入力ソースに戻す。
@@ -365,9 +368,9 @@ IME の制御は 2 種類あり、別のものである。
 
 | 項目 | nem.mac | nem.win（案） |
 |---|---|---|
-| Meta | Option（左右） | Alt（左右）。Alt 単独でメニューに入る既定動作は止める。AltGr で文字が出る配列では文字入力を優先（判別は未決） |
+| Meta | Option（左右） | Alt（左右）。Alt 単独でメニューに入る既定動作は止める。AltGr で文字が出る配列では文字入力を優先（判別は未決 W-20） |
 | ⌘ | メニューのショートカットのみ。キー名にならない | 相当なし。メニューはアクセラレータ無しで同じコマンドを名前で呼ぶ |
-| 名前キー | §2.3 の keyCode 表 | 仮想キーコード（`VK_*`）で同じ名前を作る。`VK_INSERT` は未決 |
+| 名前キー | §2.3 の keyCode 表 | 仮想キーコード（`VK_*`）で同じ名前を作る。`VK_INSERT` は未決 W-20 |
 | 文字キー＋修飾 | `charactersIgnoringModifiers` | `ToUnicodeEx`（Shift だけ立てた状態）で基の文字を得る |
 | 前置きの後の IME 迂回 | 英字配列で物理キーを直す | `VK_PROCESSKEY` → `ImmGetVirtualKey`、英字配列の HKL で `ToUnicodeEx` |
 | M-x 中の英字入力 | 入力ソースを英字に切り替え・戻す | IME を閉じる（IMM `ImmSetOpenStatus`／TSF の OPENCLOSE 区画）・戻す |
@@ -379,6 +382,6 @@ IME の制御は 2 種類あり、別のものである。
 ## 10. 気になる点（実装の観察。仕様としては実装どおりを正とする）
 
 - 2026-11-29 に直したもの（この章は直した後の振る舞いを書いている）: `ESC` の後の `C-M-…` が `M-C-M-…` になった／`ESC ESC` が undefined だった（いまは `M-ESC` の前置き・`ESC ESC ESC` が `keyboard-escape-quit`）／前置きの途中の `C-g` が undefined とビープだった／`describe-key` が ESC を Meta に畳まず、ミニバッファ・端末のキーマップを見なかった／割り当ての側で `M-C-` を `C-M-` に直さなかった／前置きの途中のメニューに無い ⌘ の組が ⌘ を無視した文字として前置きに続いた（いまは `s-…` で undefined）／修飾なしの 1 文字の割り当てが実機のキーボード（IME → `insertText`）から効かなかった（§2.4）。
-- 端末の char モードで `M-<`（Option＋Shift＋`,`）は `terminal-send-key` の誤り「端末へ送れないキー: M-<」になる（基の `<` を名前キーの `<…>` と取り違える）。
-- docs/spec/platform.md の IME の行は「前置キーの後と M-x の中は ASCII の入力ソースに切り替える」と書くが、実装は前置きの後では入力ソースを切り替えず、英字配列で物理キーを読むだけ（§7.1）。切り替えるのは `asciiOnly` の補完（M-x・設定項目の名前。`customize-option` も 2026-11-29 から）の間だけ。
+- **バグ（nem.mac を直す予定・nem.win はまねない）**: 端末の char モードで `M-<`（Option＋Shift＋`,`）や基の `<` は `terminal-send-key` の誤り「端末へ送れないキー: M-<」になる（基の `<` を名前キーの `<…>` と取り違える）。正しくは `M-<` → `1B 3C`、`<` → `3C`（terminal.md §7.2）。
+- （2026-11-29 に直した）platform.md の IME の行が「前置キーの後も入力ソースを切り替える」と書いていた → 実装どおり（前置きの後は英字配列で物理キーを読むだけ、切り替えるのは `asciiOnly` の補完の間だけ。§7）に直した。
 - Option を常に Meta にするため、Option でしか打てない文字（配列によっては `\` など）を打つ手段が無い可能性がある（未確認）。

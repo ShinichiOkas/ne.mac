@@ -19,10 +19,26 @@ nem は「ネイティブの Emacs 系エディタ」である。macOS 版 **nem
 | 印 | 意味 |
 |---|---|
 | **必須** | 揃えないと互換が壊れる。名前・引数・型・既定値・戻り値の形・ファイル形式・手順（プロトコル）・キー割り当て |
-| **推奨** | 揃えるのが望ましい。文言・表示の細部・速さの目標 |
+| **推奨** | 揃えるのが望ましい。表示の細部（空白の量・強調）・速さの目標 |
+| **参考** | nem.mac の作りの説明。外から見えない内部の数（端末の再描画の依頼の回数・jit-lock の範囲など）。揃えなくてよい |
 | **固有** | OS ごとに違ってよい。章ごとに Windows での対応案を添える（platform.md にまとめる） |
 
+**文言の扱い**（全章共通）: 台本に入る文言——コマンドの戻り値の文字列（`ok: …` など）・`buffer-lines`／`search-lines` の書式・`describe-command` の文・`*grep*`／`*compilation*`／`*AI*` の見出しと終わりの行・エコーの文言（誤りの文言を含む）——は**必須**（一字一句そろえる）。AI や外のエージェントが読む面だからである。それ以外の doc・説明・プロンプトの言い回しは比べない（commands.md §0・conformance.md §2・features.md §0 に同じ文）。
+
+**既知のバグ**: 章の中で「バグ（nem.mac を直す予定・nem.win はまねない）」と書いたものは、nem.mac の現状を仕様にしない。nem.win は正しい振る舞いで作る。
+
 各章は節ごとに根拠のソースを `（根拠: Sources/…）` で示す。仕様とソースが食い違ったら、**nem.mac のソースの振る舞いが正**である。仕様の側を直す（「文書ごとの正の向き」: この仕様は実装が正）。ただし食い違いがバグなら nem.mac を直して仕様に合わせる。
+
+## 仕様の範囲
+
+共通仕様は次の 4 つでできている。どれも nem.win が揃える対象（**必須**）。
+
+| もの | 中身 |
+|---|---|
+| `docs/spec/`（この文書群） | 章と、機械出力 `generated/`・振る舞いの台本 `conformance/*.json` |
+| `docs/architecture.md` | アーキテクチャの決定 AD-1〜AD-6（コマンドの面・マクロと AI のツール・MCP・端末・コアと JS の境界・AI の三つの道） |
+| `docs/survival.md` | 基本の操作（GNU Emacs Survival Card v31）の対応と、保留の一覧 |
+| **同梱の JS `Resources/modes/*.js`** | 共有物。nem.win は**このファイルをそのまま読む**（書き写さない。OS で違う中身は `nem.platform` の分岐としてこのファイルの中に置く）。言語モード・プロジェクトの種類・AI の組・grep の既定を宣言する。どれがコアの宣言でどれが JS の宣言かは options-modes.md §7。取り込み方は未決 W-9（platform.md §4） |
 
 ## 章
 
@@ -53,7 +69,7 @@ nem.win が必ず揃えるもの。詳細は各章。
 3. **コアと JS の境界は「何度も走るか」**（AD-5）。
    - コア: 一打ごと・描画ごとに走るもの、処理の本体、OS・秘密・プロセスに触れるもの。nem.win ではネイティブで書く。
    - JS: 宣言（設定値・文法・キー割り当て・テーマ）と、たまにしか走らない処理（言語モード・プロジェクトの種類・AI の組）。
-   - 境界は両版で同じにする。同梱の JS（`Resources/modes/*.js`）は**両版で同じファイルを読める**ことを目標にする。
+   - 境界は両版で同じにする。同梱の JS（`Resources/modes/*.js`）は仕様の一部で、**両版で同じファイルを読む**（必須。「仕様の範囲」）。
 4. **JS の API**（グローバル `nem`、別名 `ne`）は名前・引数・意味を揃える。JS エンジンは何でもよい（固有）。
 5. **`~/.nem` の形式**（init.js・custom.json・macros.json・compile-commands.json・history.json）を揃える。片方で作った設定を、もう片方へ写して使えるようにする。
 6. **外部操作の口**（AD-3）。
@@ -99,3 +115,4 @@ nem.win が必ず揃えるもの。詳細は各章。
 |---|---|---|
 | 2026-11-29 | 1 | 初版。nem.mac の f3bb2be 以降（nem への改名後）の状態を写した |
 | 2026-11-29 | 1 | 不具合を直した: apply-patch の `---`／`+++` の行とずれ・構造化の grep（directory・時間切れ・件数）・正規表現のエスケープと大小・shell-command の `timedOut`・compile の出力の読み方・文字コードの名前の往復と BOM・revert-buffer の判定・list-buffers の RET／f・fill-paragraph の接頭辞（features.md・files-state.md） |
+| 2026-11-29 | 1 | 章の食い違いを解消し、規範の強さを整えた: 仕様の範囲（architecture・survival・同梱の JS）を明記、文言の扱いを 1 つに（台本に入る文言は必須）、`returnType` と spec-diff の比較の広がり・台本の実行器の隔離と段 `remote`（台本 21 本）を conformance に、JSON の正規形と describe-command の文法を commands.md に、コアと同梱の JS の振り分け表を options-modes.md §7 に、未決を platform.md §4（W-9〜W-23）に集めた。直した後の振る舞い（call-command の never・整数でない数・custom.json の型・grep.js・setFace・faces の順・revert-buffer・apply-patch の戻り値・describe-command・defineProjectType・kill-line の 0）を全章にそろえた |
