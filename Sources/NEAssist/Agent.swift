@@ -155,37 +155,50 @@ public final class AIAgent {
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { onEvent?(.text(text)) }
         if calls.isEmpty { finish(.done(text)); return }
 
-        var results: [[String: Any]] = []
-        for c in calls {
-            var args: [String: Value] = [:]
-            if case .object(let o)? = Value(any: c.args) { args = o }
-            onEvent?(.toolCall(name: c.name, args: args))
-            var out: String
-            var isError = false
-            if !tools.contains(where: { $0.name == c.name }) {
-                out = "ERROR: \(c.name) はツールにありません（call-command で名前を指定して呼べます）"; isError = true
-            } else {
-                do {
-                    let v = try editor.call(c.name, args)
-                    if case .string(let s) = v { out = s } else { out = v == .null ? "ok" : v.jsonString }
-                } catch {
-                    out = "ERROR: \((error as? EditorError)?.message ?? "\(error)")"; isError = true
-                }
-            }
+        runCalls(calls[...], results: [])
+    }
+
+    /// ツールを順に呼ぶ。sleep-for は ne を止めずに、時間が来てから次へ（待つあいだもタイマーが動くように）
+    private func runCalls(_ calls: ArraySlice<(id: String, name: String, args: [String: Any])>, results: [[String: Any]]) {
+        guard !stopped, !finished else { return }
+        guard let c = calls.first else {
+            if provider == .anthropic { messages.append(["role": "user", "content": results]) }
+            step(); return
+        }
+        var results = results
+        var args: [String: Value] = [:]
+        if case .object(let o)? = Value(any: c.args) { args = o }
+        onEvent?(.toolCall(name: c.name, args: args))
+        func record(_ out0: String, _ isError: Bool) {
+            var out = out0
             if out.count > 8000 { out = String(out.prefix(8000)) + "…（\(out.count) 文字のうち 8000 文字）" }
             onEvent?(.toolResult(name: c.name, result: out, isError: isError))
             switch provider {
-            case .anthropic:
-                results.append(["type": "tool_result", "tool_use_id": c.id, "content": out, "is_error": isError])
-            case .ollama:
-                messages.append(["role": "tool", "content": out, "tool_name": c.name])
-            default:
-                messages.append(["role": "tool", "tool_call_id": c.id, "content": out])
+            case .anthropic: results.append(["type": "tool_result", "tool_use_id": c.id, "content": out, "is_error": isError])
+            case .ollama: messages.append(["role": "tool", "content": out, "tool_name": c.name])
+            default: messages.append(["role": "tool", "tool_call_id": c.id, "content": out])
             }
-            if stopped { return }
         }
-        if provider == .anthropic { messages.append(["role": "user", "content": results]) }
-        step()
+        if !tools.contains(where: { $0.name == c.name }) {
+            record("ERROR: \(c.name) はツールにありません（call-command で名前を指定して呼べます）", true)
+            runCalls(calls.dropFirst(), results: results); return
+        }
+        if c.name == "sleep-for" {
+            let s = Double(max(0, min(10, args["seconds"]?.intValue ?? 1)))
+            DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in
+                guard let self else { return }
+                record("ok", false)
+                self.runCalls(calls.dropFirst(), results: results)
+            }
+            return
+        }
+        do {
+            let v = try editor.call(c.name, args)
+            if case .string(let s) = v { record(s, false) } else { record(v == .null ? "ok" : v.jsonString, false) }
+        } catch {
+            record("ERROR: \((error as? EditorError)?.message ?? "\(error)")", true)
+        }
+        runCalls(calls.dropFirst(), results: results)
     }
 }
 

@@ -12,7 +12,7 @@ public final class RemoteServer {
         "buffer-list", "buffer-info", "buffer-lines", "search-lines", "buffer-substring", "buffer-name", "point", "region",
         "window-list", "frame-list", "current-message", "mode-info", "describe-command", "get-option", "list-options",
         "project-info", "dired-list", "kbd-macro-contents", "ai-status", "pwd", "terminal-screen", "minibuffer-history",
-        "completing-read-candidates", "describe-coding-system",
+        "completing-read-candidates", "describe-coding-system", "sleep-for",
     ]
     /// 書き換えを許しても外からは呼ばせないもの（終了・秘密）
     public static let neverCommands: Set<String> = ["save-buffers-kill-terminal", "llm-set-api-key", "ui-key-event", "ui-mouse-event"]
@@ -88,9 +88,21 @@ public final class RemoteServer {
         while let data = clients[c]?.buffer, let nl = data.firstIndex(of: 0x0A) {
             let line = data[data.startIndex..<nl]
             clients[c]?.buffer = Data(data[(nl + 1)...])
-            var reply = handle(Data(line))
-            reply.append(0x0A)
-            _ = reply.withUnsafeBytes { Darwin.write(c, $0.baseAddress, reply.count) }
+            let send: (Data) -> Void = { d in
+                var reply = d
+                reply.append(0x0A)
+                _ = reply.withUnsafeBytes { Darwin.write(c, $0.baseAddress, reply.count) }
+            }
+            // sleep-for は ne を止めずに待ち、時間が来てから返す（待つあいだもタイマー・アニメーションが動くように）
+            if let req = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any], req["command"] as? String == "sleep-for" {
+                let s = Double(max(0, min(10, ((req["args"] as? [String: Any])?["seconds"] as? Int) ?? 1)))
+                let id = req["id"] ?? NSNull()
+                DispatchQueue.main.asyncAfter(deadline: .now() + s) {
+                    send((try? JSONSerialization.data(withJSONObject: ["id": id, "ok": true, "result": NSNull()])) ?? Data())
+                }
+                continue
+            }
+            send(handle(Data(line)))
         }
     }
 

@@ -1881,5 +1881,50 @@ do {
     } catch { check(false, "socket start: \(error)") }
 }
 
+// MARK: 外から・AI から sleep-for しても、待つあいだタイマーが動く（ne を止めない）
+do {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    let path = NSTemporaryDirectory() + "ne-sleep-\(getpid()).sock"
+    let srv = RemoteServer(editor: e, path: path)
+    try? srv.start()
+    _ = js.evaluate("var n = 0; function t(){ n++; ne.setBufferText('*Tick*', 'tick ' + n); if (n < 5) ne.setTimeout(t, 100); } ne.setTimeout(t, 100);")
+    var seenAtReply = ""
+    DispatchQueue.global().async {
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        var addr = sockaddr_un(); addr.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &addr.sun_path) { p in for (i, b) in Array(path.utf8).enumerated() { p[i] = b } }
+        _ = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
+        let req = Array("{\"id\":1,\"command\":\"sleep-for\",\"args\":{\"seconds\":1}}\n".utf8)
+        _ = write(fd, req, req.count)
+        var buf = [UInt8](repeating: 0, count: 1024)
+        _ = read(fd, &buf, buf.count)
+        close(fd)
+        DispatchQueue.main.async { seenAtReply = e.buffer(named: "*Tick*")?.string ?? "(none)" }
+    }
+    wait({ !seenAtReply.isEmpty }, 5)
+    check(seenAtReply == "tick 5", "timers keep running during remote sleep-for (\(seenAtReply))")
+    srv.stop()
+    // AI のツールの sleep-for も ne を止めない（同梱の AI の組を読む）
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    Assistant.install(on: e)
+    _ = js.evaluate("var m = 0; function u(){ m++; ne.setBufferText('*Tock*', 'tock ' + m); if (m < 5) ne.setTimeout(u, 100); }")
+    func call(_ name: String, _ args: [String: Any]) -> [String: Any] { ["function": ["name": name, "arguments": args]] }
+    var script: [[String: Any]] = [
+        ["message": ["role": "assistant", "content": "", "tool_calls": [call("eval-expression", ["code": "ne.setTimeout(u, 100)"]), call("sleep-for", ["seconds": 1]), call("call-command", ["name": "no-op-check"])]]],
+        ["message": ["role": "assistant", "content": "done"]],
+    ]
+    var resultAfterSleep = ""
+    let fake: (URLRequest, @escaping (Result<[String: Any], Error>) -> Void) -> Void = { req, done in
+        if script.count == 1 { resultAfterSleep = e.buffer(named: "*Tock*")?.string ?? "(none)" }
+        let r = script.removeFirst()
+        DispatchQueue.main.async { done(.success(r)) }
+    }
+    let ag = try? Assistant.startAgent(e, task: "t", provider: "ollama", model: "fake", transport: fake)
+    wait({ ag?.finished ?? true }, 10)
+    check(resultAfterSleep == "tock 5", "timers keep running during agent sleep-for (\(resultAfterSleep))")
+    withExtendedLifetime(js) {}
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
