@@ -158,5 +158,12 @@ LLM API のツールコールで ne を操作する。エディタの操作を�
 | 11 | 読み込みと配置 | `~/.ne/` の構成、同梱（`ne.app/Contents/Resources/` 下）と利用者の分け方 | ES modules |
 | 12 | 暴走対策・版 | JS の処理に時間の上限を設けて打ち切る | `ne.*` の API に版を付け、外部との契約として扱う |
 
-### 状態
-- 記録のみ（2026-11-29）。次は customize の前提となる 1〜3（設定項目・モードの仕組み・色付けの分担）から作る
+### 状態（S004・2026-11-29）
+| # | 実装 | 場所 |
+|---|---|---|
+| 1 | 設定項目の登録簿（型・既定値・全体／バッファごと）。`set-option`・`get-option`・`describe-option`・`list-options`・`save-options`。読み込み順は 既定値 → `~/.ne/custom.json` → `~/.ne/init.js`。JS: `ne.defineOption`・`setOption`・`getOption`。コアの項目: `font-size`・`font-family`・`tab-width`・`indent-tabs-mode` | `NECore/Options.swift` |
+| 2 | メジャー／マイナーモードの登録簿・親子・キーの優先順位（ミニバッファ → 端末 → マイナー → メジャー → 親 → 全体）・ファイル名の表・モードを変えるとバッファごとの値を消す・フック（誤りを出したフックは外す）・TAB/RET/electric の字下げ（字下げの桁は JS、空白の書き換えは Swift）。JS: `ne.defineMajorMode`・`defineMinorMode`・`addHook` | `NECore/Modes.swift` |
+| 3 | 色付けの処理本体（行ごとの状態を持ち、見えている行まで付ける jit-lock。変更の行から付け直す）。規則は JS の宣言（コメント・文字列・キーワード・正規表現）で、定義の時点で正規表現を検める。顔は 16 色の番号（外観に合わせる）。JS: `ne.setFace` | `NECore/Highlight.swift` |
+| 同梱 | C 系のモード（c・c++・java・js・swift）を JS で | `Resources/modes/c-family.js` → `ne.app/Contents/Resources/modes/` |
+
+速さ（release・この Mac・10,000 行の C）: 見える 60 行の初回 1.9ms、全行 63ms、1 打で 61 行を付け直して 1.3ms（1 コマ 16ms に収まる）。描画中に JS は呼ばない。

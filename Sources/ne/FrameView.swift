@@ -109,6 +109,8 @@ final class FrameView: NSView, NSTextInputClient {
         w.visibleLines = visible
         w.visibleColumns = max(1, Int((r.width - 8) / charWidth))
         let firstLine = w.ensurePointVisible()
+        // 見えている行まで色を付ける（jit-lock。規則は宣言、処理は Swift）
+        editor.fontify(b, through: firstLine + visible)
         let pointLine = b.line(of: w.point.position)
 
         NSGraphicsContext.saveGraphicsState()

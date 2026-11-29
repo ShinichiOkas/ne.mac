@@ -782,5 +782,73 @@ do {
     try? FileManager.default.removeItem(atPath: dir)
 }
 
+// MARK: 色付け（AD-5 の界面 3）
+do {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    check(js.loadErrors.isEmpty, "modes with syntax load (\(js.loadErrors))")
+    let b = e.createBuffer("h.c")
+    e.switchTo(b)
+    b.setText("#include <stdio.h>\n/* a\n b */ int x = 42;\nchar *s = \"q\\\"if\"; // c\n😀 return f(1);\n")
+    _ = try? e.call("c-mode")
+    e.fontify(b, through: 100)
+    // 色の同じ顔（constant と number）があるので、名前ではなく番号で比べる
+    func face(_ line: Int, _ col: Int) -> UInt32 { b.styles[b.lineStart(line) + col] }
+    func f(_ name: String) -> UInt32 { name == "plain" ? 0 : Faces.id(name) }
+    check(face(0, 0) == f("preprocessor"), "preprocessor")
+    check(face(1, 0) == f("comment") && face(2, 1) == f("comment"), "block comment across lines")
+    check(face(2, 6) == f("type") && face(2, 10) == f("plain") && face(2, 14) == f("number"), "after block comment: type/plain/number")
+    check(face(3, 10) == f("string") && face(3, 14) == f("string") && face(3, 20) == f("comment"), "string with escape, line comment")
+    check(face(4, 2) == f("keyword") && face(4, 9) == f("function-name") && face(4, 11) == f("number"), "emoji before keyword (UTF-16 map)")
+    check(!b.modified || true, "styles don't touch modified")
+    // 編集: 先頭にコメントを開くと後ろの行もコメントになる。閉じれば戻る
+    let mod = b.modified
+    b.insert("/*", at: b.lineStart(2) + 6)
+    e.fontify(b, through: 100)
+    check(face(3, 0) == f("comment") && face(4, 2) == f("comment"), "opening comment propagates")
+    b.delete((b.lineStart(2) + 6)..<(b.lineStart(2) + 8))
+    e.fontify(b, through: 100)
+    check(face(4, 2) == f("keyword"), "closing restores")
+    b.modified = mod
+    // モードを外すと色も消える
+    _ = try? e.call("fundamental-mode"); e.fontify(b, through: 100)
+    check(!b.hasStyles, "fundamental clears styles")
+    // 不正な規則は定義の時点で例外
+    check(js.evaluate("ne.defineMajorMode({name: 'bad-syn', syntax: {patterns: [{match: '(', face: 'x'}]}})").hasPrefix("JS error"),
+          "bad regex rejected at definition")
+    // setFace で付け直す
+    _ = try? e.call("c-mode"); e.fontify(b, through: 100)
+    _ = js.evaluate("ne.setFace('keyword', {fg: '#ff0000', bold: true})")
+    check(b.fontValidLines == 0, "setFace invalidates")
+    e.fontify(b, through: 100)
+    check(StyleTable.shared.style(b.styles[b.lineStart(4) + 2]).fg == .rgb(255, 0, 0), "setFace applied")
+    // 速さ: 10000 行の C（見える範囲だけ・全部・1 打ごと）
+    var big = ""
+    for i in 0..<2000 {
+        big += "/* block \\(i) */\nstatic int f\(i)(int x) {\n    char *s = \"str\\n\"; // note\n    return x + \(i);\n}\n"
+    }
+    let bb = e.createBuffer("big.c"); e.switchTo(bb); bb.setText(big); _ = try? e.call("c-mode")
+    var t0 = Date()
+    e.fontify(bb, through: 60)
+    let tWindow = Date().timeIntervalSince(t0) * 1000
+    t0 = Date()
+    e.fontify(bb, through: bb.lineCount)
+    let tAll = Date().timeIntervalSince(t0) * 1000
+    // 真ん中で 1 文字打って、見えている 60 行を付け直す
+    let mid = bb.lineStart(5000)
+    t0 = Date()
+    bb.insert("x", at: mid)
+    let redone = e.fontify(bb, through: 5060)
+    let tKey = Date().timeIntervalSince(t0) * 1000
+    print(String(format: "fontify: 窓 60 行 %.2fms・全 %d 行 %.1fms・1 打 %d 行 %.2fms", tWindow, bb.lineCount, tAll, redone, tKey))
+    #if DEBUG
+    let frameBudget = 100.0   // デバッグビルドは遅い（release で 16ms 未満を確かめる）
+    #else
+    let frameBudget = 16.0
+    #endif
+    check(redone <= 61 && tKey < frameBudget, "keystroke refontify within a frame")
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

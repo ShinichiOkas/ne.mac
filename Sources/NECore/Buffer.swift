@@ -57,6 +57,11 @@ public final class Buffer {
     public private(set) var styles: [UInt32] = []
     public var hasStyles: Bool { !styles.isEmpty }
     private var lineStartsCache: [Int]?
+    /// 色付け（段 3）: 色の付いている行の数・各行の頭の状態・いちばん前の変更位置・色付けしたモード
+    public internal(set) var fontValidLines = 0
+    var fontStates: [UInt8] = [0]
+    var fontChangedFrom: Int?
+    var fontMode: String?
     private var markers: [WeakMarker] = []
     var undoList: [UndoRecord] = []
     var undoEnabled = true
@@ -122,6 +127,7 @@ public final class Buffer {
         }
         lineStartsCache = nil
         modified = true
+        fontChangedFrom = min(fontChangedFrom ?? p, p)
         for w in markers {
             guard let m = w.marker else { continue }
             if m.position > p || (m.position == p && m.advancesOnInsert) {
@@ -142,6 +148,7 @@ public final class Buffer {
         if hasStyles { styles.removeSubrange(r) }
         lineStartsCache = nil
         modified = true
+        fontChangedFrom = min(fontChangedFrom ?? r.lowerBound, r.lowerBound)
         for w in markers {
             guard let m = w.marker else { continue }
             if m.position >= r.upperBound {
@@ -159,9 +166,25 @@ public final class Buffer {
         chars = Array(s)
         styles = []
         lineStartsCache = nil
+        fontChangedFrom = 0
         undoList.removeAll()
         for w in markers { w.marker?.position = 0 }
     }
+
+    // MARK: - 見た目（色付け）
+
+    /// 文字の見た目を書き換える（変更の印・取り消し・目印には触れない）
+    public func setStyles(_ ids: [UInt32], at pos: Int) {
+        guard !ids.isEmpty, pos >= 0, pos + ids.count <= chars.count else { return }
+        if styles.isEmpty {
+            if !ids.contains(where: { $0 != 0 }) { return }
+            styles = Array(repeating: 0, count: chars.count)
+        }
+        styles.replaceSubrange(pos..<(pos + ids.count), with: ids)
+    }
+
+    /// 見た目をすべて消す
+    public func clearStyles() { styles = [] }
 
     // MARK: - 取り消し
 

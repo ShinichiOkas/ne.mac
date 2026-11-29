@@ -27,6 +27,8 @@ ne file.txt             # 開く
 | 補完 | ミニバッファで TAB：共通の頭まで補完、伸ばせなければ *Completions* に一覧。M-x では SPC で語の区切りまで・? で一覧・RET は唯一に決まれば補完して実行。ファイル名（大小を区別しない・ディレクトリに /）とバッファ名も TAB で補完 |
 | ディレクトリ | バッファごとにカレントディレクトリ（default-directory）を持つ。M-x cd（ディレクトリだけ補完）・M-x pwd。ファイルのバッファはそのディレクトリ、新しいバッファは今のバッファのを受け継ぐ。相対パス・C-x C-f の初期値・M-x terminal の開く場所に使う。端末ではシェルの OSC 7 を追う |
 | 履歴 | ミニバッファで M-p / M-n（↑ / ↓）。コマンド・ファイル名・バッファ名・その他で別々。伏せ字の入力は残さない |
+| 設定 | M-x set-option（名前を補完・型で検める。C-u でこのバッファだけ）・describe-option・save-options（~/.ne/custom.json）。font-size・font-family・tab-width・indent-tabs-mode。JS から ne.defineOption / ne.setOption |
+| モード | ファイル名でモードを選ぶ（同梱: c・c++・java・js・swift。Resources/modes/*.js）。TAB・RET・} で字下げ、色付け。M-x describe-mode。JS から ne.defineMajorMode / ne.defineMinorMode / ne.addHook / ne.setFace |
 | IME | ESC・C-x などの前置きキーの直後の 1 打は IME を通さず英字のキーとして受ける（IME オンのままで ESC x が M-x）。M-x の入力中は入力ソースを英字に切り替え、終われば戻す |
 | 窓 | C-x 2 C-x 3 C-x o C-x 0 C-x 1 |
 | 検索 | C-s C-r（インクリメンタル。小文字だけなら大小無視） |

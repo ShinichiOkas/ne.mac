@@ -21,6 +21,7 @@ import NECore
 ///   ne.defineMinorMode({name, lighter, doc, keys, toggled(on)})
 ///   ne.addHook(hookName, id, fn(bufferName)) / ne.removeHook(hookName, id)   例: "c-mode-hook"・"find-file-hook"・"after-save-hook"
 ///   ne.lineText(n) / ne.lineCount() / ne.currentLine()                      字下げの計算用
+///   ne.setFace(name, {fg: 0..255 | "#rrggbb", bg, bold, italic, underline})   顔（comment・string・keyword・type・constant・number・function-name・preprocessor・builtin）
 public final class Scripting {
     public let context: JSContext
     unowned let editor: Editor
@@ -205,6 +206,23 @@ public final class Scripting {
             e.addHook(name, id: id) { [unowned self] _, b in _ = try self.callJS(f, [b.name]) }
         } as @convention(block) (String, String, JSValue) -> Void)
         fn("removeHook", { (name: String, id: String) in e.removeHook(name, id: id) } as @convention(block) (String, String) -> Void)
+        fn("setFace", { (name: String, spec: JSValue) in
+            let o = spec.toDictionary() ?? [:]
+            var st = CellStyle()
+            func color(_ v: Any?) -> TermColor? {
+                if let n = v as? Int, (0..<256).contains(n) { return .indexed(UInt8(n)) }
+                if let s = v as? String, s.hasPrefix("#"), s.count == 7, let x = UInt32(s.dropFirst(), radix: 16) {
+                    return .rgb(UInt8(x >> 16 & 0xFF), UInt8(x >> 8 & 0xFF), UInt8(x & 0xFF))
+                }
+                return nil
+            }
+            if let c = color(o["fg"]) { st.fg = c } else if o["fg"] != nil { throwJS("setFace: fg は 0〜255 か \"#rrggbb\""); return }
+            if let c = color(o["bg"]) { st.bg = c }
+            st.bold = o["bold"] as? Bool ?? false
+            st.italic = o["italic"] as? Bool ?? false
+            st.underline = o["underline"] as? Bool ?? false
+            e.setFace(name, st)
+        } as @convention(block) (String, JSValue) -> Void)
         fn("defineCommand", { (name: String, f: JSValue) in
             e.defineCommand(name, doc: "JavaScript で定義") { _ in f.call(withArguments: []) }
         } as @convention(block) (String, JSValue) -> Void)

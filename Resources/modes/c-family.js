@@ -51,6 +51,30 @@ ne.defineCommand("c-insert-block", function () {
   ne.call("indent-for-tab-command", {});
 });
 
+// 色付けの規則（宣言だけ。行に当てるのは Swift の処理本体）
+const cSyntax = {
+  lineComment: "//", blockComment: ["/*", "*/"], strings: "\"'", escape: "\\",
+  keywords: {
+    keyword: ["if", "else", "for", "while", "do", "switch", "case", "default", "break", "continue", "return", "goto",
+              "sizeof", "typedef", "struct", "union", "enum", "static", "extern", "const", "volatile", "inline",
+              "register", "auto", "restrict"],
+    type: ["void", "char", "short", "int", "long", "float", "double", "signed", "unsigned", "bool", "_Bool",
+           "size_t", "ssize_t", "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t", "uint32_t", "uint64_t", "FILE"],
+    constant: ["NULL", "true", "false", "EOF"],
+  },
+  patterns: [
+    {match: "^\\s*#\\s*[a-z]+", face: "preprocessor"},
+    {match: "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\(", group: 1, face: "function-name"},
+  ],
+};
+
+function withKeywords(base, extra) {
+  const k = {};
+  for (const f of Object.keys(base.keywords)) k[f] = base.keywords[f].slice();
+  for (const f of Object.keys(extra)) k[f] = (k[f] || []).concat(extra[f]);
+  return Object.assign({}, base, {keywords: k});
+}
+
 ne.defineMajorMode({
   name: "c-mode", lighter: "C", doc: "C 言語の編集。TAB・RET で字下げ、} で字下げし直す。",
   extensions: ["c", "h"],
@@ -58,13 +82,52 @@ ne.defineMajorMode({
   keys: {"C-c C-b": "c-insert-block"},
   electric: "}",
   indent: cIndent,
+  syntax: cSyntax,
 });
 
 ne.defineMajorMode({name: "c++-mode", lighter: "C++", parent: "c-mode", doc: "C++ の編集。",
-                    extensions: ["cc", "cpp", "cxx", "hpp", "hh"]});
+  extensions: ["cc", "cpp", "cxx", "hpp", "hh"],
+  syntax: withKeywords(cSyntax, {
+    keyword: ["class", "namespace", "template", "typename", "public", "private", "protected", "virtual", "override",
+              "new", "delete", "this", "using", "try", "catch", "throw", "operator", "friend", "constexpr", "noexcept"],
+    type: ["auto", "string", "vector", "map"], constant: ["nullptr"]})});
+
 ne.defineMajorMode({name: "java-mode", lighter: "Java", parent: "c-mode", doc: "Java の編集。",
-                    extensions: ["java"]});
+  extensions: ["java"],
+  syntax: Object.assign(withKeywords({keywords: {}}, {
+    keyword: ["if", "else", "for", "while", "do", "switch", "case", "default", "break", "continue", "return",
+              "class", "interface", "enum", "extends", "implements", "package", "import", "public", "private",
+              "protected", "static", "final", "abstract", "new", "this", "super", "try", "catch", "finally",
+              "throw", "throws", "synchronized", "instanceof", "var", "record"],
+    type: ["void", "boolean", "byte", "char", "short", "int", "long", "float", "double", "String", "Object"],
+    constant: ["null", "true", "false"]}),
+    {lineComment: "//", blockComment: ["/*", "*/"], strings: "\"'", escape: "\\", patterns: cSyntax.patterns.slice(1)})});
+
 ne.defineMajorMode({name: "js-mode", lighter: "JavaScript", parent: "c-mode", doc: "JavaScript・TypeScript の編集。",
-                    extensions: ["js", "mjs", "cjs", "ts", "tsx", "jsx"], options: {"c-basic-offset": 2}});
+  extensions: ["js", "mjs", "cjs", "ts", "tsx", "jsx"], options: {"c-basic-offset": 2},
+  syntax: {lineComment: "//", blockComment: ["/*", "*/"], strings: "\"'`", escape: "\\", wordChars: "$",
+    keywords: {
+      keyword: ["if", "else", "for", "while", "do", "switch", "case", "default", "break", "continue", "return",
+                "function", "const", "let", "var", "class", "extends", "new", "this", "super", "import", "export",
+                "from", "async", "await", "yield", "try", "catch", "finally", "throw", "typeof", "instanceof",
+                "in", "of", "delete", "interface", "type", "enum", "implements", "static", "get", "set"],
+      type: ["string", "number", "boolean", "any", "unknown", "never", "void", "object"],
+      constant: ["null", "undefined", "true", "false", "NaN", "Infinity"],
+      builtin: ["ne", "console", "Math", "JSON", "Object", "Array", "Promise"]},
+    patterns: [{match: "\\b([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\(", group: 1, face: "function-name"}]}});
+
 ne.defineMajorMode({name: "swift-mode", lighter: "Swift", parent: "c-mode", doc: "Swift の編集。",
-                    extensions: ["swift"]});
+  extensions: ["swift"],
+  syntax: {lineComment: "//", blockComment: ["/*", "*/"], strings: "\"", escape: "\\",
+    keywords: {
+      keyword: ["if", "else", "for", "while", "repeat", "switch", "case", "default", "break", "continue", "return",
+                "func", "let", "var", "class", "struct", "enum", "protocol", "extension", "import", "init", "deinit",
+                "guard", "defer", "in", "where", "throws", "throw", "try", "catch", "do", "public", "private",
+                "internal", "fileprivate", "open", "static", "final", "override", "mutating", "inout", "some", "any",
+                "async", "await", "self", "Self", "super", "typealias", "associatedtype", "weak", "unowned", "lazy"],
+      type: ["Int", "Double", "Float", "Bool", "String", "Character", "Array", "Dictionary", "Set", "Void", "UInt8",
+             "UInt32", "Any", "Optional"],
+      constant: ["nil", "true", "false"]},
+    patterns: [{match: "^\\s*#[a-z]+", face: "preprocessor"},
+               {match: "@[A-Za-z_]+", face: "preprocessor"},
+               {match: "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\(", group: 1, face: "function-name"}]}});
