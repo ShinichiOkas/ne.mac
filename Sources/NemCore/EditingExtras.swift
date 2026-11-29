@@ -59,7 +59,17 @@ extension Editor {
         guard let r = paragraphLines() else { return }
         let width = max(10, intOption("fill-column", in: b) ?? 70)
         let lines = r.map { b.lineText($0) }
-        let prefix = Editor.fillPrefix(lines[0])
+        // 接頭辞（Emacs の adaptive-fill に近く。2026-11-29 に直した）: 1 行目は自分の接頭辞のまま。
+        // 続きの行は、2 行目があれば 2 行目の接頭辞（その印〈空白を除いた部分〉が 1 行目の印の頭と同じとき。ぶら下げの字下げなど）、
+        // 合わなければ 1 行目と 2 行目の接頭辞の共通の頭。1 行だけの段落は 1 行目の接頭辞
+        let first = Editor.fillPrefix(lines[0])
+        var prefix = first
+        if lines.count >= 2 {
+            let second = Editor.fillPrefix(lines[1])
+            func marks(_ p: String) -> String { p.filter { $0 != " " && $0 != "\t" } }
+            if marks(first).hasPrefix(marks(second)) { prefix = second }
+            else { prefix = String(zip(first, second).prefix { $0 == $1 }.map { $0.0 }) }
+        }
         let body = lines.map { l -> String in
             let p = Editor.fillPrefix(l)
             return String(l.dropFirst(p.count)).trimmingCharacters(in: .whitespaces)
@@ -82,7 +92,7 @@ extension Editor {
         flush()
         func cols(_ s: String) -> Int { s.reduce(0) { $0 + (wide($1) ? 2 : 1) } }
         var out: [String] = []
-        var cur = prefix
+        var cur = first
         var empty = true
         for t in tokens {
             let add = (empty || !t.spaceBefore ? "" : " ") + t.text

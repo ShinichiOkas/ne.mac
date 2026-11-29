@@ -49,22 +49,31 @@ extension Editor {
             // 対話（M-x grep）・command だけ: 裏で走らせて *grep* に流す
             guard a["pattern"] != nil else { try rerun(e); return .null }
             // 構造化（AI・MCP）: 待って結果を返し、同じ結果を *grep* にも出す（何を探したかが人にも見える）
-            let r = try e.runShell(command, timeout: e.shellTimeout)
-            let lines = r.output.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+            // 2026-11-29 に直した: directory で走らせる・shell-command-timeout で止めたことを返す・件数は対話の grep と同じく結果の行（ファイル:行:）だけ数える
+            let r = try e.runShell(command, timeout: e.shellTimeout, directory: dir)
             let limit = max(1, a["limit"]?.intValue ?? 200)
             let b = e.buffer(named: Editor.grepBufferName) ?? e.createBuffer(Editor.grepBufferName)
             if b.majorMode != "grep-mode" { try? e.setMajorMode(b, "grep-mode") }
             b.defaultDirectory = dir
             b.revertHandler = rerun
             b.readOnly = true
-            b.setText("-*- grep; directory: \((dir as NSString).abbreviatingWithTildeInPath) -*-\n\n\(command)\n" + r.output +
-                      (r.output.hasSuffix("\n") || r.output.isEmpty ? "" : "\n") + "\nGrep finished with \(lines.count) match\(lines.count == 1 ? "" : "es") found\n")
+            let head = "-*- grep; directory: \((dir as NSString).abbreviatingWithTildeInPath) -*-\n\n\(command)\n"
+            b.setText(head + r.output + (r.output.hasSuffix("\n") || r.output.isEmpty ? "" : "\n"))
+            let headLines = head.filter { $0 == "\n" }.count
+            let hits = e.compilationErrors(in: b).filter { $0.line >= headLines }.map { b.lineText($0.line) }
+            let secs = Int(e.shellTimeout)
+            let how = r.timedOut ? "interrupted (timed out after \(secs) s)" :
+                hits.isEmpty ? (r.status <= 1 ? "finished with no matches found" : "exited abnormally with code \(r.status)")
+                             : "finished with \(hits.count) match\(hits.count == 1 ? "" : "es") found"
+            b.insert("\nGrep \(how)\n", at: b.count)
             b.modified = false
             e.errorBufferName = Editor.grepBufferName
             e.compilationErrorLine = nil
-            if r.status > 1 { throw EditorError("grep が失敗しました（終了コード \(r.status)）: \(r.output.prefix(300))") }
-            if lines.isEmpty { return .string("（見つかりません）") }
-            return .string(lines.prefix(limit).joined(separator: "\n") + (lines.count > limit ? "\n…ほか \(lines.count - limit) 件" : "") + "\n（\(lines.count) 件）")
+            let cut = r.timedOut ? "\n（時間切れ: \(secs) 秒で止めました。途中までの結果。shell-command-timeout で延ばせます）" : ""
+            if r.timedOut { e.message("Grep timed out（\(secs) 秒で止めました）") }
+            else if r.status > 1 { throw EditorError("grep が失敗しました（終了コード \(r.status)）: \(r.output.prefix(300))") }
+            if hits.isEmpty { return .string("（見つかりません）" + cut) }
+            return .string(hits.prefix(limit).joined(separator: "\n") + (hits.count > limit ? "\n…ほか \(hits.count - limit) 件" : "") + "\n（\(hits.count) 件）" + cut)
         }
     }
 }

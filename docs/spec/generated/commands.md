@@ -1,6 +1,6 @@
 <!-- 生成物: swift run nem-spec で作る。手で直さない -->
 
-# コマンドの登録簿（224 個）
+# コマンドの登録簿（226 個）
 
 列の意味は docs/spec/commands.md。remote: read＝既定で外から呼べる／write＝remote-allow-write のときだけ／never＝外からは呼べない。rec＝キーボードマクロに記録する。int＝対話で引数を集める。
 
@@ -19,6 +19,8 @@
 | `buffer-info` |  |  | {name, file, modified, size, point, mark, line, column, lines} | read |  |  | いまのバッファの状態を返す |
 | `buffer-lines` |  | start:integer=`1`<br>count:integer=`200`<br>buffer:string=null | 「行番号\| 本文」の行と、全体の行数 | read |  |  | バッファの行を行番号（1 始まり）つきで一部だけ返す（大きなファイルを部分ごとに読む） |
 | `buffer-list` |  |  | [{name, file, modified, size}] | read |  |  | 開いているバッファの一覧を返す |
+| `buffer-menu-mode` |  |  |  | write | ✓ |  | Buffer Menu モードにする。C-x C-b のバッファの一覧。RET・f でその行のバッファへ、g 作り直す、q 閉じる |
+| `buffer-menu-this-window` | `RET (buffer-menu-mode)` `f (buffer-menu-mode)` |  |  | write | ✓ |  | *Buffer List* のポイントの行のバッファをこの窓に出す（RET・f） |
 | `buffer-name` |  |  | 名前 | read |  |  | いまのバッファの名前を返す |
 | `buffer-string` |  |  | 全文 | write |  |  | バッファの全文を返す |
 | `buffer-substring` |  | **start**:integer<br>**end**:integer | 文字列 | read |  |  | start から end までの文字列を返す |
@@ -126,7 +128,7 @@
 | `kill-word` | `M-d` | count:integer=`1` |  | write | ✓ |  | count 語を切り取る |
 | `kmacro-end-or-call-macro` | `<f4>` | count:integer=`1` |  | write |  |  | 記録中なら終え、そうでなければ最後のマクロを流す（F4） |
 | `kmacro-start-or-end` | `<f3>` |  |  | write |  |  | 記録していなければ始め、記録中なら終える（F3・F4 の口） |
-| `list-buffers` | `C-x C-b` |  |  | write | ✓ |  | バッファの一覧を *Buffer List* に出す |
+| `list-buffers` | `C-x C-b` |  |  | write | ✓ |  | バッファの一覧を *Buffer List* に出す（RET・f でその行のバッファへ） |
 | `list-kbd-macros` |  |  | {名前: [{name, args}]} | write |  |  | 名前を付けたマクロの一覧を返す（*Help* にも出す） |
 | `list-options` |  |  | [{name, type, value, default, doc, scope, group, local}] | read |  |  | 設定項目の一覧を返す |
 | `llm` |  |  |  | write | ✓ |  | 領域を選んだ LLM に渡し、応答で置き換える |
@@ -185,7 +187,7 @@
 | `region` |  |  | {start, end, text, active} か null | read |  |  | 領域を返す（マークが無ければ null。active は強調されている＝使ってよい領域か） |
 | `replace-text` |  | **old**:string<br>**new**:string<br>all:boolean=`false`<br>buffer:string=null | 置き換えた数と行 | write | ✓ |  | 文字列 old をちょうど 1 か所だけ new に置き換える（小さな修正。0 か所・複数なら書き換えずに行番号を返す。all が真なら全部） |
 | `revert-buffer` | `g (special-mode)` |  |  | write | ✓ |  | ファイルの内容で読み直す（編集は捨てる。Dired では一覧を読み直す・g） |
-| `revert-buffer-with-coding-system` | `C-x RET r` | coding:string=null |  | write | ✓ | ✓ | ファイルを文字コードを指定して読み直す（C-x RET r） |
+| `revert-buffer-with-coding-system` | `C-x RET r` | coding:string=null |  | write | ✓ | ✓ | ファイルを文字コードを指定して読み直す（C-x RET r。省略なら判定し直す） |
 | `save-buffer` | `C-x C-s` | path:string=null |  | write | ✓ | ✓ | バッファを保存する。ファイルが無ければ path に |
 | `save-buffers-kill-terminal` | `C-x C-c` |  |  | never |  |  | 終了する（未保存があれば確かめる） |
 | `save-options` |  |  | 保存したパス | write | ✓ |  | 設定（全体の値のうち既定と違うもの）を custom ファイル（~/.nem/custom.json）に保存する |
@@ -195,13 +197,13 @@
 | `search-forward` |  | **string**:string<br>count:integer=`1` | 移った位置 | write | ✓ | ✓ | ポイントから後ろへ string を探し、count 個目の一致の後ろへ移る |
 | `search-lines` |  | **regexp**:string<br>limit:integer=`100`<br>buffer:string=null | 「行番号\| 本文」の行 | read |  |  | 正規表現（ICU）に合う行を行番号つきで返す（大きなファイルの中で場所を探す。Emacs の occur） |
 | `self-insert-command` |  | **text**:string<br>count:integer=`1` |  | write | ✓ |  | 打った文字 text を count 回挿入する |
-| `set-buffer-file-coding-system` | `C-x RET f` | coding:string=null<br>eol:string=null |  | write | ✓ | ✓ | 保存するときの文字コード・改行を変える（C-x RET f。例: cp932-dos） |
+| `set-buffer-file-coding-system` | `C-x RET f` | coding:string=null<br>eol:string=null |  | write | ✓ | ✓ | 保存するときの文字コード・改行を変える（C-x RET f。例: cp932-dos・utf-8-with-signature-unix で BOM 付き） |
 | `set-mark` |  | **position**:integer |  | write | ✓ |  | 位置 position にマークを置き、領域を有効にする |
 | `set-mark-command` | `C-@` `C-SPC` |  |  | write | ✓ |  | ポイントにマークを置き、領域を有効にする |
 | `set-option` |  | **name**:string<br>**value**:any<br>local:boolean=`false` |  | write | ✓ | ✓ | 設定項目 name に value を設定する（local: いまのバッファにだけ） |
 | `shell` |  |  | バッファ名 | write | ✓ |  | バッファの中でシェルを開く（M-x terminal と同じ。行単位の shell-mode は保留） |
-| `shell-command` | `M-!` | **command**:string<br>insert:boolean=`false` | {status, output}（& のときは端末のバッファ名） | write | ✓ | ✓ | シェルのコマンドを走らせて出力を見せる（M-!。insert が真ならポイントに入れる・C-u M-!） |
-| `shell-command-on-region` | `M-\|` | **command**:string<br>replace:boolean=`false` | {status, output} | write | ✓ | ✓ | 領域を標準入力にしてシェルのコマンドを走らせる（M-\|。replace が真なら領域を出力で置き換える・C-u M-\|） |
+| `shell-command` | `M-!` | **command**:string<br>insert:boolean=`false` | {status, output, timedOut}（& のときは端末のバッファ名） | write | ✓ | ✓ | シェルのコマンドを走らせて出力を見せる（M-!。insert が真ならポイントに入れる・C-u M-!） |
+| `shell-command-on-region` | `M-\|` | **command**:string<br>replace:boolean=`false` | {status, output, timedOut} | write | ✓ | ✓ | 領域を標準入力にしてシェルのコマンドを走らせる（M-\|。replace が真なら領域を出力で置き換える・C-u M-\|） |
 | `siri` |  |  |  | write | ✓ |  | 領域を Apple Intelligence（端末内モデル）に渡し、応答で置き換える |
 | `sleep-for` |  | seconds:integer=`1` |  | read |  |  | seconds 秒待つ（タイマーやアニメーション・外の処理が進むのを待ってから確かめる。最大 10 秒） |
 | `special-mode` |  |  |  | write | ✓ |  | Special モードにする。読み取り専用の一覧・表示の親。q 閉じる・g 読み直す・SPC / DEL 頁を送る・戻す・< > 先頭・末尾・h モードの説明 |

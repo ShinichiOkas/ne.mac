@@ -9,12 +9,12 @@ public struct ShellResult {
 }
 
 extension Editor {
-    /// $SHELL -l -c command をいまのバッファのディレクトリで走らせ、標準出力と標準エラーをまとめて返す（終わるまで待つ）
-    public func runShell(_ command: String, input: String? = nil, timeout: TimeInterval = 30) throws -> ShellResult {
+    /// $SHELL -l -c command を directory（省略でいまのバッファのディレクトリ）で走らせ、標準出力と標準エラーをまとめて返す（終わるまで待つ）
+    public func runShell(_ command: String, input: String? = nil, timeout: TimeInterval = 30, directory: String? = nil) throws -> ShellResult {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh")
         p.arguments = ["-l", "-c", command]
-        p.currentDirectoryURL = URL(fileURLWithPath: workingBuffer.defaultDirectory)
+        p.currentDirectoryURL = URL(fileURLWithPath: directory ?? workingBuffer.defaultDirectory)
         var env = ProcessInfo.processInfo.environment
         env["TERM"] = "dumb"
         env["LANG"] = env["LANG"] ?? "ja_JP.UTF-8"
@@ -48,7 +48,7 @@ extension Editor {
             _ = done.wait(timeout: .now() + 2)
         }
         p.waitUntilExit()
-        let text = (try? FileCoding.decode(data).0) ?? String(decoding: data, as: UTF8.self)
+        let text = FileCoding.decodeOutput(data)
         return ShellResult(status: p.terminationStatus, output: text, timedOut: timedOut)
     }
 
@@ -90,7 +90,7 @@ extension Editor {
         }
         define("shell-command", doc: "シェルのコマンドを走らせて出力を見せる（M-!。insert が真ならポイントに入れる・C-u M-!）",
                params: [cmd, Param("insert", .bool, "出力をポイントに入れる", default: .bool(false))],
-               returns: "{status, output}（& のときは端末のバッファ名）",
+               returns: "{status, output, timedOut}（& のときは端末のバッファ名）",
                interactive: askCmd({ e in "Shell command: " }, { $0 != nil ? ["insert": .bool(true)] : [:] })) { e, a in
             var c = a.string("command").trimmingCharacters(in: .whitespaces)
             guard !c.isEmpty else { throw EditorError("コマンドが空です") }
@@ -109,11 +109,11 @@ extension Editor {
             } else {
                 e.showShellOutput(r)
             }
-            return .object(["status": .int(Int(r.status)), "output": .string(r.output)])
+            return .object(["status": .int(Int(r.status)), "output": .string(r.output), "timedOut": .bool(r.timedOut)])
         }
         define("shell-command-on-region", doc: "領域を標準入力にしてシェルのコマンドを走らせる（M-|。replace が真なら領域を出力で置き換える・C-u M-|）",
                params: [cmd, Param("replace", .bool, "領域を出力で置き換える", default: .bool(false))],
-               returns: "{status, output}",
+               returns: "{status, output, timedOut}",
                interactive: askCmd({ _ in "Shell command on region: " }, { $0 != nil ? ["replace": .bool(true)] : [:] })) { e, a in
             guard let r0 = e.regionRange() else { throw EditorError("The mark is not set now, so there is no region") }
             let c = a.string("command").trimmingCharacters(in: .whitespaces)
@@ -131,7 +131,7 @@ extension Editor {
             } else {
                 e.showShellOutput(r)
             }
-            return .object(["status": .int(Int(r.status)), "output": .string(r.output)])
+            return .object(["status": .int(Int(r.status)), "output": .string(r.output), "timedOut": .bool(r.timedOut)])
         }
         globalMap.bind("M-!", "shell-command")
         globalMap.bind("M-|", "shell-command-on-region")

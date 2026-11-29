@@ -98,3 +98,4 @@ nem.win が必ず揃えるもの。詳細は各章。
 | 日付 | 版 | 内容 |
 |---|---|---|
 | 2026-11-29 | 1 | 初版。nem.mac の f3bb2be 以降（nem への改名後）の状態を写した |
+| 2026-11-29 | 1 | 不具合を直した: apply-patch の `---`／`+++` の行とずれ・構造化の grep（directory・時間切れ・件数）・正規表現のエスケープと大小・shell-command の `timedOut`・compile の出力の読み方・文字コードの名前の往復と BOM・revert-buffer の判定・list-buffers の RET／f・fill-paragraph の接頭辞（features.md・files-state.md） |

@@ -166,6 +166,13 @@
 | `C-c C-j` | `terminal-copy-mode` |
 | `C-c C-k` | `terminal-char-mode` |
 
+## メジャーモード buffer-menu-mode
+
+| キー | コマンド |
+|---|---|
+| `RET` | `buffer-menu-this-window` |
+| `f` | `buffer-menu-this-window` |
+
 ## メジャーモード c-mode
 
 | キー | コマンド |

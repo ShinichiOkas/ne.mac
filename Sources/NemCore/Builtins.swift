@@ -441,19 +441,30 @@ extension Editor {
             guard let b = e.buffer(named: n) else { throw EditorError("No such buffer: \(n)") }
             e.killBuffer(b); return .null
         }
-        define("list-buffers", doc: "バッファの一覧を *Buffer List* に出す") { e, _ in
-            var lines = [" MR Buffer                Size  File", " -- ------                ----  ----"]
+        define("list-buffers", doc: "バッファの一覧を *Buffer List* に出す（RET・f でその行のバッファへ）") { e, _ in
+            // 名前は切らない。列の幅は最も長い名前に合わせる（20 字より短くはしない。2026-11-29 に直した）
+            let w = max(20, e.buffers.map { $0.name.count }.max() ?? 0)
+            func pad(_ s: String) -> String { s + String(repeating: " ", count: max(0, w - s.count)) }
+            var lines = [" MR \(pad("Buffer"))  Size  File", " -- \(pad("------"))  ----  ----"]
+            var items: [Int: String] = [:]
             for b in e.buffers {
                 let flag = (b === e.currentBuffer ? "." : " ") + (b.modified ? "*" : " ")
-                let name = b.name.padding(toLength: 20, withPad: " ", startingAt: 0)
-                lines.append(" \(flag) \(name) \(String(b.count).leftPadded(6))  \(b.fileURL?.path ?? "")")
+                items[lines.count] = b.name
+                lines.append(" \(flag) \(pad(b.name)) \(String(b.count).leftPadded(6))  \(b.fileURL?.path ?? "")")
             }
             let list = e.buffer(named: "*Buffer List*") ?? e.createBuffer("*Buffer List*")
-            if list.majorMode != "special-mode" { try? e.setMajorMode(list, "special-mode") }
+            if list.majorMode != "buffer-menu-mode" { try? e.setMajorMode(list, "buffer-menu-mode") }
             list.revertHandler = { e in _ = try e.call("list-buffers") }
             list.setText(lines.joined(separator: "\n") + "\n")
+            list.lineItems = items
             list.modified = false
             e.showInOtherWindow(list); return .null
+        }
+        define("buffer-menu-this-window", doc: "*Buffer List* のポイントの行のバッファをこの窓に出す（RET・f）") { e, _ in
+            let b = e.currentBuffer
+            guard let n = b.lineItems[b.line(of: e.point)] else { throw EditorError("この行にバッファはありません") }
+            guard let t = e.buffer(named: n) else { throw EditorError("No such buffer: \(n)") }
+            e.switchTo(t); return .string(t.name)
         }
 
         // MARK: 窓
@@ -591,5 +602,10 @@ extension Editor {
         registerPartialEdit()
         registerRemoteOptions()
         registerGrep()
+        let menu = MajorMode(name: "buffer-menu-mode", lighter: "Buffer Menu",
+                             doc: "C-x C-b のバッファの一覧。RET・f でその行のバッファへ、g 作り直す、q 閉じる", parent: "special-mode")
+        menu.keymap.bind("RET", "buffer-menu-this-window")
+        menu.keymap.bind("f", "buffer-menu-this-window")
+        try? defineMajorMode(menu)
     }
 }

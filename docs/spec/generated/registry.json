@@ -261,6 +261,34 @@
       "returns" : "[{name, file, modified, size}]"
     },
     {
+      "doc" : "Buffer Menu モードにする。C-x C-b のバッファの一覧。RET・f でその行のバッファへ、g 作り直す、q 閉じる",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "buffer-menu-mode",
+      "params" : [
+
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : ""
+    },
+    {
+      "doc" : "*Buffer List* のポイントの行のバッファをこの窓に出す（RET・f）",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "RET (buffer-menu-mode)",
+        "f (buffer-menu-mode)"
+      ],
+      "name" : "buffer-menu-this-window",
+      "params" : [
+
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : ""
+    },
+    {
       "doc" : "いまのバッファの名前を返す",
       "implemented" : true,
       "interactive" : false,
@@ -2105,7 +2133,7 @@
       "returns" : ""
     },
     {
-      "doc" : "バッファの一覧を *Buffer List* に出す",
+      "doc" : "バッファの一覧を *Buffer List* に出す（RET・f でその行のバッファへ）",
       "implemented" : true,
       "interactive" : false,
       "keys" : [
@@ -3164,7 +3192,7 @@
       "returns" : ""
     },
     {
-      "doc" : "ファイルを文字コードを指定して読み直す（C-x RET r）",
+      "doc" : "ファイルを文字コードを指定して読み直す（C-x RET r。省略なら判定し直す）",
       "implemented" : true,
       "interactive" : true,
       "keys" : [
@@ -3382,7 +3410,7 @@
       "returns" : ""
     },
     {
-      "doc" : "保存するときの文字コード・改行を変える（C-x RET f。例: cp932-dos）",
+      "doc" : "保存するときの文字コード・改行を変える（C-x RET f。例: cp932-dos・utf-8-with-signature-unix で BOM 付き）",
       "implemented" : true,
       "interactive" : true,
       "keys" : [
@@ -3509,7 +3537,7 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "{status, output}（& のときは端末のバッファ名）"
+      "returns" : "{status, output, timedOut}（& のときは端末のバッファ名）"
     },
     {
       "doc" : "領域を標準入力にしてシェルのコマンドを走らせる（M-|。replace が真なら領域を出力で置き換える・C-u M-|）",
@@ -3536,7 +3564,7 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "{status, output}"
+      "returns" : "{status, output, timedOut}"
     },
     {
       "doc" : "領域を Apple Intelligence（端末内モデル）に渡し、応答で置き換える",
@@ -4293,6 +4321,7 @@
     "after-change-major-mode-hook",
     "after-save-hook",
     "auto-fill-mode-hook",
+    "buffer-menu-mode-hook",
     "c++-mode-hook",
     "c-mode-hook",
     "compilation-mode-hook",
@@ -4910,6 +4939,35 @@
     ]
   },
   "majorModes" : [
+    {
+      "doc" : "C-x C-b のバッファの一覧。RET・f でその行のバッファへ、g 作り直す、q 閉じる",
+      "electricChars" : [
+
+      ],
+      "filePatterns" : [
+
+      ],
+      "indent" : false,
+      "keymap" : [
+        {
+          "command" : "buffer-menu-this-window",
+          "key" : "RET"
+        },
+        {
+          "command" : "buffer-menu-this-window",
+          "key" : "f"
+        }
+      ],
+      "lighter" : "Buffer Menu",
+      "name" : "buffer-menu-mode",
+      "optionDefaults" : {
+
+      },
+      "parent" : "special-mode",
+      "preview" : false,
+      "readOnly" : false,
+      "syntax" : false
+    },
     {
       "doc" : "C++ の編集。",
       "electricChars" : [

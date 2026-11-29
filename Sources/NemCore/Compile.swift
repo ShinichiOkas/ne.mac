@@ -138,9 +138,9 @@ extension Editor {
         guard let cut = flushAll ? run.pending.indices.last.map({ $0 + 1 }) : run.pending.lastIndex(of: 0x0A).map({ $0 + 1 }) else { return }
         let chunk = run.pending.prefix(upTo: cut)
         run.pending.removeSubrange(..<cut)
-        var s = String(decoding: chunk, as: UTF8.self)
-        s = s.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
-            .replacingOccurrences(of: "\r\n", with: "\n")
+        // shell-command と同じ読み方（UTF-8 → CP932。2026-11-29 に揃えた）。区切りは改行なので、CP932 の 2 バイト文字は割れない
+        let s = FileCoding.decodeOutput(Data(chunk))
+            .replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
         let follow = allWindows.filter { $0.buffer === b && $0.point.position == b.count }
         b.insert(s, at: b.count)
         b.modified = false

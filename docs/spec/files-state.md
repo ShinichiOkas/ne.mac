@@ -229,22 +229,23 @@ nem.win には旧い名前の利用者がいないので、この引き継ぎは
 
 | 引数 | 受ける値（大小を区別しない） | 意味 |
 |---|---|---|
-| `coding` | `utf-8`・`cp932`。別名 `sjis`・`shift_jis`・`shift-jis`・`windows-31j` は `cp932` | 文字コード |
+| `coding` | `utf-8`・`utf-8-with-signature`・`cp932`。別名 `sjis`・`shift_jis`・`shift-jis`・`windows-31j` は `cp932`。末尾に `-unix`・`-dos` を付けてよい（`describe-coding-system` の `name` をそのまま受ける。2026-11-29 に直した） | 文字コード（と BOM・改行） |
 | `eol` | `lf`・`crlf`。別名 `unix`＝lf、`dos`＝crlf | 改行 |
 
-ほかの値は誤り「`文字コードは utf-8・cp932 のどれか: <値>`」「`改行は lf・crlf のどれか: <値>`」。
+- `coding` の読み方: 末尾の `-unix`／`-dos` を改行に（`eol` 引数があればそちらが勝つ）、続けて末尾の `-with-signature` を「BOM 付き」に、残りを文字コードにする。`-with-signature` は utf-8 だけ（cp932 に付けると誤り「`-with-signature（BOM）は utf-8 だけ: <値>`」）。
+- ほかの値は誤り「`文字コードは utf-8・utf-8-with-signature・cp932 のどれか（末尾に -unix・-dos を付けてよい）: <値>`」「`改行は lf・crlf のどれか: <値>`」。
 
-- **`set-buffer-file-coding-system`**（`C-x RET f`。引数 `coding`・`eol`、どちらも省略可＝変えない）: 保存のときの coding を変え、バッファに変更の印を付ける（保存し直させるため）。`coding` を utf-8 以外にすると `bom` を外す。BOM を付ける手段はコマンドには**無い**（読んだファイルの BOM を保つだけ）。エコー「`Coding system: <name>`」。
-  - 対話では 1 つの文字列で尋ねる（補完の候補 `utf-8`・`cp932`・`utf-8-unix`・`utf-8-dos`・`cp932-unix`・`cp932-dos`）。末尾 `-dos`／`-unix` を eol に、残りを coding に割る。例: `cp932-dos` → `{coding: "cp932", eol: "crlf"}`、`-unix` だけなら eol だけ。
-- **`revert-buffer-with-coding-system`**（`C-x RET r`。引数 `coding`、省略可）: `coding` を与えればファイルを**その文字コードで**読み直す（判定しない）。省略（または空の入力）なら §3.2 の順（UTF-8 → CP932）で**判定し直して**読む。改行はどちらでも §3.2 の 3 で判定し直す。`eol` は対話で `-dos` を付けても使わない（無視される）。
-- **`revert-buffer`**（special-mode の `g` も）: 一覧のバッファ（Dired・`*compilation*`・`*grep*`・`*Customize*`・`*Buffer List*`）ではそのバッファの読み直し方で作り直す。ファイルのバッファでは、**いまの文字コードを指定して**読み直す（UTF-8→CP932 の判定はし直さない）。編集は確かめずに捨てる。ポイントはできるだけ同じ位置（文字の番号を末尾で切る）に保つ。エコー「`Reverted <ファイル名> (<name>)`」。ファイルの無いバッファでは誤り「`このバッファは読み直せません`」。
+- **`set-buffer-file-coding-system`**（`C-x RET f`。引数 `coding`・`eol`、どちらも省略可＝変えない）: 保存のときの coding を変え、バッファに変更の印を付ける（保存し直させるため）。`coding` を与えたとき、`bom` は名前で決まる: `utf-8-with-signature…` なら付け、`utf-8…`・`cp932…` なら外す（Emacs と同じ。2026-11-29 に直した。以前は BOM を付ける手段が無く、`utf-8` を与えても読んだファイルの BOM を保っていた）。`coding` を省いて `eol` だけ変えるときは `bom` を変えない。エコー「`Coding system: <name>`」。
+  - 対話では 1 つの文字列で尋ねる（補完の候補 `utf-8`・`utf-8-with-signature`・`cp932`・`utf-8-unix`・`utf-8-dos`・`utf-8-with-signature-unix`・`utf-8-with-signature-dos`・`cp932-unix`・`cp932-dos`）。末尾 `-dos`／`-unix` を eol に、残りを coding に割る。例: `cp932-dos` → `{coding: "cp932", eol: "crlf"}`、`-unix` だけなら eol だけ。
+- **`revert-buffer-with-coding-system`**（`C-x RET r`。引数 `coding`、省略可）: `coding` を与えればファイルを**その文字コードで**読み直し（判定しない）、その文字コードを「読むときに明示した文字コード」としてバッファに覚える。省略（または空の入力）なら §3.2 の順（UTF-8 → CP932）で**判定し直して**読み、覚えた文字コードを忘れる。`coding` に `-with-signature` を付けても BOM は §3.2 の 1 のとおりファイルで決まる。改行はどちらでも §3.2 の 3 で判定し直す。`eol` は対話で `-dos` を付けても使わない（無視される）。
+- **`revert-buffer`**（special-mode の `g` も）: 一覧のバッファ（Dired・`*compilation*`・`*grep*`・`*Customize*`・`*Buffer List*`）ではそのバッファの読み直し方で作り直す。ファイルのバッファでは、**Emacs と同じく**、`revert-buffer-with-coding-system` で文字コードを指定して読んだバッファはその文字コードで読み直し、ほかは §3.2 の順で**判定し直す**（Emacs の `buffer-file-coding-system-explicit` の read の側。`set-buffer-file-coding-system` は保存の側だけを変えるので、読み直しには効かない）。2026-11-29 に直した（以前はいまの文字コードを指定して読み、判定し直さなかった）。編集は確かめずに捨てる。ポイントはできるだけ同じ位置（文字の番号を末尾で切る）に保つ。エコー「`Reverted <ファイル名> (<name>)`」。ファイルの無いバッファでは誤り「`このバッファは読み直せません`」。
 - **`describe-coding-system`**（引数なし）: 戻り値
 
 ```json
 {"coding": "cp932", "eol": "crlf", "bom": false, "name": "cp932-dos"}
 ```
 
-  `name` は `<coding>[-with-signature]-<unix|dos>`（例 `utf-8-with-signature-unix`）。エコー「`Coding system: <name>`」。`-with-signature` を含む名前は `set-buffer-file-coding-system` の入力としては受け付けない（事実）。
+  `name` は `<coding>[-with-signature]-<unix|dos>`（例 `utf-8-with-signature-unix`）。エコー「`Coding system: <name>`」。`name` は `set-buffer-file-coding-system` の `coding` にそのまま渡せる（往復できる。2026-11-29 に直した）。
 - モードラインの印（**推奨**。Emacs と同じ）: 文字コード `U`（utf-8）／`S`（cp932）、改行 `:`（lf）／`\`（crlf）。例 `U:`・`S\`。
   （根拠: Sources/NemCore/Coding.swift `registerCodingCommands`・`revert`、Sources/nem-selftest/main.swift「C-x RET f cp932-dos」）
 
@@ -370,8 +371,8 @@ CLAUDE.md の全プロジェクト共通の規則（install.bat の作法・exe 
 
 1. **grep-command が絶対パスで保存されうる**: 同梱の `grep.js` は `nem.setOption("grep-command", "/opt/homebrew/bin/rg …")` で全体の値を変える。この値は既定と違うので、利用者が後で `save-options`（customize の C-c C-c）をすると custom.json に書かれ、`~/.nem` を Windows と共有すると mac のパスが入る。（`~/.cargo/bin/rg` の候補は `nem.fileExists` が `~` を展開して確かめ、値には `~` のまま入る。シェルが展開するので動く。）
 2. **docs/os-integration.md が古い**: URL スキームを「`ne://open?path=...&line=` ⬜ 優先」としているが、実装は `nemac://` で済んでいる。AppleScript の行の `nem.app/Contents/MacOS/ne`・`ne.sdef` も旧い名前。
-3. `describe-coding-system` の `name`（`utf-8-with-signature-unix` など）を `set-buffer-file-coding-system` に渡すと誤りになる（対称でない）。BOM を付ける手段も無い。
+3. （2026-11-29 に直した）`describe-coding-system` の `name` を `set-buffer-file-coding-system` が受けず、BOM を付ける手段も無かった → `coding` が name をそのまま受け、`utf-8-with-signature` で BOM を付ける（§3.6）。
 4. `revert-buffer-with-coding-system` の対話は `-dos`／`-unix` を受け付けるが、`eol` を捨てる（改行は読み直しで判定し直す）。
-5. `revert-buffer` はいまの文字コードで読み直すので、外で文字コードが変わったファイルは判定し直されない（判定し直すには `revert-buffer-with-coding-system` を `coding` なしで呼ぶ）。
+5. （2026-11-29 に直した）`revert-buffer` がいまの文字コードで読み直し、判定し直さなかった → Emacs と同じく、指定して読んだ文字コードだけを覚え、ほかは判定し直す（§3.6）。
 7. **install.sh の nem-mcp の手順は失敗を見逃す**: `swift build … && rm -f … && cp …` の連なりは `set -e` の対象外なので、ビルドが失敗しても続き、最後に `OK: …/nem-mcp` と出る。
 6. アプリ本体を直接起動したとき、`-NSxxx YES` のようなフラグの値がファイルとして開かれる（selftest が意図として確かめている）。

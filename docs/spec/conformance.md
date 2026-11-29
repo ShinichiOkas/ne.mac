@@ -150,7 +150,7 @@ nem.mac の実行器は `swift run nem-spec --conformance [ディレクトリ]` 
 - 文言（メッセージ・`buffer-lines` の見出しなど）も `expect` に入る。文言は日本語のまま揃える（推奨より強く、台本に入ったものは必須とする）。
   - 理由: AI のツールの戻り値は、エージェントにとっての画面であり、両版で同じに見えるべきだから。
 
-### いまの台本（14 本）
+### いまの台本（16 本）
 
 | 台本 | 確かめること |
 |---|---|
@@ -168,6 +168,8 @@ nem.mac の実行器は `swift run nem-spec --conformance [ディレクトリ]` 
 | 12-macros | マクロは `{name, args}` の列、既定値の引数は省く、count で繰り返す、名前付け |
 | 13-registers-misc | レジスタ（位置・文字列）・forward-word・未実装のコマンドは誤り |
 | 14-remote-surface | where-is・apropos-command・completing-read-candidates の形 |
+| 15-patch-dashes | apply-patch: 塊の中の `--- x`・`+++ x` は中身・塊の間のファイルの見出しは飛ばす・ずれは元の行で数える（2026-11-29） |
+| 16-coding-names | describe-coding-system の name を set-buffer-file-coding-system が受ける・BOM 付き・revert-buffer は指定した文字コードを覚え、ほかは判定し直す（2026-11-29） |
 
 ### これから足す台本（未着手）
 

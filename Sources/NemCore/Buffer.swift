@@ -51,6 +51,11 @@ public final class Buffer {
     public var coding = FileCoding()
     /// モードラインのモード名の後ろに足す文字（Dired の " by date" など）
     public internal(set) var majorModeLighterSuffix = ""
+    /// 読むときに明示した文字コード（revert-buffer-with-coding-system で指定したもの）。revert-buffer はこれで読み、nil なら判定し直す
+    /// （Emacs の buffer-file-coding-system-explicit の car と同じ。2026-11-29）
+    public internal(set) var readCodingExplicit: TextEncoding?
+    /// 一覧のバッファの行（0 始まり）が指すもの（*Buffer List* の行 → バッファ名）
+    public internal(set) var lineItems: [Int: String] = [:]
     /// 見た目を自分で付けるバッファ（*Customize* など。色付けの処理は触れない）
     public internal(set) var ownsStyles = false
     /// g（revert-buffer）で読み直す方法（Dired・*compilation*・*Customize* など。nil ならファイルから）

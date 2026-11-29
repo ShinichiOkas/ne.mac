@@ -2,10 +2,11 @@
 
 # モード
 
-## メジャーモード（16 個）
+## メジャーモード（17 個）
 
 | 名前 | 親 | 表示名 | 読取専用 | 字下げ | 色付け | プレビュー | ファイル名 | 説明 |
 |---|---|---|---|---|---|---|---|---|
+| `buffer-menu-mode` | `special-mode` | Buffer Menu |  |  |  |  |  | C-x C-b のバッファの一覧。RET・f でその行のバッファへ、g 作り直す、q 閉じる |
 | `c++-mode` | `c-mode` | C++ |  |  | ✓ |  | `\.cc$` `\.cpp$` `\.cxx$` `\.hpp$` `\.hh$` | C++ の編集。 |
 | `c-mode` | `prog-mode` | C |  | ✓ | ✓ |  | `\.c$` `\.h$` | C 言語の編集。TAB・RET で字下げ、} で字下げし直す。 |
 | `compilation-mode` | `special-mode` | Compilation |  |  | ✓ |  |  | M-x compile の出力。RET・C-c C-c でエラーの場所へ、g で再実行、C-c C-k で止める |
@@ -71,6 +72,7 @@
 - `after-change-major-mode-hook`
 - `after-save-hook`
 - `auto-fill-mode-hook`
+- `buffer-menu-mode-hook`
 - `c++-mode-hook`
 - `c-mode-hook`
 - `compilation-mode-hook`

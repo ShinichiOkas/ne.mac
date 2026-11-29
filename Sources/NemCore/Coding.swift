@@ -57,6 +57,13 @@ public struct FileCoding: Equatable {
         return (s, c)
     }
 
+    /// コマンドの出力を読む（shell-command・compile・grep で同じ読み方。2026-11-29 に揃えた）:
+    /// UTF-8 → CP932 の順に試し、どちらでもなければ UTF-8 として読めない所を置き換える。CRLF は LF に
+    public static func decodeOutput(_ data: Data) -> String {
+        if let s = try? decode(data).0 { return s }
+        return String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\r\n", with: "\n")
+    }
+
     /// 書く。表せない文字があれば誤り
     public func encode(_ text: String) throws -> Data {
         let s = lineEnding == .crlf ? text.replacingOccurrences(of: "\n", with: "\r\n") : text
@@ -86,10 +93,20 @@ extension Editor {
     func registerCodingCommands() {
         let coding = Param("coding", .string, "文字コード（utf-8・cp932）", default: .null)
         let eol = Param("eol", .string, "改行（lf・crlf）", default: .null)
-        func parse(_ a: Args) throws -> (TextEncoding?, LineEnding?) {
-            let c = try a["coding"]?.stringValue.map { n -> TextEncoding in
-                guard let x = TextEncoding(rawValue: n.lowercased()) ?? (["sjis", "shift_jis", "shift-jis", "windows-31j"].contains(n.lowercased()) ? .cp932 : nil)
-                else { throw EditorError("文字コードは utf-8・cp932 のどれか: \(n)") }
+        /// 文字コードの名前を読む。describe-coding-system の name（utf-8-with-signature-unix など）もそのまま受ける（2026-11-29 に直した）:
+        /// 末尾 -unix／-dos は改行、-with-signature は BOM 付き（utf-8 だけ）。utf-8 と書けば BOM なし（Emacs と同じ）
+        func parse(_ a: Args) throws -> (TextEncoding?, LineEnding?, Bool?) {
+            var eolFromName: LineEnding?
+            var bom: Bool?
+            let c = try a["coding"]?.stringValue.map { n0 -> TextEncoding in
+                var n = n0.lowercased()
+                if n.hasSuffix("-dos") { eolFromName = .crlf; n = String(n.dropLast(4)) }
+                else if n.hasSuffix("-unix") { eolFromName = .lf; n = String(n.dropLast(5)) }
+                if n.hasSuffix("-with-signature") { bom = true; n = String(n.dropLast(15)) }
+                guard let x = TextEncoding(rawValue: n) ?? (["sjis", "shift_jis", "shift-jis", "windows-31j"].contains(n) ? .cp932 : nil)
+                else { throw EditorError("文字コードは utf-8・utf-8-with-signature・cp932 のどれか（末尾に -unix・-dos を付けてよい）: \(n0)") }
+                if bom == true && x != .utf8 { throw EditorError("-with-signature（BOM）は utf-8 だけ: \(n0)") }
+                if bom == nil { bom = false }
                 return x
             }
             let l = try a["eol"]?.stringValue.map { n -> LineEnding in
@@ -97,9 +114,10 @@ extension Editor {
                 else { throw EditorError("改行は lf・crlf のどれか: \(n)") }
                 return x
             }
-            return (c, l)
+            return (c, l ?? eolFromName, bom)
         }
-        let codingNames = CompletionTable.list(["utf-8", "cp932", "utf-8-unix", "utf-8-dos", "cp932-unix", "cp932-dos"])
+        let codingNames = CompletionTable.list(["utf-8", "utf-8-with-signature", "cp932", "utf-8-unix", "utf-8-dos",
+                                                "utf-8-with-signature-unix", "utf-8-with-signature-dos", "cp932-unix", "cp932-dos"])
         func askCoding(_ prompt: String) -> Interactive {
             { e, _, proceed in
                 e.readString(prompt, completion: codingNames) { s in
@@ -112,25 +130,28 @@ extension Editor {
                 }
             }
         }
-        define("set-buffer-file-coding-system", doc: "保存するときの文字コード・改行を変える（C-x RET f。例: cp932-dos）",
-               params: [coding, eol], interactive: askCoding("Coding system for saving file (utf-8, cp932, -unix/-dos): ")) { e, a in
-            let (c, l) = try parse(a)
+        define("set-buffer-file-coding-system", doc: "保存するときの文字コード・改行を変える（C-x RET f。例: cp932-dos・utf-8-with-signature-unix で BOM 付き）",
+               params: [coding, eol], interactive: askCoding("Coding system for saving file (utf-8, utf-8-with-signature, cp932, -unix/-dos): ")) { e, a in
+            let (c, l, bom) = try parse(a)
             let b = e.currentBuffer
-            if let c { b.coding.encoding = c; if c != .utf8 { b.coding.bom = false } }
+            if let c { b.coding.encoding = c; b.coding.bom = bom ?? false }
             if let l { b.coding.lineEnding = l }
             b.modified = true
             e.message("Coding system: \(b.coding.name)"); return .null
         }
-        define("revert-buffer-with-coding-system", doc: "ファイルを文字コードを指定して読み直す（C-x RET r）",
+        define("revert-buffer-with-coding-system", doc: "ファイルを文字コードを指定して読み直す（C-x RET r。省略なら判定し直す）",
                params: [coding], interactive: askCoding("Coding system for visited file (utf-8, cp932): ")) { e, a in
-            let (c, _) = try parse(a)
-            try e.revert(e.currentBuffer, as: c); return .null
+            let (c, _, _) = try parse(a)
+            try e.revert(e.currentBuffer, as: c)
+            e.currentBuffer.readCodingExplicit = c   // 指定したら覚え、後の revert-buffer もこれで読む。省略なら忘れる
+            return .null
         }
         define("revert-buffer", doc: "ファイルの内容で読み直す（編集は捨てる。Dired では一覧を読み直す・g）") { e, _ in
             // 一覧のバッファ（Dired・*compilation*・*Customize*）は自分の読み直し方で
             if let h = e.currentBuffer.revertHandler { try h(e); return .null }
             guard e.currentBuffer.fileURL != nil else { throw EditorError("このバッファは読み直せません") }
-            try e.revert(e.currentBuffer, as: e.currentBuffer.coding.encoding); return .null
+            // Emacs と同じ: C-x RET r で文字コードを指定して読んだバッファはその文字コードで、ほかは判定し直す（2026-11-29 に直した）
+            try e.revert(e.currentBuffer, as: e.currentBuffer.readCodingExplicit); return .null
         }
         define("describe-coding-system", doc: "いまのバッファの文字コード・改行を返す", returns: "{coding, eol, bom, name}",
                recordable: false) { e, _ in

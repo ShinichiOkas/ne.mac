@@ -26,29 +26,50 @@ extension Editor {
 
     // MARK: - パッチ
 
-    /// unified diff を読む（--- / +++ の見出しは飛ばす。@@ の行の番号は目安）
+    /// unified diff を読む。@@ の行の番号は目安
+    /// - ファイルの見出し（diff・index・--- a/…・+++ b/…）は塊の外でだけ飛ばす。塊の中の行は行頭の 1 文字（空白・-・+）で決める
+    ///   （「-- x」という行を消す「--- x」、「++ x」を足す「+++ x」も中身。2026-11-29 に直した）
+    /// - 塊の中の「--- 」の行は、次の行が「+++ 」、その次が「@@」で、しかも @@ の行数をもう読み終えているときだけ次のファイルの見出しとみなす
     public static func parsePatch(_ text: String) throws -> [PatchHunk] {
         var hunks: [PatchHunk] = []
         var cur: PatchHunk?
-        let header = try! NSRegularExpression(pattern: "^@@ -(\\d+)(?:,\\d+)? \\+\\d+(?:,\\d+)? @@")
-        for raw in text.components(separatedBy: "\n") {
-            let line = raw.hasSuffix("\r") ? String(raw.dropLast()) : raw
+        var want: (old: Int, new: Int)?     // @@ に書かれた行数（無ければ nil）
+        var got = (old: 0, new: 0)
+        let header = try! NSRegularExpression(pattern: "^@@ -(\\d+)(?:,(\\d+))? \\+\\d+(?:,(\\d+))? @@")
+        let all = text.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
+        // 見出しの行（行頭が空白・+・- でないので中身にはなりえない）
+        let headerWords = ["diff ", "index ", "new file", "deleted file", "similarity ", "rename ", "old mode", "new mode", "Binary files", "Only in "]
+        func endHunk() { if let c = cur { hunks.append(c) }; cur = nil }
+        var i = 0
+        while i < all.count {
+            let line = all[i]
+            defer { i += 1 }
             if line.hasPrefix("@@") {
-                if let c = cur { hunks.append(c) }
+                endHunk()
                 let ns = line as NSString
-                let start = header.firstMatch(in: line, range: NSRange(location: 0, length: ns.length))
-                    .map { Int(ns.substring(with: $0.range(at: 1))) ?? 1 } ?? 0
+                let m = header.firstMatch(in: line, range: NSRange(location: 0, length: ns.length))
+                let start = m.map { Int(ns.substring(with: $0.range(at: 1))) ?? 1 } ?? 0
+                func num(_ k: Int) -> Int? {
+                    guard let m else { return nil }
+                    return m.range(at: k).location == NSNotFound ? 1 : Int(ns.substring(with: m.range(at: k)))
+                }
+                want = m == nil ? nil : num(2).flatMap { o in num(3).map { (o, $0) } }
+                got = (0, 0)
                 cur = PatchHunk(oldStart: start, oldLines: [], newLines: [])
                 continue
             }
-            guard cur != nil else { continue }   // 見出し（diff・---・+++・index）は飛ばす
-            if line.hasPrefix("---") || line.hasPrefix("+++") { continue }
+            guard cur != nil else { continue }   // 塊の外の見出し（diff・---・+++・index）は飛ばす
+            if headerWords.contains(where: { line.hasPrefix($0) }) { endHunk(); continue }
+            if line.hasPrefix("--- "), i + 2 < all.count, all[i + 1].hasPrefix("+++ "), all[i + 2].hasPrefix("@@"),
+               want.map({ got.old >= $0.old && got.new >= $0.new }) ?? true {
+                endHunk(); continue   // 次のファイルの見出し
+            }
             if line.hasPrefix("\\") { continue }  // \ No newline at end of file
-            if line.hasPrefix("+") { cur!.newLines.append(String(line.dropFirst())); cur!.ops.append(("+", String(line.dropFirst()))) }
-            else if line.hasPrefix("-") { cur!.oldLines.append(String(line.dropFirst())); cur!.ops.append(("-", String(line.dropFirst()))) }
+            if line.hasPrefix("+") { cur!.newLines.append(String(line.dropFirst())); cur!.ops.append(("+", String(line.dropFirst()))); got.new += 1 }
+            else if line.hasPrefix("-") { cur!.oldLines.append(String(line.dropFirst())); cur!.ops.append(("-", String(line.dropFirst()))); got.old += 1 }
             else if line.hasPrefix(" ") || line.isEmpty {   // 空の行は先頭の空白が落ちた文脈行
                 let t = line.isEmpty ? "" : String(line.dropFirst())
-                cur!.oldLines.append(t); cur!.newLines.append(t); cur!.ops.append((" ", t))
+                cur!.oldLines.append(t); cur!.newLines.append(t); cur!.ops.append((" ", t)); got.old += 1; got.new += 1
             }
             else { throw EditorError("パッチの行が読めません（行頭は空白・+・- のどれか）: \(line)") }
         }
@@ -107,7 +128,8 @@ extension Editor {
                 throw EditorError("塊 \(i + 1) が前の塊と重なります（@@ の順に、重ならないように）")
             }
             placed.append((at, h))
-            shift = at - (h.oldStart - 1) + (h.newLines.count - h.oldLines.count)
+            // 照合は元の行に対して行うので、ずれは「見つけた位置 − 書かれた位置」だけ（2026-11-29 に直した。新旧の行数の差は足さない）
+            shift = at - (h.oldStart - 1)
         }
         // 下から当てる（上の位置がずれないように）
         b.undoBoundary()

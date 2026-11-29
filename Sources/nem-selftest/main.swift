@@ -2224,5 +2224,139 @@ do {
 // 端末の不具合の直し（TerminalFixes.swift）
 terminalFixTests()
 
+// MARK: 2026-11-29 に直したもの（共通仕様の洗い出しで見つかった不具合）
+do {
+    // 1. apply-patch: 塊の中の「--- x」「+++ x」は中身（-- で始まる行を消す・++ で始まる行を足す）。ファイルの見出しは塊の外でだけ飛ばす
+    let e = Editor()
+    let b = e.currentBuffer
+    b.setText("select 1;\n-- old comment\nselect 2;\n")
+    _ = try? e.call("apply-patch", ["patch": "--- a/q.sql\n+++ b/q.sql\n@@ -1,3 +1,3 @@\n select 1;\n--- old comment\n+++ new line\n select 2;\n"])
+    check(b.string == "select 1;\n++ new line\nselect 2;\n", "apply-patch removes '-- ' line and adds '++ ' line (\(b.string.debugDescription))")
+    // 2 つのファイルの見出しが続いても、2 つ目の塊の前の見出しは飛ばす（このバッファに当てるので文脈は同じ）
+    b.setText("a\nb\nc\nd\ne\n")
+    _ = try? e.call("apply-patch", ["patch": "--- a/x\n+++ b/x\n@@ -1,1 +1,1 @@\n-a\n+A\ndiff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -5,1 +5,1 @@\n-e\n+E\n"])
+    check(b.string == "A\nb\nc\nd\nE\n", "apply-patch skips file headers between hunks (\(b.string.debugDescription))")
+    b.setText("a\nb\nc\n")
+    _ = try? e.call("apply-patch", ["patch": "@@ -1,2 +1,2 @@\n a\n-b\n+B\n--- a/y\n+++ b/y\n@@ -3,1 +3,1 @@\n-c\n+Z\n"])
+    check(b.string == "a\nB\nZ\n", "header after a completed hunk is a header (\(b.string.debugDescription))")
+    if let hs = try? Editor.parsePatch("@@ -1,2 +1,2 @@\n--- x\n+++ y\n"), hs.count == 1 {
+        check(hs[0].oldLines == ["-- x"] && hs[0].newLines == ["++ y"], "parsePatch keeps --- / +++ inside a hunk")
+    } else { check(false, "parsePatch keeps --- / +++ inside a hunk") }
+
+    // 2. apply-patch のずれ: 前の塊で 3 行増えても、次の塊は元の行で探す（同じ文脈が 3 行先にもある）
+    var lines = (1...20).map { "l\($0)" }
+    lines[9] = "X"; lines[12] = "X"
+    b.setText(lines.joined(separator: "\n") + "\n")
+    _ = try? e.call("apply-patch", ["patch": "@@ -1,1 +1,4 @@\n l1\n+a\n+b\n+c\n@@ -10,1 +13,1 @@\n-X\n+Y\n"])
+    check(b.lineText(12) == "Y" && b.lineText(15) == "X", "apply-patch offset uses the old-line position (\(b.lineText(12)), \(b.lineText(15)))")
+
+    // 3. grep に pattern: directory で走らせる・件数は結果の行だけ・時間切れを返す
+    let dir = NSTemporaryDirectory() + "nem-grep-fix-\(getpid())"
+    try? FileManager.default.createDirectory(atPath: dir + "/sub", withIntermediateDirectories: true)
+    try? "alpha\nneedle here\n".write(toFile: dir + "/sub/f.txt", atomically: true, encoding: .utf8)
+    b.defaultDirectory = "/"
+    _ = try? e.call("set-option", ["name": "grep-command", "value": "echo noise; grep -rnHI -e"])
+    if case .string(let s)? = try? e.call("grep", ["pattern": "needle", "directory": .string(dir)]) {
+        check(s.contains("sub/f.txt:2:needle here") && s.contains("（1 件）") && !s.contains("noise"), "grep pattern uses directory and counts only result lines (\(s))")
+    } else { check(false, "grep pattern uses directory") }
+    _ = try? e.call("set-option", ["name": "shell-command-timeout", "value": 1])
+    _ = try? e.call("set-option", ["name": "grep-command", "value": "sleep 3; grep -rnHI -e"])
+    if case .string(let s)? = try? e.call("grep", ["pattern": "needle", "directory": .string(dir)]) {
+        check(s.contains("時間切れ"), "grep pattern reports timeout (\(s))")
+    } else { check(false, "grep pattern reports timeout") }
+    // shell-command の戻り値に timedOut
+    if case .object(let o)? = try? e.call("shell-command", ["command": "sleep 3"]) {
+        check(o["timedOut"] == .bool(true), "shell-command timedOut true")
+    } else { check(false, "shell-command timedOut true") }
+    _ = try? e.call("set-option", ["name": "shell-command-timeout", "value": 30])
+    if case .object(let o)? = try? e.call("shell-command", ["command": "echo hi"]) {
+        check(o["timedOut"] == .bool(false) && o["output"] == .string("hi\n"), "shell-command timedOut false")
+    } else { check(false, "shell-command timedOut false") }
+    try? FileManager.default.removeItem(atPath: dir)
+
+    // 4. 正規表現の大文字: エスケープの文字は数えない
+    check(!Editor.regexHasUppercase("\\S+x") && !Editor.regexHasUppercase("\\W\\D\\B\\p{Lu}\\pL\\x{1F600}\\xAB\\uABCD"),
+          "uppercase escapes do not make the regexp case-sensitive")
+    check(Editor.regexHasUppercase("\\SA") && Editor.regexHasUppercase("\\\\S") && Editor.regexHasUppercase("\\QAB\\E") && Editor.regexHasUppercase("X"),
+          "literal uppercase still makes it case-sensitive")
+    b.setText("foo BAR baz")
+    e.point = 0
+    check((try? e.call("re-search-forward", ["regexp": "\\Sar"])) == .int(7), "re-search with \\S folds case")
+
+    // 5. コマンドの出力の読み方（compile も shell-command と同じ: UTF-8 → CP932）
+    let sjis = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosJapanese.rawValue)))
+    check(FileCoding.decodeOutput("エラー: 失敗\r\n".data(using: sjis)!) == "エラー: 失敗\n"
+          && FileCoding.decodeOutput("ok ✓\n".data(using: .utf8)!) == "ok ✓\n", "command output decodes utf-8 then cp932")
+}
+
+// MARK: 2026-11-29 に直したもの（文字コードの名前の往復・revert-buffer・list-buffers・fill-paragraph）
+do {
+    let e = Editor()
+    let dir = NSTemporaryDirectory() + "nem-coding-fix-\(getpid())/"
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    try? "abc\n".write(toFile: dir + "u.txt", atomically: true, encoding: .utf8)
+    _ = try? e.call("find-file", ["path": .string(dir + "u.txt")])
+    // describe-coding-system の name をそのまま set-buffer-file-coding-system に渡せる。-with-signature で BOM 付き
+    _ = try? e.call("set-buffer-file-coding-system", ["coding": "utf-8-with-signature-dos"])
+    var name: Value?
+    if case .object(let o)? = try? e.call("describe-coding-system") { name = o["name"] }
+    check(name == .string("utf-8-with-signature-dos") && e.currentBuffer.coding == FileCoding(encoding: .utf8, lineEnding: .crlf, bom: true),
+          "utf-8-with-signature-dos accepted (\(String(describing: name)))")
+    _ = try? e.call("save-buffer")
+    check((try? Data(contentsOf: URL(fileURLWithPath: dir + "u.txt"))) == Data([0xEF, 0xBB, 0xBF]) + "abc\r\n".data(using: .utf8)!, "saved with BOM and CRLF")
+    _ = try? e.call("set-buffer-file-coding-system", ["coding": "utf-8-unix"])
+    check(e.currentBuffer.coding == FileCoding(encoding: .utf8, lineEnding: .lf, bom: false), "utf-8-unix drops BOM")
+    check((try? e.call("set-buffer-file-coding-system", ["coding": "cp932-with-signature"])) == nil, "cp932-with-signature refused")
+    e.feedKeys("C-x RET f"); e.insertText("utf-8-with-signature"); e.feedKeys("RET")
+    check(e.currentBuffer.coding.bom, "C-x RET f utf-8-with-signature")
+    // revert-buffer: 指定して読んだ文字コードは覚える。ほかは判定し直す（Emacs と同じ）
+    let sjis = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosJapanese.rawValue)))
+    try? "日本\n".write(toFile: dir + "r.txt", atomically: true, encoding: .utf8)
+    _ = try? e.call("find-file", ["path": .string(dir + "r.txt")])
+    _ = try? e.call("revert-buffer-with-coding-system", ["coding": "cp932"])
+    check(e.currentBuffer.coding.encoding == .cp932, "revert-buffer-with-coding-system cp932")
+    _ = try? e.call("revert-buffer")
+    check(e.currentBuffer.coding.encoding == .cp932, "revert-buffer keeps the explicitly given coding")
+    _ = try? e.call("revert-buffer-with-coding-system")
+    check(e.currentBuffer.coding.encoding == .utf8 && e.currentBuffer.string == "日本\n", "revert-buffer-with-coding-system without coding re-detects")
+    try? "日本語\n".data(using: sjis)!.write(to: URL(fileURLWithPath: dir + "r.txt"))
+    _ = try? e.call("revert-buffer")
+    check(e.currentBuffer.coding.encoding == .cp932 && e.currentBuffer.string == "日本語\n", "revert-buffer re-detects when nothing was given")
+    try? FileManager.default.removeItem(atPath: dir)
+
+    // list-buffers: 名前を切らない・RET と f でその行のバッファへ
+    let long = "*a-very-long-buffer-name-over-twenty*"
+    _ = e.createBuffer(long)
+    _ = try? e.call("list-buffers")
+    guard let list = e.buffer(named: "*Buffer List*") else { check(false, "list-buffers buffer"); exit(1) }
+    check(list.majorMode == "buffer-menu-mode" && list.string.contains(long), "list-buffers keeps long names")
+    e.switchTo(list)
+    let row = (0..<list.lineCount).first { list.lineText($0).contains(long) } ?? 0
+    e.point = list.lineStart(row)
+    e.feedKeys("RET")
+    check(e.currentBuffer.name == long, "RET in *Buffer List* visits the buffer (\(e.currentBuffer.name))")
+    _ = try? e.call("list-buffers")
+    e.switchTo(list)
+    let row2 = (0..<list.lineCount).first { list.lineText($0).contains("r.txt") } ?? 0
+    e.point = list.lineStart(row2)
+    e.feedKeys("f")
+    check(e.currentBuffer.name == "r.txt", "f in *Buffer List* visits the buffer (\(e.currentBuffer.name))")
+    e.switchTo(list); e.point = 0
+    check((try? e.call("buffer-menu-this-window")) == nil, "header line has no buffer")
+
+    // fill-paragraph: 続きの行は 2 行目の接頭辞（ぶら下げの字下げ）
+    let f = e.createBuffer("fill")
+    e.switchTo(f)
+    _ = try? e.call("set-option", ["name": "fill-column", "value": 20, "local": true])
+    f.setText("1. aaa bbb ccc ddd\n   eee fff ggg hhh iii\n")
+    e.point = 0
+    _ = try? e.call("fill-paragraph")
+    check(f.string == "1. aaa bbb ccc ddd\n   eee fff ggg hhh\n   iii\n", "fill-paragraph uses the 2nd line's prefix (\(f.string.debugDescription))")
+    f.setText("// aaa bbb ccc ddd eee fff\n")
+    e.point = 0
+    _ = try? e.call("fill-paragraph")
+    check(f.string == "// aaa bbb ccc ddd\n// eee fff\n", "one-line paragraph keeps the 1st line's prefix (\(f.string.debugDescription))")
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
