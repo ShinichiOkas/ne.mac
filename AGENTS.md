@@ -33,7 +33,7 @@ macOS 専用・ネイティブの Emacs 系エディタ。方針（2026-11-28 �
 - **コアとプラグインの分離**（2026-11-28 師匠の決定・confirmed）: コア（`nem.app` 本体）は CommandLineTools だけでビルドできる範囲に限る。Xcode のツールチェーンが要る機能（App Intents による Siri・ショートカット・Spotlight アクションなど）は、`nem.app/Contents/PlugIns/` に入れる**プラグイン**（`.appex`）として別にビルドする。プラグインが無くてもコアは完全に動く
 - プラグインは別プロセス。エディタの状態には触れず、コアが出す**外部操作の口**（AppleScript・URL スキーム。ネイティブ・CLT で作る）を呼ぶ薄いつなぎにとどめる。機能の本体は常にコア側に置く
 - `AGENTS.md` と `GEMINI.md` は同じ内容に保つ
-- 区切りごとに commit して `origin`（GitHub `ne.mac`）へ push する。作業の前に pull（2026-11-28 師匠: リモート決定）
+- 区切りごとに commit して `origin`（GitHub `ShinichiOkas/nem.mac`）へ push する。作業の前に pull（2026-11-28 師匠: リモート決定）
 
 ## スプリントの現在地は作業ツリーごと
 

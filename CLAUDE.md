@@ -1,6 +1,6 @@
 # ne.mac — プロジェクトの指示
 
-macOS 専用・ネイティブの Emacs 系エディタ。名前は **nem**（2026-11-29 師匠の決定。旧名 ne は「ne, the nice editor」〈GPL・Homebrew にある〉とぶつかるため。条件は「2〜3 文字・左右の手で交互に打てる」。n〈右〉e〈左〉m〈右〉、native emacs）。リポジトリとフォルダの名前は ne.mac のまま。旧い ne の設定（~/.ne・UserDefaults・キーチェーン）は初回に引き継ぎ、JS の `ne.` は当面 `nem.` の別名。
+macOS 専用・ネイティブの Emacs 系エディタ。名前は **nem**（2026-11-29 師匠の決定。旧名 ne は「ne, the nice editor」〈GPL・Homebrew にある〉とぶつかるため。条件は「2〜3 文字・左右の手で交互に打てる」。n〈右〉e〈左〉m〈右〉、native emacs）。GitHub のリポジトリは nem.mac（2026-11-29 師匠が改名）、手元のフォルダは ne.mac のまま。旧い ne の設定（~/.ne・UserDefaults・キーチェーン）は初回に引き継ぎ、JS の `ne.` は当面 `nem.` の別名。
 
 方針（2026-11-28 師匠の決定）:
 
@@ -35,7 +35,7 @@ macOS 専用・ネイティブの Emacs 系エディタ。名前は **nem**（20
 - **コアとプラグインの分離**（2026-11-28 師匠の決定・confirmed）: コア（`nem.app` 本体）は CommandLineTools だけでビルドできる範囲に限る。Xcode のツールチェーンが要る機能（App Intents による Siri・ショートカット・Spotlight アクションなど）は、`nem.app/Contents/PlugIns/` に入れる**プラグイン**（`.appex`）として別にビルドする。プラグインが無くてもコアは完全に動く
 - プラグインは別プロセス。エディタの状態には触れず、コアが出す**外部操作の口**（AppleScript・URL スキーム。ネイティブ・CLT で作る）を呼ぶ薄いつなぎにとどめる。機能の本体は常にコア側に置く
 - `CLAUDE.md` と `GEMINI.md` は同じ内容に保つ
-- 区切りごとに commit して `origin`（GitHub `ne.mac`）へ push する。作業の前に pull（2026-11-28 師匠: リモート決定）
+- 区切りごとに commit して `origin`（GitHub `ShinichiOkas/nem.mac`）へ push する。作業の前に pull（2026-11-28 師匠: リモート決定）
 
 ## スプリントの現在地は作業ツリーごと
 
