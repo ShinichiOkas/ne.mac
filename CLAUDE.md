@@ -1,6 +1,8 @@
 # ne.mac — プロジェクトの指示
 
-macOS 専用・ネイティブの Emacs 系エディタ。名前は **nem**（2026-11-29 師匠の決定。旧名 ne は「ne, the nice editor」〈GPL・Homebrew にある〉とぶつかるため。条件は「2〜3 文字・左右の手で交互に打てる」。n〈右〉e〈左〉m〈右〉、native emacs）。リポジトリとフォルダの名前は ne.mac のまま。旧い ne の設定（~/.ne・UserDefaults・キーチェーン）は初回に引き継ぎ、JS の `ne.` は当面 `nem.` の別名方針（2026-11-28 師匠の決定）:
+macOS 専用・ネイティブの Emacs 系エディタ。名前は **nem**（2026-11-29 師匠の決定。旧名 ne は「ne, the nice editor」〈GPL・Homebrew にある〉とぶつかるため。条件は「2〜3 文字・左右の手で交互に打てる」。n〈右〉e〈左〉m〈右〉、native emacs）。リポジトリとフォルダの名前は ne.mac のまま。旧い ne の設定（~/.ne・UserDefaults・キーチェーン）は初回に引き継ぎ、JS の `ne.` は当面 `nem.` の別名。
+
+方針（2026-11-28 師匠の決定）:
 
 - **Swift + AppKit**（描画は CoreText で自前。SwiftUI は使わない）
 - **拡張言語は JavaScript（JavaScriptCore）**。Elisp との互換は狙わない
