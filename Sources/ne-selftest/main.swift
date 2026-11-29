@@ -1713,5 +1713,16 @@ do {
     try? FileManager.default.removeItem(atPath: f)
 }
 
+// MARK: 同じ名前で保存してもバッファの名前は変わらない（AI が save-buffer {path} と書いたとき）
+do {
+    let e = Editor()
+    let f = NSTemporaryDirectory() + "ne-same-\(getpid()).txt"
+    _ = try? e.call("find-file", ["path": .string(f)])
+    e.insertText("x")
+    _ = try? e.call("save-buffer", ["path": .string(f)])
+    check(e.currentBuffer.name == (f as NSString).lastPathComponent, "save-buffer with same path keeps name (\(e.currentBuffer.name))")
+    try? FileManager.default.removeItem(atPath: f)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

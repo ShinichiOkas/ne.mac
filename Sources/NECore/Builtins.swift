@@ -366,7 +366,7 @@ extension Editor {
             if let p = a["path"]?.stringValue {
                 let url = URL(fileURLWithPath: e.expandPath(p)).standardizedFileURL
                 b.setFile(url)
-                b.name = e.uniqueBufferName(url.lastPathComponent)
+                if b.name != url.lastPathComponent { b.name = e.uniqueBufferName(url.lastPathComponent) }
                 e.setModeFromFileName(b)
             } else if b.fileURL == nil {
                 throw EditorError("Buffer has no file（path を与える）")
@@ -380,7 +380,7 @@ extension Editor {
             let b = e.currentBuffer
             let url = URL(fileURLWithPath: e.expandPath(a.string("path"))).standardizedFileURL
             b.setFile(url)
-            b.name = e.uniqueBufferName(url.lastPathComponent)
+            if b.name != url.lastPathComponent { b.name = e.uniqueBufferName(url.lastPathComponent) }
             e.setModeFromFileName(b)
             try e.save(b); return .null
         }

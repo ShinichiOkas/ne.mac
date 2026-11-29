@@ -23,5 +23,7 @@ let package = Package(
         .executableTarget(name: "ne-selftest", dependencies: ["NECore", "NEScript", "NEAssist"]),
         // 速さの計測（release で走らせる）
         .executableTarget(name: "ne-bench", dependencies: ["NECore"]),
+        // 画面なしで M-x ai を走らせる（検証・自動化）
+        .executableTarget(name: "ne-agent", dependencies: ["NECore", "NEScript", "NEAssist"]),
     ]
 )

@@ -47,6 +47,7 @@ ne ~/work               # ディレクトリは Dired
 | Dired | C-x d（C-x C-f でディレクトリを開いても）。d 消す印・u 外す・x 印のものを消す（既定はゴミ箱へ・delete-by-moving-to-trash）・C 写す・RET/f 開く・^ 上へ・s 名前順／日付順・g 読み直し・q 閉じる |
 | 設定画面 | M-x customize（または ⌘,）: *Customize* に設定項目と顔（色）を並べる。RET で変える（t/nil は切り替え、顔は「fg=#c03030 bold」）、C-c C-c で ~/.ne/custom.json に保存、r で既定に戻す。各項目に 既定・変更（未保存）・保存済み を表示。customize-group / customize-option で絞る |
 | フレーム | C-x 5 2（新しい macOS の窓）・C-x 5 0（閉じる）・C-x 5 1（これだけ残す）・C-x 5 o（次へ。⌘` も）・C-x 5 f / C-x 5 b / C-x 5 d（新しい窓でファイル・バッファ・Dired）。窓の分割（C-x 2 など）はフレームごと。赤いボタンはフレームが複数ならその窓だけ閉じる |
+| AI | M-x ai: やってほしいことを書くと、AI が ne のコマンドをツールとして呼びながら進める（AD-2。経過は *AI*、C-g で止める）。提供元は ollama（既定 gemma4:31b-cloud）・anthropic・openai・grok。ne の拡張を作れる（load-file で読み込み・ne.setTimeout）。例: gemma4:31b が独力で M-x hanoi を作った（docs/examples/hanoi-by-gemma4.js・経過は .log.md）。画面なしで swift run ne-agent <dir> "<依頼>" |
 | マクロ | C-x ( / C-x ) / C-x e（続けて e で繰り返し、C-u 0 で誤りが出るまで）、C-u C-x ( で足す、F3 / F4。M-x describe-kbd-macro で中身（コマンドと引数の列）、M-x name-last-kbd-macro でコマンドにする（AI のツールにもなる。~/.ne/macros.json に保存し、起動時に戻る）。M-x list-kbd-macros・delete-kbd-macro |
 | IME | ESC・C-x などの前置きキーの直後の 1 打は IME を通さず英字のキーとして受ける（IME オンのままで ESC x が M-x）。M-x の入力中は入力ソースを英字に切り替え、終われば戻す |
 | 窓 | C-x 2 C-x 3 C-x o C-x 0 C-x 1 |
