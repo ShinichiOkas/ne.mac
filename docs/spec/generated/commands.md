@@ -103,7 +103,7 @@
 | `get-option` |  | **name**:string | `any` 値 | read |  |  | 設定項目の値を返す（いまのバッファでの値） |
 | `goto-char` |  | **position**:integer | `integer` 移った位置（バッファの範囲に寄せたもの） | write | ✓ | ✓ | 位置 position へ移る |
 | `goto-line` | `M-g M-g` `M-g g` | **line**:integer | `integer` 移った位置 | write | ✓ | ✓ | line 行目（1 始まり）の行頭へ移る |
-| `grep` |  | pattern:string=null<br>directory:string=null<br>command:string=null<br>limit:integer=`200` | `string|null` pattern を渡したとき: 結果の行と件数 | write | ✓ | ✓ | ファイルの中を探して結果を *grep* に出す（C-x ` で次の結果へ）。pattern を渡すと待って結果の行（ファイル:行:本文）を返す（AI・MCP 向け） |
+| `grep` |  | pattern:string=null<br>directory:string=null<br>command:string=null<br>limit:integer=`200` | `string\|null` pattern を渡したとき: 結果の行と件数 | write | ✓ | ✓ | ファイルの中を探して結果を *grep* に出す（C-x ` で次の結果へ）。pattern を渡すと待って結果の行（ファイル:行:本文）を返す（AI・MCP 向け） |
 | `grep-mode` |  |  | `null`  | write | ✓ |  | Grep モードにする。M-x grep の結果。RET・C-c C-c で場所へ、n / p で次・前の結果、g でもう一度 |
 | `help-for-help` | `<f1> <f1>` `<f1> ?` `<help>` |  | `null`  | write |  |  | ヘルプのキーの一覧（<f1> <f1>） |
 | `help-mode` |  |  | `null`  | write | ✓ |  | Help モードにする。*Help*・*Apropos* など |
@@ -174,7 +174,7 @@
 | `previous-history-element` | `<up> (minibuffer)` `M-p (minibuffer)` |  | `null`  | write |  |  | ミニバッファに履歴の一つ前の入力を出す（M-p・↑） |
 | `previous-line` | `<up>` `C-p` | count:integer=`1` | `null`  | write | ✓ |  | count 行上へ（桁を保つ） |
 | `prog-mode` |  |  | `null`  | write | ✓ |  | Prog モードにする。プログラムの編集の親。TAB・RET で字下げ、C-x C-; / M-; で行コメントを付け外し |
-| `project-info` |  |  | `object|null` {root, type, command} か null | read |  |  | 今のディレクトリのプロジェクト（根・種類・既定のコマンド）を返す |
+| `project-info` |  |  | `object\|null` {root, type, command} か null | read |  |  | 今のディレクトリのプロジェクト（根・種類・既定のコマンド）を返す |
 | `pwd` |  |  | `string` ディレクトリ | read |  |  | いまのバッファのカレントディレクトリを示す |
 | `query-replace` | `M-%` | **from**:string<br>**to**:string<br>answers:string=null | `integer` 置き換えた数 | write |  | ✓ | 一致を一つずつ確かめながら置き換える（M-%。領域があれば領域の中だけ） |
 | `query-replace-regexp` | `C-M-%` | **from**:string<br>**to**:string<br>answers:string=null | `integer` 置き換えた数 | write |  | ✓ | 正規表現の一致を一つずつ確かめながら置き換える（C-M-%） |
@@ -185,7 +185,7 @@
 | `recenter-top-bottom` | `C-l` |  | `null`  | write | ✓ |  | ポイントの行を窓の中央に |
 | `recompile` |  |  | `null`  | write | ✓ |  | 最後のコンパイルをもう一度（*compilation* で g） |
 | `redo` |  |  | `null`  | write |  |  | （未実装）未実装 |
-| `region` |  |  | `object|null` {start, end, text, active} か null | read |  |  | 領域を返す（マークが無ければ null。active は強調されている＝使ってよい領域か） |
+| `region` |  |  | `object\|null` {start, end, text, active} か null | read |  |  | 領域を返す（マークが無ければ null。active は強調されている＝使ってよい領域か） |
 | `replace-text` |  | **old**:string<br>**new**:string<br>all:boolean=`false`<br>buffer:string=null | `string` 置き換えた数と行 | write | ✓ |  | 文字列 old をちょうど 1 か所だけ new に置き換える（小さな修正。0 か所・複数なら書き換えずに行番号を返す。all が真なら全部） |
 | `revert-buffer` | `g (special-mode)` |  | `null`  | write | ✓ |  | ファイルの内容で読み直す（編集は捨てる。Dired では一覧を読み直す・g） |
 | `revert-buffer-with-coding-system` | `C-x RET r` | coding:string=null | `null`  | write | ✓ | ✓ | ファイルを文字コードを指定して読み直す（C-x RET r。省略なら判定し直す） |
@@ -203,7 +203,7 @@
 | `set-mark-command` | `C-@` `C-SPC` |  | `null`  | write | ✓ |  | ポイントにマークを置き、領域を有効にする |
 | `set-option` |  | **name**:string<br>**value**:any<br>local:boolean=`false` | `null`  | write | ✓ | ✓ | 設定項目 name に value を設定する（local: いまのバッファにだけ） |
 | `shell` |  |  | `string` バッファ名 | write | ✓ |  | バッファの中でシェルを開く（M-x terminal と同じ。行単位の shell-mode は保留） |
-| `shell-command` | `M-!` | **command**:string<br>insert:boolean=`false` | `object|string` {status, output, timedOut}（& のときは端末のバッファ名） | write | ✓ | ✓ | シェルのコマンドを走らせて出力を見せる（M-!。insert が真ならポイントに入れる・C-u M-!） |
+| `shell-command` | `M-!` | **command**:string<br>insert:boolean=`false` | `object\|string` {status, output, timedOut}（& のときは端末のバッファ名） | write | ✓ | ✓ | シェルのコマンドを走らせて出力を見せる（M-!。insert が真ならポイントに入れる・C-u M-!） |
 | `shell-command-on-region` | `M-\|` | **command**:string<br>replace:boolean=`false` | `object` {status, output, timedOut} | write | ✓ | ✓ | 領域を標準入力にしてシェルのコマンドを走らせる（M-\|。replace が真なら領域を出力で置き換える・C-u M-\|） |
 | `siri` |  |  | `null`  | write | ✓ |  | 領域を Apple Intelligence（端末内モデル）に渡し、応答で置き換える |
 | `sleep-for` |  | seconds:integer=`1` | `null`  | read |  |  | seconds 秒待つ（タイマーやアニメーション・外の処理が進むのを待ってから確かめる。最大 10 秒） |
@@ -228,7 +228,7 @@
 | `undo` | `C-/` `C-_` `C-x u` | count:integer=`1` | `null`  | write | ✓ |  | count 回取り消す |
 | `universal-argument` | `C-u` |  | `null`  | write |  |  | 前置引数を始める（C-u: 4、C-u C-u: 16、C-u 数字） |
 | `upcase-word` | `M-u` |  | `null`  | write |  |  | （未実装）未実装 |
-| `where-is` | `<f1> w` | **name**:string | `string|null` キー列か null | write |  | ✓ | コマンドに割り当てられたキーを示す |
+| `where-is` | `<f1> w` | **name**:string | `string\|null` キー列か null | write |  | ✓ | コマンドに割り当てられたキーを示す |
 | `window-list` |  |  | `array` [{index, buffer, point, selected}] | read |  |  | 窓の一覧を返す |
 | `write-file` | `C-x C-w` | **path**:string | `null`  | write | ✓ | ✓ | バッファを path に保存し、以後そのファイルにする |
 | `yank` | `C-y` |  | `null`  | write | ✓ |  | 最後に切り取った（他のアプリでコピーした）文字列を貼る（端末では端末へ貼る） |

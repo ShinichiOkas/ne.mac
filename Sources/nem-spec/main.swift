@@ -149,7 +149,7 @@ for c in commands {
     let keys = (c["keys"] as? [String] ?? []).map { "`\($0)`" }.joined(separator: " ")
     var doc = c["doc"] as! String
     if !(c["implemented"] as! Bool) { doc = "（未実装）" + doc }
-    md += "| `\(c["name"]!)` | \(cell(keys)) | \(cell(params)) | `\(c["returnType"]!)` \(cell(c["returns"] as! String)) | \(c["remote"]!) | "
+    md += "| `\(c["name"]!)` | \(cell(keys)) | \(cell(params)) | \(cell("`\(c["returnType"]!)` " + (c["returns"] as! String))) | \(c["remote"]!) | "
     md += "\((c["recordable"] as! Bool) ? "✓" : "") | \((c["interactive"] as! Bool) ? "✓" : "") | \(cell(doc)) |\n"
 }
 write("commands.md", md)
