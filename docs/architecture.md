@@ -106,9 +106,9 @@ LLM API のツールコールで nem を操作する。エディタの操作を�
 
 ### 実装（2026-11-29）
 - 師匠の問い「今開いてるneのバッファってあなたから参照できる？」から。推奨の形（ソケット＋ MCP・既定は読むだけ）に「その形でAD-3を進めて」
-- **nem.app**（`NemCore/RemoteServer.swift`）: `~/.nem/nem.sock`（0600・ディレクトリ 0700）で 1 行 1 JSON を受ける。`{"command", "args"}` でコマンドを呼び、`{"method": "tools"}` で呼べるコマンドの宣言（commandSchemas）を返す。既定は読むだけの 24 コマンド（buffer-list・buffer-lines・search-lines など）。`remote-allow-write` が t なら書き換えるコマンドも（終了・API キーなどは常に閉じる）。`remote-enabled` で開くかを決める。撮影・検証では `NEM_SOCKET` を与えたときだけ
-- **nem-mcp**（`Sources/ne-mcp`）: 標準入出力の MCP サーバー（JSON-RPC 1 行 1 メッセージ）。initialize・tools/list・tools/call を nem のソケットへ取り次ぐ。nem が起動していなければそう答える。`install.sh` が `~/.local/bin/ne-mcp` に置く
-- Claude Code への登録: `claude mcp add nem -- ~/.local/bin/ne-mcp`
+- **nem.app**（`NemCore/RemoteServer.swift`）: `~/.nem/nem.sock`（0600・ディレクトリ 0700）で 1 行 1 JSON を受ける。`{"command", "args"}` でコマンドを呼び、`{"method": "tools"}` で呼べるコマンドの宣言（commandSchemas）を返す。既定は読むだけの 25 コマンド（buffer-list・buffer-lines・search-lines・sleep-for など）。`remote-allow-write` が t なら書き換えるコマンドも（終了・API キーなどは常に閉じる。call-command で包んでも同じ）。`remote-enabled` で開くかを決める。撮影・検証では `NEM_SOCKET` を与えたときだけ。ほかの nem が生きて受けていれば奪わない
+- **nem-mcp**（`Sources/nem-mcp`）: 標準入出力の MCP サーバー（JSON-RPC 1 行 1 メッセージ）。initialize・tools/list・tools/call を nem のソケットへ取り次ぐ。nem が起動していなければそう答える。`install.sh` が `~/.local/bin/nem-mcp` に置く
+- Claude Code への登録: `claude mcp add nem -- ~/.local/bin/nem-mcp`
 
 ## AD-4 バッファの中でターミナルが動き、その中で Coding agent が動く（2026-11-28 師匠・確定）
 

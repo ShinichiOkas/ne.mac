@@ -41,6 +41,8 @@ public final class RemoteServer {
         if !dir.isEmpty {
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         }
+        // ほかの nem が生きて受けていれば奪わない（先に起動した方の口が見えなくなるため）。死んだ残りだけ消す
+        if RemoteServer.isListening(path) { throw EditorError("ほかの nem が \(path) で受けています") }
         unlink(path)
         fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw EditorError("ソケットを作れません") }
@@ -106,6 +108,23 @@ public final class RemoteServer {
         }
     }
 
+    /// そのパスのソケットに、いま受けている相手がいるか
+    public static func isListening(_ path: String) -> Bool {
+        let s = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard s >= 0 else { return false }
+        defer { close(s) }
+        var addr = sockaddr_un()
+        addr.sun_family = sa_family_t(AF_UNIX)
+        let bytes = Array(path.utf8)
+        guard bytes.count < MemoryLayout.size(ofValue: addr.sun_path) else { return false }
+        withUnsafeMutableBytes(of: &addr.sun_path) { p in
+            for (i, b) in bytes.enumerated() { p[i] = b }
+            p[bytes.count] = 0
+        }
+        let len = socklen_t(MemoryLayout<sockaddr_un>.size)
+        return withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(s, $0, len) } } == 0
+    }
+
     // MARK: - 1 件を処理する
 
     /// 1 行の要求を処理して、1 行の応答（JSON）を返す
@@ -129,7 +148,20 @@ public final class RemoteServer {
                           "error": "\(name) は外からは呼べません（読むだけのコマンドに限っています。書き換えを許すなら nem で M-x set-option remote-allow-write t）"])
         }
         var args: [String: Value] = [:]
-        if let a = req["args"], case .object(let o)? = Value(any: a) { args = o }
+        if let a = req["args"], !(a is NSNull) {
+            // 読めない値（整数でない数など）を黙って捨てない
+            guard case .object(let o)? = Value(any: a) else {
+                return reply(["id": id, "ok": false, "error": "\(name): args が読めません（オブジェクトで、数は整数だけ）"])
+            }
+            args = o
+        }
+        // call-command で包んでも、中のコマンドに同じ許可を当てる（never のものを通さない）
+        if name == "call-command" {
+            let inner = args["name"]?.stringValue ?? ""
+            guard allowed(inner) else {
+                return reply(["id": id, "ok": false, "error": "\(inner) は外からは呼べません"])
+            }
+        }
         do {
             let v = try editor.call(name, args)
             editor.redisplayHandler?()

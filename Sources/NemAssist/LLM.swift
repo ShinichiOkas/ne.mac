@@ -306,7 +306,7 @@ extension Assistant {
             }
         }
         /// モデルを尋ねる（提供元に実際にあるモデルの一覧を取りに行き、TAB で補完。空なら今のもの）
-        func readModel(_ e: Editor, _ p: LLMProvider, _ then: @escaping (String) -> Void) {
+        func readModel(_ e: Editor, _ p: LLMProvider, _ then: @escaping (String?) -> Void) {
             let cur = LLMSettings.model(for: p)
             func ask(_ models: [String], _ note: String) {
                 // 一覧を待つあいだに別のミニバッファが開いていたら尋ねない
@@ -314,7 +314,7 @@ extension Assistant {
                 e.readString("Model for \(p.rawValue)\(note) (default \(cur.isEmpty ? "最初のモデル" : cur)): ",
                              completion: models.isEmpty ? nil : CompletionTable.list(models), history: "llm-model") { m in
                     let t = m.trimmingCharacters(in: .whitespaces)
-                    then(t.isEmpty ? cur : t)
+                    then(t.isEmpty ? nil : t)  // 空なら今のまま（既定のモデルを明示の値として書き込まない）
                 }
                 e.redisplayHandler?()
             }
@@ -338,18 +338,22 @@ extension Assistant {
                       interactive: { e, _, proceed in
                           readProvider(e, "LLM provider") { p in
                               // 切り替えるのはモデルまで選び終えたとき（C-g でやめたら変えない）
-                              readModel(e, p) { m in proceed(["provider": .string(p.rawValue), "model": .string(m)]) }
+                              readModel(e, p) { m in proceed(["provider": .string(p.rawValue), "model": m.map { .string($0) } ?? .null]) }
                           }
                       }) { e, a in
             guard let p = LLMProvider(rawValue: a.string("provider")) else { throw EditorError("知らない提供元: \(a.string("provider"))") }
             LLMSettings.provider = p
-            setModel(e, p, a["model"]?.stringValue ?? LLMSettings.model(for: p))
+            if let m = a["model"]?.stringValue { setModel(e, p, m) }
+            else {
+                let warn = p.needsKey && LLMSettings.apiKey(for: p) == nil ? "（API キー未設定: M-x llm-set-api-key）" : ""
+                e.message("LLM: \(label(p)) \(warn)")
+            }
             return .string(label(p))
         }
         editor.define("llm-set-model", doc: "選んでいる LLM のモデルを変える（提供元にあるモデルを TAB で補完）",
                       params: [Param("model", .string, "モデル（空で既定に戻す）")], recordable: false,
                       interactive: { e, _, proceed in
-                          readModel(e, LLMSettings.provider) { m in proceed(["model": .string(m)]) }
+                          readModel(e, LLMSettings.provider) { m in if let m { proceed(["model": .string(m)]) } else { e.message("モデルは今のまま") } }
                       }) { e, a in
             setModel(e, LLMSettings.provider, a.string("model").trimmingCharacters(in: .whitespaces))
             return .string(label(LLMSettings.provider))

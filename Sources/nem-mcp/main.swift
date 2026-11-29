@@ -62,6 +62,8 @@ func send(_ o: [String: Any]) {
 func text(_ v: Any?) -> String {
     if let s = v as? String { return s }
     if v == nil || v is NSNull { return "ok" }
+    // 真偽は数（1/0）ではなく true/false（NSNumber の真偽を JSON の断片として書く）
+    if let n = v as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() { return n.boolValue ? "true" : "false" }
     if JSONSerialization.isValidJSONObject(v!), let d = try? JSONSerialization.data(withJSONObject: v!, options: [.sortedKeys, .withoutEscapingSlashes]) {
         return String(decoding: d, as: UTF8.self)
     }

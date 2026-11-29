@@ -1854,6 +1854,12 @@ do {
     check(r3["ok"] as? Bool == true && e.currentBuffer.string.contains("x"), "write allowed when enabled")
     check(ask(["id": 5, "command": "save-buffers-kill-terminal"])["ok"] as? Bool == false, "never-commands stay closed")
     check(ask(["id": 6, "command": "no-such"])["ok"] as? Bool == false && ask(["bad": 1])["ok"] as? Bool == false, "errors")
+    // call-command で包んでも never は通さない・整数でない数は黙って捨てずに誤り
+    let r7 = ask(["id": 7, "command": "call-command", "args": ["name": "save-buffers-kill-terminal"]])
+    check(r7["ok"] as? Bool == false, "call-command cannot reach never-commands")
+    check(ask(["id": 8, "command": "call-command", "args": ["name": "point"]])["ok"] as? Bool == true, "call-command reaches allowed commands")
+    let r9 = ask(["id": 9, "command": "goto-char", "args": ["position": 1.5]])
+    check(r9["ok"] as? Bool == false && (r9["error"] as? String ?? "").contains("args"), "non-integer number is an error, not dropped")
     _ = try? e.call("set-option", ["name": "remote-allow-write", "value": false])
     // 本物のソケットで往復（依頼は別の糸から。nem の側は main で受ける）
     do {
@@ -1876,6 +1882,9 @@ do {
         }
         wait({ !got.isEmpty }, 5)
         check(got.contains("\"ok\":true") && got.contains("*scratch*"), "socket round trip (\(got.prefix(80)))")
+        // 二つ目の nem は、生きている口を奪わない
+        let srv2 = RemoteServer(editor: Editor(), path: path)
+        check((try? srv2.start()) == nil && RemoteServer.isListening(path), "second server does not steal a live socket")
         srv.stop()
         check(!FileManager.default.fileExists(atPath: path), "socket removed on stop")
     } catch { check(false, "socket start: \(error)") }
