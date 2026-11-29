@@ -12,8 +12,8 @@
 | 既定のフォント | システムの等幅（`font-family` が空のとき） | 空のときは `Cascadia Mono`、日本語の代替は `BIZ UDGothic` か `MS Gothic` を案とする | `font-family`・`font-size` の名前と意味（空＝システムの既定） |
 | JS エンジン | JavaScriptCore（OS 同梱） | 未決 W-2。案は QuickJS-ng（小さい・ES2023・埋め込み）、V8、WebView2 | js-api.md の API と意味。同梱の JS を同じファイルのまま読める |
 | キー | NSEvent。Option＝Meta、⌘ はメニュー用 | WM_KEYDOWN／WM_SYSKEYDOWN。Alt＝Meta、Win キーは OS に残す | キー名の文法と割り当て（keys.md）。`C-x`・`M-x` が同じ指で動く |
-| ⌘ のキー | ⌘C・⌘V・⌘S など macOS の標準 | 案: Ctrl＋Shift＋文字か、メニューのアクセラレータを使わない。C-x・C-c・C-v は Emacs の意味を優先する（keys.md） | Emacs のキーを OS の標準キーより優先する |
-| IME | NSTextInputClient。前置キーの後と M-x の中は ASCII の入力ソースに切り替える（TIS） | TSF（または IMM32）。同じ場面で IME を閉じ（ImmSetOpenStatus FALSE）、終わったら元に戻す | 「いつ ASCII にするか」の規則（keys.md） |
+| ⌘ のキー | ⌘ はキー名にならず、メニューのショートカットとしてだけ働く（メニュー項目はコマンドを名前で呼ぶ） | ⌘ に当たる修飾は置かない。Ctrl と Alt はすべて Emacs のキー（`C-`・`M-`）に使う。メニューは同じコマンドを呼ぶ項目として作り、アクセラレータ（Ctrl+S など）は付けない。メニューへは F10・マウスで入る（keys.md §3） | Emacs のキーを OS の標準キーより優先する。CUA（Ctrl+C／Ctrl+V）は持たない |
+| IME | NSTextInputClient。①前置きキー（ESC・C-x など）の直後の 1 打は IME を通さず、英字配列で物理キーを読む ②補完が英字だけのミニバッファ（M-x のコマンド名・設定項目の名前）の間は入力ソースを英字に切り替え、終わったら戻す（TIS） | ① は WM_KEYDOWN の仮想キーを英字配列で読み、IME に渡さない ② は TSF（または IMM32 の ImmSetOpenStatus）で IME を閉じ、終わったら戻す | ①②の場面の規則（keys.md §7） |
 | クリップボード | NSPasteboard | Win32 クリップボード（CF_UNICODETEXT） | kill と yank がクリップボードとつながる規則（concepts.md） |
 | ゴミ箱 | `FileManager.trashItem` | IFileOperation（FOFX_RECYCLEONDELETE）でごみ箱へ | `delete-by-moving-to-trash` の意味 |
 | 秘密（API キー） | キーチェーン。サービス `app.nem.mac.llm`、アカウントは提供元の名前（`anthropic` など） | 資格情報マネージャー（CredWrite／CredRead、CRED_TYPE_GENERIC）。対象名は `nem.llm/<提供元>` を案とする | 秘密を `~/.nem` や設定のファイルに書かない。提供元の名前（ai.md） |
@@ -54,3 +54,4 @@
 | W-5 | grep の既定 | `git grep` があればそれを使い、無ければ `findstr /s /n` を使う。`grep-command` の既定値は固有として allow に入れる |
 | W-6 | URL スキームの名前 | 互換のため両版とも `nemac:` を残す（名前は macOS 由来だが、改名で壊すほどの益が無い） |
 | W-7 | 端末内の AI（`M-x siri` の相当） | 当面は nem.win に作らない（未実装として登録する）。Windows AI の API が普通の PC に来たら作る |
+| W-8 | 端末の中で Ctrl+V をどうするか（mac は ⌘V が貼り付け、C-v は端末へ送る） | Ctrl+V は `C-v` として端末へ送る（Emacs 流・mac と同じ）。貼り付けは Shift+Insert と `C-y` に置く（terminal.md） |
