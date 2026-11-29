@@ -1622,5 +1622,96 @@ do {
     check((try? e.call("preview-buffer")) == nil, "no preview in fundamental")
 }
 
+// MARK: AI のツールコール（偽の LLM で往復の仕組みを確かめる）
+do {
+    let e = Editor()
+    Assistant.install(on: e)
+    let dir = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-ai-\(getpid())") as NSString).standardizingPath
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    _ = try? e.call("cd", ["directory": .string(dir)])
+    let code = "function hanoi(n, a, b, c, out) {\n  if (n === 0) return out;\n  hanoi(n - 1, a, c, b, out);\n  out.push(a + '->' + c);\n  return hanoi(n - 1, b, a, c, out);\n}\nconst m = hanoi(3, 'A', 'B', 'C', []);\nconsole.log(m.length, m.join(' '));\n"
+    // Ollama の形の台本: 1 回目に 2 つ（find-file・insert）、2 回目に save-buffer、3 回目に shell-command、4 回目に完了
+    func call(_ name: String, _ args: [String: Any]) -> [String: Any] { ["function": ["name": name, "arguments": args]] }
+    var script: [[String: Any]] = [
+        ["message": ["role": "assistant", "content": "hanoi.js を作ります。", "tool_calls": [call("find-file", ["path": dir + "/hanoi.js"]), call("insert", ["text": code])]]],
+        ["message": ["role": "assistant", "content": "", "tool_calls": [call("save-buffer", [:])]]],
+        ["message": ["role": "assistant", "content": "", "tool_calls": [call("shell-command", ["command": "node hanoi.js"]), call("no-such-tool", [:])]]],
+        ["message": ["role": "assistant", "content": "完成しました。7 手で動きます。"]],
+    ]
+    var requests: [[String: Any]] = []
+    let fake: (URLRequest, @escaping (Result<[String: Any], Error>) -> Void) -> Void = { req, done in
+        requests.append((try? JSONSerialization.jsonObject(with: req.httpBody ?? Data())) as? [String: Any] ?? [:])
+        let r = script.isEmpty ? ["message": ["role": "assistant", "content": "?"]] : script.removeFirst()
+        DispatchQueue.main.async { done(.success(r)) }
+    }
+    let ag = try? Assistant.startAgent(e, task: "hanoi.js を作ってテストして保存して", provider: "ollama", model: "fake", transport: fake)
+    wait({ ag?.finished ?? true }, 30)
+    let saved = (try? String(contentsOfFile: dir + "/hanoi.js", encoding: .utf8)) ?? ""
+    check(saved == code, "agent created and saved hanoi.js")
+    let log = e.buffer(named: "*AI*")?.string ?? ""
+    check(log.contains("`find-file`") && log.contains("`shell-command`") && log.contains("7 A->C") && log.contains("**完了**"),
+          "log shows tool calls and node output (\(log.suffix(300)))")
+    check(log.contains("no-such-tool はツールにありません"), "unknown tool reported back to the model")
+    check(requests.count == 4, "4 round trips (\(requests.count))")
+    let tools = (requests.first?["tools"] as? [[String: Any]])?.compactMap { ($0["function"] as? [String: Any])?["name"] as? String } ?? []
+    check(tools.contains("find-file") && tools.contains("shell-command") && tools.contains("call-command"), "tools are ne commands")
+    let msgs = requests.last?["messages"] as? [[String: Any]] ?? []
+    check(msgs.contains { $0["role"] as? String == "tool" && ($0["content"] as? String ?? "").contains("A->C") && $0["tool_name"] as? String == "shell-command" },
+          "tool results sent back in ollama shape")
+    // Anthropic の形: tool_use → tool_result（id を返す）
+    var aScript: [[String: Any]] = [
+        ["stop_reason": "tool_use", "content": [["type": "text", "text": "見ます"], ["type": "tool_use", "id": "tu_1", "name": "pwd", "input": [:]]]],
+        ["stop_reason": "end_turn", "content": [["type": "text", "text": "終わり"]]],
+    ]
+    var aReqs: [[String: Any]] = []
+    let fakeA: (URLRequest, @escaping (Result<[String: Any], Error>) -> Void) -> Void = { req, done in
+        aReqs.append((try? JSONSerialization.jsonObject(with: req.httpBody ?? Data())) as? [String: Any] ?? [:])
+        let r = aScript.removeFirst()
+        DispatchQueue.main.async { done(.success(r)) }
+    }
+    let ag2 = try? Assistant.startAgent(e, task: "pwd を見て", provider: "anthropic", model: "fake", transport: fakeA)
+    wait({ ag2?.finished ?? true }, 10)
+    let last = (aReqs.last?["messages"] as? [[String: Any]])?.last
+    let blocks = last?["content"] as? [[String: Any]] ?? []
+    check(last?["role"] as? String == "user" && blocks.first?["type"] as? String == "tool_result" && blocks.first?["tool_use_id"] as? String == "tu_1"
+          && (blocks.first?["content"] as? String ?? "").contains(dir), "anthropic tool_result round trip")
+    check((aReqs.first?["tools"] as? [[String: Any]])?.first?["input_schema"] != nil, "anthropic tool schema")
+    // 手数の上限・C-g で止める・走っているあいだは二重に始めない
+    _ = try? e.call("set-option", ["name": "ai-max-steps", "value": 2])
+    let loop: (URLRequest, @escaping (Result<[String: Any], Error>) -> Void) -> Void = { _, done in
+        DispatchQueue.main.async { done(.success(["message": ["role": "assistant", "content": "", "tool_calls": [call("point", [:])]]])) } }
+    let ag3 = try? Assistant.startAgent(e, task: "x", provider: "ollama", model: "fake", transport: loop)
+    wait({ ag3?.finished ?? true }, 10)
+    check(e.buffer(named: "*AI*")?.string.contains("手数の上限") ?? false, "max steps stops")
+    _ = try? e.call("set-option", ["name": "ai-max-steps", "value": 40])
+    let never: (URLRequest, @escaping (Result<[String: Any], Error>) -> Void) -> Void = { _, _ in }
+    let ag4 = try? Assistant.startAgent(e, task: "y", provider: "ollama", model: "fake", transport: never)
+    check((try? Assistant.startAgent(e, task: "z", provider: "ollama", transport: never)) == nil, "no second agent while running")
+    e.feedKeys("C-g")
+    check(ag4?.finished == true && (e.buffer(named: "*AI*")?.string.contains("止めました") ?? false), "C-g stops agent")
+    check((try? e.call("ai", ["task": "q", "provider": "gemini"])) == nil, "gemini tool calls are UI-first unimplemented")
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
+// MARK: ne の拡張を読み込む（load-file）・タイマー（ne.setTimeout）
+do {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    let f = NSTemporaryDirectory() + "ne-ext-\(getpid()).js"
+    try? "ne.defineCommand('ext-hello', function(){ ne.call('switch-to-buffer', {name: '*Ext*'}); ne.call('erase-buffer', {}); ne.insert('tick 0'); var n = 0; function t(){ n++; ne.call('erase-buffer', {}); ne.insert('tick ' + n); if (n < 3) ne.setTimeout(t, 10); } ne.setTimeout(t, 10); });".write(toFile: f, atomically: true, encoding: .utf8)
+    check((try? e.call("load-file", ["path": .string(f)])) == .string("ok") && e.commands["ext-hello"] != nil, "load-file defines command")
+    _ = try? e.call("call-command", ["name": "ext-hello"])
+    check(e.buffer(named: "*Ext*")?.string == "tick 0", "extension runs")
+    wait({ e.buffer(named: "*Ext*")?.string == "tick 3" }, 5)
+    check(e.buffer(named: "*Ext*")?.string == "tick 3", "setTimeout animates")
+    try? "ne.defineCommand('bad', function(){});\nthis is not js;".write(toFile: f, atomically: true, encoding: .utf8)
+    var msg = ""
+    do { _ = try e.call("load-file", ["path": .string(f)]) } catch let err as EditorError { msg = err.message } catch {}
+    check(msg.contains("JS error") && msg.contains("2 行目"), "load-file reports JS error with line (\(msg))")
+    _ = js.evaluate("console.log('from', 'console')")
+    check(e.echo == "from console", "console.log goes to echo area")
+    try? FileManager.default.removeItem(atPath: f)
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

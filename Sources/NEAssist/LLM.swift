@@ -275,6 +275,7 @@ extension Assistant {
 
     /// エディタに LLM の口と設定コマンドを入れる
     public static func install(on editor: Editor) {
+        installAgent(on: editor)
         editor.assistantHandler = { name, prompt, done in
             let p = name.flatMap(LLMProvider.init(rawValue:)) ?? LLMSettings.provider
             LLMClient.complete(provider: p, system: instructions, prompt: prompt, done)

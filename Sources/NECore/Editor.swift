@@ -28,6 +28,10 @@ public final class Editor {
     public var frameRaised: ((Frame) -> Void)?
     /// プレビューの窓を開く（表示側。preview-buffer）
     public var previewHandler: ((Buffer) -> Void)?
+    /// C-g のときに呼ぶ（走っている AI を止めるなど）
+    public var keyboardQuitHandler: (() -> Void)?
+    /// JS のファイルを読み込む（拡張言語が与える。誤りの文言を返す。load-file）
+    public var loadFileHandler: ((String) -> String?)?
 
     // ミニバッファ
     public let minibufferBuffer = Buffer(name: " *Minibuf*")

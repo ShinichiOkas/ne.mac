@@ -64,7 +64,7 @@ public enum Value: Equatable, CustomStringConvertible {
         }
         switch self {
         case .string(let s):
-            let d = try? JSONSerialization.data(withJSONObject: [s])
+            let d = try? JSONSerialization.data(withJSONObject: [s], options: [.withoutEscapingSlashes])
             return d.map { String(String(decoding: $0, as: UTF8.self).dropFirst().dropLast()) } ?? "\"\(s)\""
         default: return description
         }

@@ -79,7 +79,7 @@ extension Editor {
         showInOtherWindow(h)
     }
 
-    func showInOtherWindow(_ b: Buffer) {
+    public func showInOtherWindow(_ b: Buffer) {
         if layout.windows.count == 1 { splitWindow(sideBySide: false) }
         let target = layout.windows.first { $0 !== selectedWindow } ?? selectedWindow
         target.show(b)
@@ -297,6 +297,7 @@ extension Editor {
         define("keyboard-quit", doc: "いまの操作をやめる", recordable: false) { e, _ in
             e.pendingKeys.removeAll()
             e.prefixState = nil
+            e.keyboardQuitHandler?()
             e.currentBuffer.markActive = false
             if e.minibufferActive && e.selectedWindow === e.minibufferWindow {
                 e.exitMinibuffer(abort: true)
@@ -581,5 +582,6 @@ extension Editor {
         registerCustomize()
         registerFrameCommands()
         registerPersistCommands()
+        registerCallCommand()
     }
 }

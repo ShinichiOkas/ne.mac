@@ -21,6 +21,7 @@ import NECore
 ///   ne.defineMinorMode({name, lighter, doc, keys, global, toggled(on)})   global: true で全部のバッファ
 ///   ne.addHook(hookName, id, fn(bufferName)) / ne.removeHook(hookName, id)   例: "c-mode-hook"・"find-file-hook"・"after-save-hook"
 ///   ne.lineText(n) / ne.lineCount() / ne.currentLine() / ne.lineStart(n)    行の読み取り（字下げ・Markdown のコマンドなど）
+///   ne.setTimeout(fn, ms) / ne.clearTimeout(id)                            タイマー（アニメーション。終わると描き直す）
 ///   ne.highlight(code, lang)                                               言語のモードの規則で色付けした HTML（<span class="f-keyword"> など）
 ///   ne.defineProjectType({name, markers, command: "..." | function(root)})  M-x compile の既定
 ///   ne.fileExists(path) / ne.readFile(path)                                 （たまにしか走らない処理用）
@@ -29,6 +30,8 @@ public final class Scripting {
     public let context: JSContext
     unowned let editor: Editor
     private var lastException: JSValue?
+    private var timers: [Int: DispatchWorkItem] = [:]
+    private var timerSeq = 0
 
     public init(editor: Editor) {
         self.editor = editor
@@ -40,6 +43,17 @@ public final class Scripting {
         }
         install()
         editor.evalHandler = { [unowned self] src in self.evaluate(src) }
+        editor.loadFileHandler = { [unowned self] path in
+            guard let src = try? String(contentsOfFile: path, encoding: .utf8) else { return "読めません: \(path)" }
+            self.lastException = nil
+            self.context.evaluateScript(src, withSourceURL: URL(fileURLWithPath: path))
+            if let exc = self.lastException {
+                self.lastException = nil
+                let line = exc.objectForKeyedSubscript("line").map { $0.isUndefined ? "" : "（\($0.toInt32()) 行目）" } ?? ""
+                return "JS error\(line): \(exc.toString() ?? "?")"
+            }
+            return nil
+        }
     }
 
     /// 評価して結果を文字列で返す（例外は "JS error: ..."）
@@ -259,10 +273,31 @@ public final class Scripting {
             guard let s = try? String(contentsOfFile: e.expandPath(p), encoding: .utf8) else { return JSValue(nullIn: ctx) }
             return JSValue(object: s, in: ctx)
         } as @convention(block) (String) -> JSValue)
+        // タイマー（アニメーションなど）。終わったら描き直す
+        fn("setTimeout", { [unowned self] (f: JSValue, ms: Double) -> Int in
+            self.timerSeq += 1
+            let id = self.timerSeq
+            let item = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.timers[id] = nil
+                self.lastException = nil
+                f.call(withArguments: [])
+                if let exc = self.lastException { self.lastException = nil; e.message("JS error（setTimeout）: \(exc.toString() ?? "?")") }
+                e.redisplayHandler?()
+            }
+            self.timers[id] = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, ms) / 1000, execute: item)
+            return id
+        } as @convention(block) (JSValue, Double) -> Int)
+        fn("clearTimeout", { [unowned self] (id: Int) in
+            self.timers.removeValue(forKey: id)?.cancel()
+        } as @convention(block) (Int) -> Void)
         fn("defineCommand", { (name: String, f: JSValue) in
             e.defineCommand(name, doc: "JavaScript で定義") { _ in f.call(withArguments: []) }
         } as @convention(block) (String, JSValue) -> Void)
 
         context.setObject(ne, forKeyedSubscript: "ne" as NSString)
+        // console.log はエコー領域へ（Node の癖で書かれても困らないように）
+        context.evaluateScript("var console = {log: function(){ ne.message(Array.prototype.join.call(arguments, ' ')); }, error: function(){ ne.message(Array.prototype.join.call(arguments, ' ')); }};")
     }
 }

@@ -196,6 +196,39 @@ extension Editor {
 
     // MARK: - ツールの宣言
 
+    /// 名前でコマンドを構造化して呼ぶコマンド（AI のツールの一覧に無いコマンドもこれで呼べる）
+    func registerCallCommand() {
+        define("call-command", doc: "名前 name のコマンドを引数 args で呼び、戻り値を返す（ツールの一覧に無いコマンドを呼ぶとき）",
+               params: [Param("name", .string, "コマンド名"), Param("args", .object, "引数（コマンドの宣言どおり）", default: .object([:]))],
+               returns: "コマンドの戻り値", recordable: false) { e, a in
+            let n = a.string("name")
+            guard n != "call-command" else { throw EditorError("call-command は入れ子にできません") }
+            guard let c = e.commands[n] else { throw EditorError("\(n) は定義されていません（M-x apropos-command で探す）") }
+            guard c.implemented else { throw EditorError("未実装: \(n)") }
+            var args: [String: Value] = [:]
+            if case .object(let o)? = a["args"] { args = o }
+            return try e.call(n, args)
+        }
+        define("load-file", doc: "JavaScript のファイルを ne に読み込む（拡張。誤りがあれば投げる）",
+               params: [Param("path", .string, "ファイルのパス（~ 可・相対ならいまのディレクトリから）")], returns: "ok",
+               interactive: { e, _, proceed in
+                   e.readString("Load file: ", initial: (e.workingBuffer.defaultDirectory as NSString).abbreviatingWithTildeInPath + "/",
+                                completion: .files(relativeTo: e.workingBuffer.defaultDirectory)) { proceed(["path": .string($0)]) }
+               }) { e, a in
+            guard let h = e.loadFileHandler else { throw EditorError("未実装: load-file（拡張言語が無い）") }
+            let p = e.expandPath(a.string("path"))
+            guard FileManager.default.fileExists(atPath: p) else { throw EditorError("ファイルがありません: \(p)") }
+            if let err = h(p) { throw EditorError(err) }
+            e.message("Loaded \((p as NSString).abbreviatingWithTildeInPath)")
+            return .string("ok")
+        }
+        define("erase-buffer", doc: "いまのバッファを空にする") { e, _ in
+            let b = e.currentBuffer
+            if b.readOnly { throw EditorError("Buffer is read-only: \(b.name)") }
+            b.delete(0..<b.count); return .null
+        }
+    }
+
     /// 全コマンドの宣言（LLM のツール定義にそのまま使える形）
     public func commandSchemas(includeUnimplemented: Bool = false) -> Value {
         .list(commands.values.sorted { $0.name < $1.name }
