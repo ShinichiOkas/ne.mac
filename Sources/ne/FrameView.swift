@@ -5,6 +5,9 @@ import NECore
 /// フレーム全体（窓の並び＋モードライン＋ミニバッファ）を自前で描く。IME も受ける。
 final class FrameView: NSView, NSTextInputClient {
     let editor: Editor
+    /// このビューが描くフレーム（C-x 5 で増える。1 フレーム = 1 つの macOS の窓）
+    let neFrame: Frame
+    var isCurrent: Bool { editor.currentFrame === neFrame }
     var onChange: (() -> Void)?
 
     private(set) var font: NSFont
@@ -19,8 +22,9 @@ final class FrameView: NSView, NSTextInputClient {
     /// 選択中の窓のカーソル位置（IME 候補窓の位置合わせ用。ビュー座標）
     private var cursorRect = CGRect.zero
 
-    init(editor: Editor, fontSize: CGFloat = 13) {
+    init(editor: Editor, frame: Frame, fontSize: CGFloat = 13) {
         self.editor = editor
+        self.neFrame = frame
         font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
         super.init(frame: .zero)
         setFont(font)
@@ -54,7 +58,7 @@ final class FrameView: NSView, NSTextInputClient {
 
     func refresh() {
         needsDisplay = true
-        if controlsInputSource { InputSource.sync(wantsASCII: editor.wantsASCIIInput) }
+        if controlsInputSource && isCurrent { InputSource.sync(wantsASCII: editor.wantsASCIIInput) }
         onChange?()
     }
 
@@ -87,7 +91,7 @@ final class FrameView: NSView, NSTextInputClient {
         bg.setFill()
         bounds.fill()
         let area = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - minibufferHeight)
-        for (w, r) in editor.layout.frames(in: area) {
+        for (w, r) in neFrame.layout.frames(in: area) {
             drawWindow(w, in: r)
             if r.maxX < area.maxX - 1 {
                 NSColor.separatorColor.setFill()
@@ -103,7 +107,7 @@ final class FrameView: NSView, NSTextInputClient {
 
     private func drawWindow(_ w: Window, in r: CGRect) {
         let b = w.buffer
-        let selected = w === editor.selectedWindow
+        let selected = isCurrent && w === neFrame.selectedWindow
         let modeH = lineHeight + 4
         let visible = max(1, Int((r.height - modeH) / lineHeight))
         w.visibleLines = visible
@@ -180,17 +184,17 @@ final class FrameView: NSView, NSTextInputClient {
         NSColor.separatorColor.setFill()
         CGRect(x: r.minX, y: r.minY, width: r.width, height: 1).fill()
         let origin = CGPoint(x: r.minX + 4, y: r.minY + 3)
-        if let prompt = editor.minibufferPrompt {
+        if let prompt = editor.minibufferPrompt, editor.minibufferFrame === neFrame {
             let mb = editor.minibufferBuffer
             let body = editor.minibufferSecret ? String(repeating: "•", count: mb.count) : mb.string
             let text = prompt + body + editor.minibufferNote
-            let sel = editor.selectedWindow === editor.minibufferWindow
+            let sel = isCurrent && neFrame.selectedWindow === editor.minibufferWindow
             let rect = drawLine(text, origin: origin,
                                 cursor: prompt.count + editor.minibufferWindow.point.position,
                                 cursorStyle: sel ? .block : .hollow,
                                 highlights: [], promptLength: prompt.count, withMarked: sel)
             if sel, let rect { cursorRect = rect }
-        } else {
+        } else if isCurrent {
             _ = drawLine(editor.echo, origin: origin, cursor: nil, cursorStyle: .none, highlights: [], withMarked: false)
         }
     }
@@ -515,6 +519,7 @@ final class FrameView: NSView, NSTextInputClient {
     // MARK: - キー入力
 
     override func keyDown(with event: NSEvent) {
+        editor.selectFrame(neFrame)
         if hasMarkedText() {
             inputContext?.handleEvent(event)
         } else if let k = KeyTranslator.key(for: event) {
@@ -531,6 +536,7 @@ final class FrameView: NSView, NSTextInputClient {
     // MARK: - NSTextInputClient
 
     func insertText(_ string: Any, replacementRange: NSRange) {
+        editor.selectFrame(neFrame)
         let s = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
         marked = nil
         if !s.isEmpty { editor.insertText(s) }

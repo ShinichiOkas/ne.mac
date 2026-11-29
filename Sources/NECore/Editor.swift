@@ -34,7 +34,7 @@ public final class Editor {
     /// 入力を伏せ字で表示する（API キーなど）
     public internal(set) var minibufferSecret = false
     var minibufferCallback: ((String) -> Void)?
-    var minibufferReturnWindow: Window?
+    public internal(set) var minibufferReturnWindow: Window?
     public var minibufferActive: Bool { minibufferPrompt != nil }
     /// ミニバッファの補完の表（nil なら補完なし）
     public internal(set) var minibufferCompletion: CompletionTable?

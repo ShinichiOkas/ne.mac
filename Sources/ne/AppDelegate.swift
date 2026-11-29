@@ -6,8 +6,12 @@ import NEAssist
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let editor = Editor()
     lazy var scripting = Scripting(editor: editor)
-    var window: NSWindow!
-    var view: FrameView!
+    /// フレームごとの macOS の窓とビュー（C-x 5）
+    private var frameWindows: [ObjectIdentifier: (window: NSWindow, view: FrameView)] = [:]
+    /// いまのフレームの窓とビュー
+    var window: NSWindow! { frameWindows[ObjectIdentifier(editor.currentFrame)]?.window ?? frameWindows.values.first?.window }
+    var view: FrameView! { frameWindows[ObjectIdentifier(editor.currentFrame)]?.view ?? frameWindows.values.first?.view }
+    var allViews: [FrameView] { frameWindows.values.map(\.view) }
     private var pendingFiles: [OpenRequest] = []
     private var launched = false
 
@@ -19,25 +23,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.setActivationPolicy(.regular)
         buildMenu()
 
-        view = FrameView(editor: editor)
-        let size: NSSize = {
-            if let s = env["NE_SIZE"]?.split(separator: "x"), s.count == 2,
-               let w = Double(s[0]), let h = Double(s[1]) { return NSSize(width: w, height: h) }
-            return NSSize(width: 900, height: 700)
-        }()
-        window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                          backing: .buffered, defer: false)
-        window.contentView = view
-        window.delegate = self
-        window.center()
-        window.setFrameAutosaveName(snapshotMode ? "" : "ne.main")
-        window.makeFirstResponder(view)
-        view.onChange = { [unowned self] in self.updateTitle() }
+        openWindow(for: editor.currentFrame, first: true)
+        editor.frameCreated = { [unowned self] f in
+            self.openWindow(for: f, first: false)
+            self.refreshAll()
+        }
+        editor.frameDeleted = { [unowned self] f in
+            guard let fw = self.frameWindows.removeValue(forKey: ObjectIdentifier(f)) else { return }
+            fw.window.delegate = nil
+            fw.window.close()
+        }
+        editor.frameRaised = { [unowned self] f in
+            self.frameWindows[ObjectIdentifier(f)]?.window.makeKeyAndOrderFront(nil)
+            self.refreshAll()
+        }
 
         editor.quitHandler = { NSApp.terminate(nil) }
         Assistant.install(on: editor)
-        editor.redisplayHandler = { [unowned self] in self.view.refresh() }
+        editor.redisplayHandler = { [unowned self] in self.refreshAll() }
         editor.terminalColors = { [unowned self] in
             func rgb(_ c: NSColor) -> (UInt8, UInt8, UInt8) {
                 var out = (UInt8(0), UInt8(0), UInt8(0))
@@ -73,8 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         // 設定の読み込み順: 既定値 → ~/.ne/custom.json（customize が書く）→ ~/.ne/init.js（手書き。後から上書き）
         editor.optionChanged = { [unowned self] name in
-            if name == "font-size" || name == "font-family" { self.view.applyFontOptions() }
-            self.view.refresh()
+            if name == "font-size" || name == "font-family" { self.allViews.forEach { $0.applyFontOptions() } }
+            self.refreshAll()
         }
         if !snapshotMode {
             let custom = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ne/custom.json")
@@ -82,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let bad = editor.loadCustomOptions(from: custom)
             if !bad.isEmpty { editor.message("custom.json: 型の合わない値を飛ばしました: \(bad.joined(separator: ", "))") }
         }
-        view.applyFontOptions()
+        allViews.forEach { $0.applyFontOptions() }
 
         // 同梱のモード（JS）→ custom.json の値は登録された時点で効く → init.js
         if let dir = Scripting.bundledModesDirectory { scripting.loadDirectory(dir) }
@@ -119,17 +122,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         pendingFiles.removeAll()
     }
 
-    private func updateTitle() {
-        let w = editor.selectedWindow === editor.minibufferWindow ? editor.layout.windows[0] : editor.selectedWindow
-        let b = w.buffer
-        window.title = b.name
-        window.representedURL = b.fileURL
-        window.isDocumentEdited = b.modified && b.fileURL != nil
+    /// フレームの macOS の窓を開く（最初の窓だけ位置を覚える。2 つ目からは重ねてずらす）
+    private func openWindow(for f: Frame, first: Bool) {
+        let v = FrameView(editor: editor, frame: f)
+        let size: NSSize = {
+            if let s = env["NE_SIZE"]?.split(separator: "x"), s.count == 2,
+               let w = Double(s[0]), let h = Double(s[1]) { return NSSize(width: w, height: h) }
+            return window?.frame.size ?? NSSize(width: 900, height: 700)
+        }()
+        let prev = window
+        let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                         styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                         backing: .buffered, defer: false)
+        w.contentView = v
+        w.delegate = self
+        w.isReleasedWhenClosed = false
+        if first {
+            w.center()
+            w.setFrameAutosaveName(snapshotMode ? "" : "ne.main")
+        } else if let prev {
+            w.setFrameTopLeftPoint(prev.cascadeTopLeft(from: NSPoint(x: prev.frame.minX, y: prev.frame.maxY)))
+        }
+        w.makeFirstResponder(v)
+        v.onChange = { [unowned self, unowned v] in self.updateTitle(v) }
+        frameWindows[ObjectIdentifier(f)] = (w, v)
+        v.applyFontOptions()
+        if !first { w.makeKeyAndOrderFront(nil) }
+    }
+
+    private func refreshAll() { allViews.forEach { $0.refresh() } }
+
+    private func updateTitle(_ v: FrameView) {
+        guard let w = frameWindows[ObjectIdentifier(v.neFrame)]?.window else { return }
+        let sel = v.neFrame.selectedWindow === editor.minibufferWindow ? (editor.minibufferReturnWindow ?? v.neFrame.layout.windows[0]) : v.neFrame.selectedWindow
+        let b = sel.buffer
+        w.title = b.name
+        w.representedURL = b.fileURL
+        w.isDocumentEdited = b.modified && b.fileURL != nil
+    }
+
+    private func frame(of w: NSWindow) -> Frame? {
+        editor.frames.first { frameWindows[ObjectIdentifier($0)]?.window === w }
+    }
+
+    /// 窓に焦点が移ったら、そのフレームを選ぶ（⌘` でも巡れる）
+    func windowDidBecomeKey(_ note: Notification) {
+        guard let w = note.object as? NSWindow, let f = frame(of: w) else { return }
+        editor.selectFrame(f)
+        refreshAll()
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // フレームが複数なら、そのフレームだけを閉じる（窓は frameDeleted で閉じる）
+        if editor.frames.count > 1, let f = frame(of: sender) {
+            try? editor.deleteFrame(f)
+            refreshAll()
+            return false
+        }
         editor.run("save-buffers-kill-terminal")
-        view.refresh()
+        refreshAll()
         return false
     }
 
@@ -163,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             try? rep.representation(using: .png, properties: [:])?.write(to: out)
             // 台本の検査に使えるよう、状態も出す
             print("echo: \(editor.echo)")
-            print("buffer: \(editor.currentBuffer.name) point: \(editor.point) windows: \(editor.layout.windows.count)")
+            print("buffer: \(editor.currentBuffer.name) point: \(editor.point) windows: \(editor.layout.windows.count)\(editor.frames.count > 1 ? " frames: \(editor.frames.count) nswindows: \(NSApp.windows.filter(\.isVisible).count)" : "")")
             exit(0)
         }
     }
@@ -173,7 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func runCommand(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
         editor.run(name)
-        view.refresh()
+        refreshAll()
     }
 
     private func buildMenu() {
