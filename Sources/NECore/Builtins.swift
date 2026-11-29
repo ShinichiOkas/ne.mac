@@ -503,6 +503,7 @@ extension Editor {
 
         // まだ口だけのもの（UI ファースト: 呼ぶと「未実装」と答える）
         registerCompletionCommands()
+        registerHistoryCommands()
         for name in ["query-replace", "transpose-chars", "capitalize-word", "upcase-word", "downcase-word",
                      "fill-paragraph", "yank-pop", "redo", "dired", "shell", "describe-key-briefly"] {
             defineUnimplemented(name)

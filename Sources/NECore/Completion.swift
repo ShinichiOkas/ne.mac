@@ -12,6 +12,10 @@ public struct CompletionTable {
     public var requireMatch = false
     /// 一覧ではディレクトリの部分を省く（ファイル名）
     public var trimDirectory = false
+    /// 使う履歴の名前（M-p・M-n）
+    public var history = "minibuffer"
+    /// 英字だけを打つ（入力の間 IME を切る）
+    public var asciiOnly = false
 
     public init(candidates: @escaping (String) -> [String], ignoreCase: Bool = false,
                 spaceCompletes: Bool = false, requireMatch: Bool = false) {
@@ -28,12 +32,12 @@ public struct CompletionTable {
     /// 実装済みのコマンド名（M-x）
     static func commands(_ e: Editor) -> CompletionTable {
         CompletionTable(candidates: { [unowned e] _ in e.commands.values.filter(\.implemented).map(\.name) },
-                        spaceCompletes: true, requireMatch: true)
+                        spaceCompletes: true, requireMatch: true).with { $0.history = "command"; $0.asciiOnly = true }
     }
 
     /// バッファ名
     static func buffers(_ e: Editor) -> CompletionTable {
-        CompletionTable(candidates: { [unowned e] _ in e.buffers.map(\.name) })
+        CompletionTable(candidates: { [unowned e] _ in e.buffers.map(\.name) }).with { $0.history = "buffer" }
     }
 
     /// ファイル名（入力のディレクトリの中身。ディレクトリには / を付ける。~ はそのまま保つ）。
@@ -54,7 +58,7 @@ public struct CompletionTable {
                 if directoriesOnly && !isDir.boolValue { return nil }
                 return dirPart + n + (isDir.boolValue ? "/" : "")
             }
-        }, ignoreCase: true).with { $0.trimDirectory = true }
+        }, ignoreCase: true).with { $0.trimDirectory = true; $0.history = "file" }
     }
 
     func with(_ f: (inout CompletionTable) -> Void) -> CompletionTable { var t = self; f(&t); return t }

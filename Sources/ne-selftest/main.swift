@@ -622,5 +622,46 @@ do {
     try? FileManager.default.removeItem(atPath: root)
 }
 
+// MARK: ミニバッファの履歴（M-p・M-n）
+do {
+    let e = Editor()
+    e.currentBuffer.setText("abcdef"); e.point = 0
+    e.feedKeys("M-x"); e.insertText("forward-char"); e.feedKeys("RET")
+    e.feedKeys("M-x"); e.insertText("move-end-of-line"); e.feedKeys("RET")
+    check(e.history("command") == ["forward-char", "move-end-of-line"], "command history recorded")
+    e.feedKeys("M-x"); e.insertText("beg")
+    e.feedKeys("M-p")
+    check(e.minibufferBuffer.string == "move-end-of-line", "M-p newest")
+    e.feedKeys("M-p")
+    check(e.minibufferBuffer.string == "forward-char", "M-p older")
+    e.feedKeys("M-p")
+    check(e.minibufferNote.contains("Beginning of history") && e.minibufferBuffer.string == "forward-char", "M-p at oldest")
+    e.feedKeys("<down>")
+    check(e.minibufferBuffer.string == "move-end-of-line", "down = M-n")
+    e.feedKeys("M-n")
+    check(e.minibufferBuffer.string == "beg", "M-n back to typed input")
+    e.feedKeys("M-n")
+    check(e.minibufferNote.contains("End of history"), "M-n at end")
+    e.feedKeys("<up> RET")
+    check(e.point == e.currentBuffer.count, "run from history")
+    check(e.history("command") == ["forward-char", "move-end-of-line"], "re-run dedups")
+    // 種類ごとに分かれる・C-g は残さない・伏せ字は残さない
+    e.feedKeys("C-x b"); e.insertText("hist-a"); e.feedKeys("RET")
+    check(e.history("buffer") == ["hist-a"] && e.history("command").count == 2, "separate histories")
+    e.feedKeys("M-x"); e.insertText("undo"); e.feedKeys("C-g")
+    check(!e.history("command").contains("undo"), "aborted input not recorded")
+    e.readString("Key: ", secret: true) { _ in }
+    e.insertText("sekret"); e.feedKeys("RET")
+    check(!e.history("minibuffer").contains("sekret") && e.minibufferHistoryName == nil, "secret not recorded")
+    e.readString("Key: ", secret: true) { _ in }
+    e.feedKeys("M-p")
+    check(e.minibufferNote.contains("No history"), "no history for secret prompt"); e.feedKeys("C-g")
+    if case .list(let l)? = try? e.call("minibuffer-history", ["name": "command"]) { check(l.count == 2, "minibuffer-history command") }
+    check(e.wantsASCIIInput == false, "not ascii outside M-x")
+    e.feedKeys("M-x"); check(e.wantsASCIIInput, "M-x wants ascii input"); e.feedKeys("C-g")
+    e.feedKeys("C-x C-f"); check(!e.wantsASCIIInput, "file prompt keeps IME"); e.feedKeys("C-g")
+    e.feedKeys("ESC"); check(e.keySequencePending, "ESC pending"); e.feedKeys("C-g")
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -26,6 +26,18 @@ public final class Editor {
     /// 入力の後ろに一時的に出す文言（" [No match]" など。次の入力で消える）
     public internal(set) var minibufferNote = ""
     var completionsShown = false
+    /// ミニバッファの履歴（名前ごと）
+    var minibufferHistories: [String: [String]] = [:]
+    /// いまのミニバッファが使う履歴の名前（nil なら履歴なし: 伏せ字の入力など）
+    public internal(set) var minibufferHistoryName: String?
+    var minibufferHistoryIndex: Int?
+    var minibufferHistoryStash = ""
+    /// 前置きキー（ESC・C-x など）や前置引数の途中か。表示側はこの間 IME を通さずにキーを受ける
+    public var keySequencePending: Bool { !pendingKeys.isEmpty }
+    /// 英字だけを打つ入力の最中か（M-x）。表示側は入力ソースを英字に切り替える
+    public var wantsASCIIInput: Bool {
+        minibufferActive && selectedWindow === minibufferWindow && (minibufferCompletion?.asciiOnly ?? false)
+    }
     var completionsRestore: CompletionsRestore?
 
     /// エコー領域の文言
@@ -334,7 +346,7 @@ public final class Editor {
     // MARK: - ミニバッファ
 
     public func readString(_ prompt: String, initial: String = "", secret: Bool = false,
-                           completion: CompletionTable? = nil,
+                           completion: CompletionTable? = nil, history: String? = nil,
                            _ done: @escaping (String) -> Void) {
         guard !minibufferActive else {
             signal(EditorError("Command attempted to use minibuffer while in minibuffer"))
@@ -346,6 +358,9 @@ public final class Editor {
         minibufferSecret = secret
         minibufferCompletion = completion
         minibufferNote = ""
+        minibufferHistoryName = secret ? nil : (history ?? completion?.history ?? "minibuffer")
+        minibufferHistoryIndex = nil
+        minibufferHistoryStash = ""
         minibufferCallback = done
         minibufferReturnWindow = selectedWindow
         selectedWindow = minibufferWindow
@@ -357,6 +372,9 @@ public final class Editor {
         guard minibufferActive else { return }
         let text = minibufferBuffer.string
         let cb = minibufferCallback
+        if !abort, let h = minibufferHistoryName { addHistory(h, text) }
+        minibufferHistoryName = nil
+        minibufferHistoryIndex = nil
         minibufferPrompt = nil
         minibufferSecret = false
         minibufferCallback = nil

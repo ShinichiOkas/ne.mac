@@ -46,7 +46,18 @@ final class FrameView: NSView, NSTextInputClient {
 
     func refresh() {
         needsDisplay = true
+        if controlsInputSource { InputSource.sync(wantsASCII: editor.wantsASCIIInput) }
         onChange?()
+    }
+
+    /// 入力ソースを切り替えてよいか（撮影・検証のときは利用者の入力ソースに触れない）
+    var controlsInputSource = ProcessInfo.processInfo.environment["NE_SNAPSHOT"] == nil
+
+    /// IME を通さずに受けるキー（前置きキーの途中、C-u の後の数字）
+    private func bypassIME(_ event: NSEvent) -> String? {
+        guard editor.keySequencePending || editor.prefixPending, let k = InputSource.asciiKey(for: event) else { return nil }
+        if editor.keySequencePending { return k }
+        return k.count == 1 && (k.first!.isNumber || k == "-") ? k : nil
     }
 
     // MARK: - 色
@@ -501,6 +512,9 @@ final class FrameView: NSView, NSTextInputClient {
         if hasMarkedText() {
             inputContext?.handleEvent(event)
         } else if let k = KeyTranslator.key(for: event) {
+            editor.handleKey(k)
+        } else if let k = bypassIME(event) {
+            // 前置きキー（ESC・C-x など）の直後は IME を通さない（ESC x が M-x になる）
             editor.handleKey(k)
         } else if !(inputContext?.handleEvent(event) ?? false) {
             interpretKeyEvents([event])

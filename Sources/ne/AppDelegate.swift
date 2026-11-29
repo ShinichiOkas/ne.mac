@@ -56,6 +56,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         editor.clipboardRead = { NSPasteboard.general.string(forType: .string) }
 
+        if snapshotMode {
+            // 検証用: キーボードの事象を合成して表示側（keyDown）へ流す。characters に IME 越しの文字（全角など）を与えられる
+            editor.define("ui-key-event", doc: "（検証用）キーの事象を合成して keyDown に流す",
+                          params: [Param("key_code", .int, "仮想キーコード"), Param("characters", .string, "事象の文字")],
+                          recordable: false) { [unowned self] _, a in
+                let c = a.string("characters")
+                if let ev = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                             windowNumber: self.window.windowNumber, context: nil, characters: c,
+                                             charactersIgnoringModifiers: c, isARepeat: false,
+                                             keyCode: UInt16(a["key_code"]?.intValue ?? 0)) {
+                    self.view.keyDown(with: ev)
+                }
+                return .null
+            }
+        }
         _ = scripting
         if !snapshotMode {
             let initURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ne/init.js")
@@ -103,6 +118,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    // 他のアプリへ移るときは、M-x のために切り替えた入力ソースを元に戻す
+    func applicationWillResignActive(_ note: Notification) {
+        if view?.controlsInputSource == true { InputSource.sync(wantsASCII: false) }
+    }
+
+    func applicationDidBecomeActive(_ note: Notification) { view?.refresh() }
+
+    func applicationWillTerminate(_ note: Notification) {
+        if view?.controlsInputSource == true { InputSource.sync(wantsASCII: false) }
+    }
 
     // MARK: - 検証用の撮影
 
