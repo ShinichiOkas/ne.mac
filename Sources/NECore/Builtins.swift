@@ -501,11 +501,11 @@ extension Editor {
         }
         define("describe-command", doc: "コマンドの説明・引数・キーを *Help* に出す",
                params: [Param("name", .string, "コマンド名")], recordable: false,
-               interactive: ask("name", { _ in "Describe command: " })) { e, a in
+               interactive: ask("name", { _ in "Describe command: " }, completion: { .commands($0) })) { e, a in
             let n = a.string("name")
             guard let c = e.commands[n] else { throw EditorError("\(n) は定義されていません") }
             var t = "\(c.name)\(c.implemented ? "" : "（未実装）")\n\n\(c.doc)\n"
-            if let k = e.globalMap.whereIs(n) { t += "\nキー: \(k)\n" }
+            if let k = e.keysFor(n) { t += "\nキー: \(k)\n" }
             if !c.params.isEmpty {
                 t += "\n引数:\n" + c.params.map { p in
                     "  \(p.name) (\(p.type.rawValue)\(p.required ? "" : ", 省略可\(p.defaultValue.flatMap { $0 == .null ? nil : " 既定 \($0.jsonString)" } ?? "")")) — \(p.doc)"
@@ -554,9 +554,10 @@ extension Editor {
         registerOptionCommands()
         registerHistoryCommands()
         for name in ["transpose-chars", "capitalize-word", "upcase-word", "downcase-word",
-                     "redo", "dired", "describe-key-briefly"] {
+                     "redo", "dired"] {
             defineUnimplemented(name)
         }
         registerEditingExtras()
+        registerHelpCommands()
     }
 }

@@ -989,5 +989,30 @@ do {
     e.feedKeys("ESC C-s"); check(e.isearch?.regexp == true, "ESC C-s is C-M-s"); e.feedKeys("C-g")
 }
 
+// MARK: ヘルプ（<f1>）
+do {
+    let e = Editor()
+    e.feedKeys("<f1> c C-x C-f")
+    check(e.echo == "C-x C-f runs the command find-file", "describe-key-briefly with prefix")
+    e.feedKeys("<f1> c"); e.insertText("a")
+    check(e.echo == "a runs the command self-insert-command", "plain char")
+    e.feedKeys("<f1> k M-%")
+    check(e.buffer(named: "*Help*")?.string.hasPrefix("query-replace") ?? false && e.echo.contains("M-%"), "describe-key")
+    e.feedKeys("<f1> c C-x z")
+    check(e.echo == "C-x z is undefined", "undefined key")
+    e.feedKeys("<f1> k C-g")
+    check(e.echo == "Quit", "describe-key C-g")
+    check((try? e.call("where-is", ["name": "yank-pop"])) == .string("M-y"), "where-is")
+    if case .list(let l)? = try? e.call("apropos-command", ["pattern": "register"]) {
+        check(l.contains(.string("jump-to-register")) && e.buffer(named: "*Apropos*") != nil, "apropos-command")
+    } else { check(false, "apropos-command") }
+    e.feedKeys("<f1> b")
+    check(e.buffer(named: "*Help*")?.string.contains("C-x r j") ?? false, "describe-bindings")
+    e.feedKeys("<f1> t")
+    check(e.echo == "未実装: help-with-tutorial", "tutorial is UI-first stub")
+    e.feedKeys("C-h")   // C-h は DEL のまま
+    check(e.commands["delete-backward-char"] != nil && e.globalMap.lookup(sequence: ["C-h"]).map { if case .command(let c) = $0 { return c == "delete-backward-char" }; return false } == true, "C-h stays DEL")
+}
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

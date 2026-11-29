@@ -32,31 +32,33 @@ ne の「基本の Emacs 操作」は、`docs/survival.pdf`（GNU Emacs Survival
 | Moving About | C-l・C-x b・M-<・M->・M-g M-g | ✅ |
 | Multiple Windows | C-x 0・C-x 1・C-x 2・C-x 3・C-x o | ✅ |
 | Regions | C-SPC・C-x h | ✅ |
-|  | M-h（段落を選ぶ） | ❌ |
+|  | M-h（段落を選ぶ） | ✅ |
 | Killing and Copying | C-w・M-w・C-k・M-DEL・C-y | ✅ |
-|  | M-y（前の kill に入れ替える） | ❌ 口だけ |
+|  | M-y（前の kill に入れ替える） | ✅ |
 | Searching | C-s・C-r・RET・繰り返し | ✅ |
-|  | M-C-s・M-C-r（正規表現の isearch。書き方は ICU） | ❌ |
+|  | M-C-s・M-C-r（正規表現の isearch。書き方は ICU） | ✅ |
 | Tags | M-.・M-,・M-x tags-query-replace | ⏸ 保留（後で LSP） |
 | Compiling | M-x compile・C-c C-c・C-x ` | ❌ |
 | Dired | C-x d・d・u・x・C・g・f・s | ❌ 口だけ |
 |  | `~`（バックアップに印） | ⏸ 保留 |
 | Mail | M-x rmail・q・h・d・x・C-x m・C-c C-c・C-c C-f C-c | ⛔ 基本から外す |
-| Miscellaneous | M-q・M-/・M-x revert-buffer | ❌（M-q は口だけ） |
+| Miscellaneous | M-q・M-x revert-buffer | ✅ |
+|  | M-/（dabbrev） | ❌ |
 |  | C-h i（Info） | ⏸ 保留 |
 |  | C-z（最小化） | ⏸ 保留（⌘M） |
-| Query Replace | M-%・M-C-%、応答 SPC , DEL ! ^ RET | ❌ 口だけ |
+| Query Replace | M-%・M-C-%、応答 SPC , DEL ! ^ RET | ✅（置換の書き方は ICU の $1） |
 |  | 応答 C-r（再帰編集） | ⏸ 保留 |
 | Regular Expressions | Emacs の正規表現の書き方（`\( \)`・`\|`・`\<`・`\>`・`\w` など） | ⏸ 保留（今の書き方 ICU に統一） |
-| Registers | C-x r s・C-x r i・C-x r SPC・C-x r j | ❌ |
+| Registers | C-x r s・C-x r i・C-x r SPC・C-x r j | ✅ |
 | Rectangles | C-x r r・k・y・t・o・c | ⏸ 保留 |
-| Shells | M-x shell（= M-x terminal） | ⚠ M-x terminal はある（shell は口だけ） |
+| Shells | M-x shell（= M-x terminal） | ✅ |
 |  | M-!・M-\|・C-u M-\| | ❌ |
 | Spelling Check | M-$・M-x ispell-region・ispell-buffer | ⏸ 保留（今の流儀に合わない・師匠 2026-11-29） |
 | International | C-\・C-x RET C-\・list-input-methods（IME の切り替え） | ⏸ 保留 |
-|  | 文字コード UTF-8・CP932、改行 LF・CRLF | ❌ |
+|  | 文字コード UTF-8・CP932、改行 LF・CRLF（C-x RET f・C-x RET r） | ✅ |
 |  | ほかの文字コード・find-file-literally・set-language-environment | ⏸ 保留 |
 | Keyboard Macros | C-x (・C-x )・C-x e・C-u C-x (・name-last-kbd-macro | ❌（記録の口は AD-2 で済み） |
 | Simple Customization | M-x customize | ❌（前提の設定項目は S004 で済み） |
 | Getting Help | M-x の TAB・SPC 補完 | ✅ |
-|  | C-h（ヘルプの前置き）・C-h t・C-h i・C-h a・C-h k・C-h m | ❌ `<f1>` を前置きにする（C-h は DEL のまま）。describe-mode はある |
+|  | `<f1>` k・c・w・x・o・a・m・b・`<f1>`（C-h の代わり。C-h は DEL のまま） | ✅ |
+|  | `<f1>` t（チュートリアル） | ❌ 口だけ |

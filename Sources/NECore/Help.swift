@@ -1,0 +1,121 @@
+import Foundation
+
+// ヘルプ（<f1> を前置きにする。C-h は DEL のまま・2026-11-29 師匠の決定）
+
+extension Editor {
+    /// キー列を読んで、割り当てられたコマンドを渡す（<f1> k・<f1> c）
+    func readKeySequence(_ prompt: String, _ done: @escaping (_ keys: String, _ command: String?) -> Void) {
+        message(prompt)
+        keyDescriber = (prompt, [], done)
+    }
+
+    /// キー列を読んでいる途中ならキーを受ける。受けたら true
+    func feedKeyDescriber(_ key: String) -> Bool {
+        guard var d = keyDescriber else { return false }
+        if key == "C-g" && d.keys.isEmpty { keyDescriber = nil; message("Quit"); return true }
+        d.keys.append(key)
+        let binding = modeLookup(currentBuffer, d.keys) ?? globalMap.lookup(sequence: d.keys)
+        switch binding {
+        case .prefix?:
+            keyDescriber = d
+            message(d.prompt + d.keys.joined(separator: " ") + "-")
+        case .command(let c)?:
+            keyDescriber = nil
+            d.done(d.keys.joined(separator: " "), c)
+        case nil:
+            keyDescriber = nil
+            // 1 文字の普通の文字は self-insert-command
+            let k = d.keys.joined(separator: " ")
+            d.done(k, d.keys.count == 1 && k.count == 1 ? "self-insert-command" : nil)
+        }
+        return true
+    }
+
+    /// コマンドに割り当てられたキー（モード → 全体）
+    func keysFor(_ command: String) -> String? {
+        let b = currentBuffer
+        for m in modeChain(b.majorMode).reversed() { if let k = m.keymap.whereIs(command) { return k } }
+        return globalMap.whereIs(command)
+    }
+
+    func registerHelpCommands() {
+        define("describe-key", doc: "キー列に割り当てられたコマンドの説明を *Help* に出す（<f1> k）", recordable: false) { e, _ in
+            e.readKeySequence("Describe the following key: ") { k, c in
+                guard let c else { e.message("\(k) is undefined"); return }
+                _ = try? e.call("describe-command", ["name": .string(c)])
+                e.message("\(k) runs the command \(c)")
+            }
+            return .null
+        }
+        define("describe-key-briefly", doc: "キー列に割り当てられたコマンドの名前をエコー領域に出す（<f1> c）", recordable: false) { e, _ in
+            e.readKeySequence("Describe key briefly: ") { k, c in
+                e.message(c.map { "\(k) runs the command \($0)" } ?? "\(k) is undefined")
+            }
+            return .null
+        }
+        define("where-is", doc: "コマンドに割り当てられたキーを示す", params: [Param("name", .string, "コマンド名")],
+               returns: "キー列か null", recordable: false,
+               interactive: ask("name", { _ in "Where is command: " }, completion: { .commands($0) })) { e, a in
+            let n = a.string("name")
+            guard e.commands[n] != nil else { throw EditorError("\(n) は定義されていません") }
+            if let k = e.keysFor(n) { e.message("\(n) is on \(k)"); return .string(k) }
+            e.message("\(n) is not on any key"); return .null
+        }
+        define("apropos-command", doc: "名前か説明に pattern（正規表現）を含むコマンドを *Apropos* に並べる（<f1> a）",
+               params: [Param("pattern", .string, "探す語（正規表現・ICU）")], returns: "[コマンド名]", recordable: false,
+               interactive: ask("pattern", { _ in "Search for a command (word or regexp): " })) { e, a in
+            let re = try Editor.compileRegex(a.string("pattern"))
+            func hit(_ s: String) -> Bool { re.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) != nil }
+            let found = e.commands.values.filter { $0.implemented && (hit($0.name) || hit($0.doc)) }.sorted { $0.name < $1.name }
+            var t = "「\(a.string("pattern"))」に合うコマンド: \(found.count) 件\n\n"
+            for c in found {
+                t += "\(c.name)\(e.keysFor(c.name).map { "  (\($0))" } ?? "")\n    \(c.doc.split(separator: "\n").first ?? "")\n"
+            }
+            let h = e.buffer(named: "*Apropos*") ?? e.createBuffer("*Apropos*")
+            h.setText(t); h.modified = false
+            e.showInOtherWindow(h)
+            return .list(found.map { .string($0.name) })
+        }
+        define("describe-bindings", doc: "いまのバッファで効くキーの一覧を *Help* に出す（<f1> b）", recordable: false) { e, _ in
+            let b = e.currentBuffer
+            var t = ""
+            for n in b.minorModes.reversed() {
+                if let m = e.minorModes[n], !m.keymap.table.isEmpty {
+                    t += "マイナーモード \(n):\n" + m.keymap.flatten().map { "  \($0.0.padding(toLength: 16, withPad: " ", startingAt: 0)) \($0.1)" }.joined(separator: "\n") + "\n\n"
+                }
+            }
+            for m in e.modeChain(b.majorMode).reversed() where !m.keymap.table.isEmpty {
+                t += "\(m.name):\n" + m.keymap.flatten().map { "  \($0.0.padding(toLength: 16, withPad: " ", startingAt: 0)) \($0.1)" }.joined(separator: "\n") + "\n\n"
+            }
+            t += "全体:\n" + e.globalMap.flatten().map { "  \($0.0.padding(toLength: 16, withPad: " ", startingAt: 0)) \($0.1)" }.joined(separator: "\n") + "\n"
+            e.showHelp(t); return .null
+        }
+        define("help-for-help", doc: "ヘルプのキーの一覧（<f1> <f1>）", recordable: false) { e, _ in
+            e.showHelp("""
+            ヘルプ（<f1> の後に打つ。ne では C-h は後ろの 1 文字を消すキーのまま）
+
+              <f1> k    キーの説明（describe-key）
+              <f1> c    キーのコマンド名だけ（describe-key-briefly）
+              <f1> w    コマンドのキー（where-is）
+              <f1> x    コマンドの説明（describe-command。<f1> f も同じ）
+              <f1> o    設定項目の説明（describe-option。<f1> v も同じ）
+              <f1> a    名前・説明でコマンドを探す（apropos-command）
+              <f1> m    いまのモードの説明（describe-mode）
+              <f1> b    いま効くキーの一覧（describe-bindings）
+              <f1> t    チュートリアル（help-with-tutorial）
+
+            M-x のあと TAB・SPC でコマンド名を補完できる。
+            """)
+            return .null
+        }
+        defineUnimplemented("help-with-tutorial", doc: "ne のチュートリアル（未実装）")
+
+        for (k, c) in [("<f1> k", "describe-key"), ("<f1> c", "describe-key-briefly"), ("<f1> w", "where-is"),
+                       ("<f1> x", "describe-command"), ("<f1> f", "describe-command"), ("<f1> o", "describe-option"),
+                       ("<f1> v", "describe-option"), ("<f1> a", "apropos-command"), ("<f1> m", "describe-mode"),
+                       ("<f1> b", "describe-bindings"), ("<f1> t", "help-with-tutorial"), ("<f1> <f1>", "help-for-help"),
+                       ("<f1> ?", "help-for-help"), ("<help>", "help-for-help")] {
+            globalMap.bind(k, c)
+        }
+    }
+}

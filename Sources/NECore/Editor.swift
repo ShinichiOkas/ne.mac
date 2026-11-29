@@ -83,6 +83,8 @@ public final class Editor {
     public internal(set) var registers: [String: RegisterValue] = [:]
     /// 1 文字を待っているとき（レジスタの名前など）
     var charReader: ((String) -> Void)?
+    /// キー列を読んでいるとき（<f1> k）
+    var keyDescriber: (prompt: String, keys: [String], done: (String, String?) -> Void)?
 
     public internal(set) var isearch: ISearchState?
     var lastSearch = ""
@@ -290,6 +292,7 @@ public final class Editor {
         if pendingKeys.isEmpty && !minibufferActive && !prefixPending { echo = "" }
 
         if charReader != nil && feedCharReader(key) { return }
+        if keyDescriber != nil && feedKeyDescriber(key) { return }
         if queryReplace != nil && queryReplaceHandle(key) { return }
         if isearch != nil {
             if isearchHandle(key) { return }
@@ -355,6 +358,7 @@ public final class Editor {
         if !pendingKeys.isEmpty { pendingKeys.removeAll() }
         minibufferNote = ""
         if charReader != nil, s.count == 1, feedCharReader(s) { return }
+        if keyDescriber != nil, s.count == 1, feedKeyDescriber(s) { return }
         if queryReplace != nil, s.count == 1, queryReplaceHandle(s) { return }
         // 補完のあるミニバッファでは SPC・? を補完に使う（コマンド名など。ファイル名・バッファ名では文字のまま）
         if minibufferActive && selectedWindow === minibufferWindow && isearch == nil,

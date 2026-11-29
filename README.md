@@ -29,6 +29,10 @@ ne file.txt             # 開く
 | 履歴 | ミニバッファで M-p / M-n（↑ / ↓）。コマンド・ファイル名・バッファ名・その他で別々。伏せ字の入力は残さない |
 | 設定 | M-x set-option（名前を補完・型で検める。C-u でこのバッファだけ）・describe-option・save-options（~/.ne/custom.json）。font-size・font-family・tab-width・indent-tabs-mode。JS から ne.defineOption / ne.setOption |
 | モード | ファイル名でモードを選ぶ（同梱: c・c++・java・js・swift。Resources/modes/*.js）。TAB・RET・} で字下げ、色付け。M-x describe-mode。JS から ne.defineMajorMode / ne.defineMinorMode / ne.addHook / ne.setFace |
+| 置換・検索 | M-%（query-replace）・C-M-%（正規表現）・C-M-s / C-M-r（正規表現の isearch。書き方は ICU、置換は $1） |
+| 編集 | M-y・M-q（fill-column）・M-h・レジスタ C-x r s / i / SPC / j・M-x shell |
+| 文字コード | UTF-8・CP932、改行 LF・CRLF を自動で判別し保存で保つ（モードラインの U: / S\\）。C-x RET f で変える、C-x RET r で読み直す |
+| ヘルプ | <f1> k / c / w / x / o / a / m / b、<f1> <f1> で一覧（C-h は DEL のまま） |
 | IME | ESC・C-x などの前置きキーの直後の 1 打は IME を通さず英字のキーとして受ける（IME オンのままで ESC x が M-x）。M-x の入力中は入力ソースを英字に切り替え、終われば戻す |
 | 窓 | C-x 2 C-x 3 C-x o C-x 0 C-x 1 |
 | 検索 | C-s C-r（インクリメンタル。小文字だけなら大小無視） |

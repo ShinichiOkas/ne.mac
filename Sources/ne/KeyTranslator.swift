@@ -5,7 +5,9 @@ enum KeyTranslator {
     static let special: [UInt16: String] = [
         36: "RET", 76: "RET", 48: "TAB", 51: "DEL", 117: "<deletechar>", 53: "ESC",
         123: "<left>", 124: "<right>", 125: "<down>", 126: "<up>",
-        115: "<home>", 119: "<end>", 116: "<prior>", 121: "<next>",
+        115: "<home>", 119: "<end>", 116: "<prior>", 121: "<next>", 114: "<help>",
+        122: "<f1>", 120: "<f2>", 99: "<f3>", 118: "<f4>", 96: "<f5>", 97: "<f6>", 98: "<f7>", 100: "<f8>",
+        101: "<f9>", 109: "<f10>", 103: "<f11>", 111: "<f12>",
     ]
 
     static func key(for e: NSEvent) -> String? {
