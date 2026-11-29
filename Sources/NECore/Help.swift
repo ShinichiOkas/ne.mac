@@ -72,6 +72,7 @@ extension Editor {
                 t += "\(c.name)\(e.keysFor(c.name).map { "  (\($0))" } ?? "")\n    \(c.doc.split(separator: "\n").first ?? "")\n"
             }
             let h = e.buffer(named: "*Apropos*") ?? e.createBuffer("*Apropos*")
+            if h.majorMode != "help-mode" { try? e.setMajorMode(h, "help-mode") }
             h.setText(t); h.modified = false
             e.showInOtherWindow(h)
             return .list(found.map { .string($0.name) })
@@ -111,6 +112,7 @@ extension Editor {
         define("help-with-tutorial", doc: "ne の基本の操作の一覧（Survival Card と同じ粒度・<f1> t。本格的なチュートリアルは後で）",
                recordable: false) { e, _ in
             let b = e.buffer(named: "*ne Survival Card*") ?? e.createBuffer("*ne Survival Card*")
+            if b.majorMode != "help-mode" { try? e.setMajorMode(b, "help-mode") }
             b.readOnly = false
             b.setText(e.survivalCardText())
             b.readOnly = true

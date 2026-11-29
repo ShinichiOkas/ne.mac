@@ -128,6 +128,11 @@ extension Editor {
         let b = createBuffer(((dir as NSString).lastPathComponent.isEmpty ? "/" : (dir as NSString).lastPathComponent) + "/")
         let s = DiredState(directory: dir)
         diredStates[ObjectIdentifier(b)] = s
+        // g（special-mode の revert-buffer）で一覧を読み直す
+        b.revertHandler = { [weak b] e in
+            guard let b else { return }
+            try e.diredRefresh(b, s, keep: e.currentBuffer === b ? e.diredEntry(b, s)?.entry.name : nil)
+        }
         try diredRead(s)
         try? setMajorMode(b, "dired-mode")
         switchTo(b)
@@ -143,18 +148,18 @@ extension Editor {
     func registerDired() {
         try? defineOption(Option("delete-by-moving-to-trash", .bool, default: .bool(true),
                                  doc: "Dired の x で消すとき、ゴミ箱へ移す（nil ならすぐ消す）", group: "dired"))
-        let mode = MajorMode(name: "dired-mode", lighter: "Dired", doc: "ファイルの一覧。d 消す印・u 印を外す・x 印のものを消す・C 写す・RET/f 開く・^ 上へ・s 並べ替え・g 読み直し・q 閉じる")
+        let mode = MajorMode(name: "dired-mode", lighter: "Dired", doc: "ファイルの一覧。d 消す印・u 印を外す・x 印のものを消す・C 写す・RET/f 開く・^ 上へ・s 並べ替え・g 読み直し・q 閉じる",
+                             parent: "special-mode")
         var syn = SyntaxRules(); syn.numbers = false
         syn.patterns = [(try! NSRegularExpression(pattern: "^  [/~].*:$", options: [.anchorsMatchLines]), 0, "keyword"),
                         (try! NSRegularExpression(pattern: "^[ D] d.{38}(.+)$", options: [.anchorsMatchLines]), 1, "function-name"),
                         (try! NSRegularExpression(pattern: "^D.*$", options: [.anchorsMatchLines]), 0, "error")]
         mode.syntax = syn
         for (k, c) in [("d", "dired-flag-file-deletion"), ("u", "dired-unmark"), ("x", "dired-do-flagged-delete"),
-                       ("C", "dired-do-copy"), ("g", "revert-buffer"), ("f", "dired-find-file"), ("RET", "dired-find-file"),
+                       ("C", "dired-do-copy"), ("f", "dired-find-file"), ("RET", "dired-find-file"),
                        ("s", "dired-sort-toggle-or-edit"), ("^", "dired-up-directory"), ("n", "dired-next-line"),
                        ("p", "dired-previous-line"), ("SPC", "dired-next-line"), ("<down>", "dired-next-line"),
-                       ("<up>", "dired-previous-line"), ("C-n", "dired-next-line"), ("C-p", "dired-previous-line"),
-                       ("q", "quit-window")] {
+                       ("<up>", "dired-previous-line"), ("C-n", "dired-next-line"), ("C-p", "dired-previous-line")] {
             mode.keymap.bind(k, c)
         }
         try? defineMajorMode(mode)

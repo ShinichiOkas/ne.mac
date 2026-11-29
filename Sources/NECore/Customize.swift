@@ -201,6 +201,7 @@ extension Editor {
         let s = CustomizeState(group: group, only: only)
         customizeStates[ObjectIdentifier(b)] = s
         if b.majorMode != "customize-mode" { try? setMajorMode(b, "customize-mode") }
+        b.revertHandler = { e in e.refreshCustomizeBuffers() }   // g で読み直す
         switchTo(b)
         customizeRender(b, s)
     }
@@ -215,11 +216,11 @@ extension Editor {
     // MARK: - コマンド
 
     func registerCustomize() {
-        let mode = MajorMode(name: "customize-mode", lighter: "Custom", doc: "設定項目と顔の一覧。RET 変える・C-c C-c 保存・r 既定に戻す")
+        let mode = MajorMode(name: "customize-mode", lighter: "Custom", doc: "設定項目と顔の一覧。RET 変える・C-c C-c 保存・r 既定に戻す",
+                             parent: "special-mode")
         for (k, c) in [("RET", "customize-set"), ("C-c C-c", "customize-save"), ("s", "customize-save"),
                        ("r", "customize-reset"), ("n", "customize-next"), ("TAB", "customize-next"),
-                       ("p", "customize-previous"), ("<backtab>", "customize-previous"), ("g", "customize-refresh"),
-                       ("q", "quit-window")] {
+                       ("p", "customize-previous"), ("<backtab>", "customize-previous")] {
             mode.keymap.bind(k, c)
         }
         try? defineMajorMode(mode)

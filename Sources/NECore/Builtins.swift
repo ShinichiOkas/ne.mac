@@ -73,6 +73,7 @@ extension Editor {
     /// *Help* に出す
     func showHelp(_ t: String) {
         let h = buffer(named: "*Help*") ?? createBuffer("*Help*")
+        if h.majorMode != "help-mode" { try? setMajorMode(h, "help-mode") }
         h.setText(t)
         h.modified = false
         showInOtherWindow(h)
@@ -158,6 +159,7 @@ extension Editor {
                params: [Param("text", .string, "挿入する文字列"), count]) { e, a in
             let t = a.string("text")
             e.insertAtPoint(String(repeating: t, count: max(0, a.count)))
+            e.autoFillIfNeeded()
             // モードの electric な文字（"}" など）は行を字下げし直す
             if t.count == 1, let c = t.first, e.majorMode(of: e.currentBuffer).map({ e.modeChain($0.name).contains { $0.electricChars.contains(c) } }) ?? false {
                 do { try e.indentCurrentLine() } catch { e.message("indent: \((error as? EditorError)?.message ?? "\(error)")") }
@@ -440,6 +442,8 @@ extension Editor {
                 lines.append(" \(flag) \(name) \(String(b.count).leftPadded(6))  \(b.fileURL?.path ?? "")")
             }
             let list = e.buffer(named: "*Buffer List*") ?? e.createBuffer("*Buffer List*")
+            if list.majorMode != "special-mode" { try? e.setMajorMode(list, "special-mode") }
+            list.revertHandler = { e in _ = try e.call("list-buffers") }
             list.setText(lines.joined(separator: "\n") + "\n")
             list.modified = false
             e.showInOtherWindow(list); return .null

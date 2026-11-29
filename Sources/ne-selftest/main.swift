@@ -715,7 +715,7 @@ do {
     let n = Scripting.bundledModesDirectory.map { js.loadDirectory($0) } ?? 0
     check(n >= 1 && js.loadErrors.isEmpty, "bundled modes load (\(js.loadErrors))")
     check(e.modeFor(fileName: "a.c") == "c-mode" && e.modeFor(fileName: "Main.JAVA") == "java-mode"
-          && e.modeFor(fileName: "x.txt") == "fundamental-mode", "auto-mode by file name")
+          && e.modeFor(fileName: "x.txt") == "text-mode" && e.modeFor(fileName: "x.zzz") == "fundamental-mode", "auto-mode by file name")
     let dir = NSTemporaryDirectory() + "ne-mode-\(getpid())/"
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     let src = "int main(void) {\nreturn 0;\n}\n"
@@ -1442,6 +1442,78 @@ do {
     _ = try? e5.call("name-last-kbd-macro", ["name": "tmp-macro"])
     check(e5.commands["tmp-macro"] != nil && !e5.echo.contains("保存"), "no state directory, no write")
     try? FileManager.default.removeItem(at: state); try? FileManager.default.removeItem(atPath: proj)
+}
+
+// MARK: モードの基本の形（fundamental → special / text / prog）とマイナーモード
+do {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    func chain(_ n: String) -> [String] { e.modeChain(n).map(\.name) }
+    check(chain("js-mode") == ["fundamental-mode", "prog-mode", "c-mode", "js-mode"], "js-mode chain (\(chain("js-mode")))")
+    check(chain("dired-mode") == ["fundamental-mode", "special-mode", "dired-mode"]
+          && chain("compilation-mode").contains("special-mode") && chain("customize-mode").contains("special-mode")
+          && chain("help-mode").contains("special-mode") && chain("text-mode") == ["fundamental-mode", "text-mode"], "special/text chains")
+    // *Help* は help-mode: 読み取り専用・q で閉じる・h でモードの説明
+    e.feedKeys("<f1> k C-f")
+    let help = e.buffer(named: "*Help*")!
+    check(help.majorMode == "help-mode" && help.readOnly, "*Help* is help-mode, read-only")
+    e.selectWindow(e.layout.windows.first { $0.buffer === help }!)
+    e.feedKeys("h")
+    check(e.currentBuffer.name == "*Help*" && e.currentBuffer.string.contains("special-mode"), "h describes mode (chain shown)")
+    e.feedKeys("q")
+    check(e.currentBuffer !== help, "q quits special buffer")
+    // prog-mode-hook は c 系のどのモードでも走る（JS から）・after-change-major-mode-hook はどのモードでも
+    _ = js.evaluate("var progHook = 0, anyHook = 0; ne.addHook('prog-mode-hook', 'p', function(){ progHook++; }); ne.addHook('after-change-major-mode-hook', 'a', function(){ anyHook++; });")
+    let b = e.createBuffer("t.js"); e.switchTo(b)
+    _ = try? e.call("js-mode"); _ = try? e.call("text-mode")
+    check(js.evaluate("progHook") == "1" && js.evaluate("anyHook") == "2", "prog-mode-hook via chain, after-change hook")
+    // コメントの付け外し（prog-mode の子で）
+    _ = try? e.call("c-mode")
+    b.setText("int a;\n  int b;\n\nint c;\n"); e.point = 0
+    e.feedKeys("C-x C-;")
+    check(b.lineText(0) == "// int a;" && b.line(of: e.point) == 1, "comment-line comments and moves down")
+    b.setText("int a;\n  int b;\n"); e.point = 0
+    e.feedKeys("C-SPC"); e.point = b.lineEnd(1); e.feedKeys("M-;")
+    check(b.lineText(0) == "// int a;" && b.lineText(1) == "//   int b;", "region comment at shallowest indent (\(b.lineText(1)))")
+    e.point = 0; e.feedKeys("C-SPC"); e.point = b.lineEnd(1); e.feedKeys("M-;")
+    check(b.lineText(0) == "int a;" && b.lineText(1) == "  int b;", "region all commented -> uncomment (\(b.lineText(0)) / \(b.lineText(1)))")
+    b.setText("// x\ny\n"); e.point = 0; e.feedKeys("C-SPC"); e.point = b.lineEnd(1); e.feedKeys("M-;")
+    check(b.lineText(0) == "// // x" && b.lineText(1) == "// y", "mixed region comments all (Emacs)")
+    _ = try? e.call("text-mode")
+    check((try? e.call("comment-line")) == nil, "no comment syntax in text-mode")
+    // read-only-mode（C-x C-q）
+    b.setText("abc"); e.point = 3
+    e.feedKeys("C-x C-q")
+    check(b.readOnly && e.minorModeEnabled(b, "read-only-mode"), "C-x C-q makes read-only")
+    e.insertText("x")
+    check(b.string == "abc" && e.echo.contains("read-only"), "insert blocked")
+    e.feedKeys("C-x C-q"); e.insertText("x")
+    check(!b.readOnly && b.string == "abcx", "C-x C-q makes writable")
+    // auto-fill-mode（英語は空白で、日本語は文字の境で折る）
+    _ = try? e.call("set-option", ["name": "fill-column", "value": 12, "local": true])
+    b.setText(""); e.point = 0
+    _ = try? e.call("auto-fill-mode")
+    check(e.modeLineName(b).contains("Fill"), "auto-fill lighter")
+    for w in ["aaaa ", "bbbb ", "cccc ", "dddd"] { e.insertText(w) }
+    check(b.string == "aaaa bbbb\ncccc dddd", "auto-fill wraps at space (\(b.string.debugDescription))")
+    b.setText(""); e.point = 0
+    for ch in "日本語の文章を自動で折り返します" { e.insertText(String(ch)) }
+    check(b.lineText(0) == "日本語の文章" && b.lineCount >= 2, "auto-fill wraps japanese (\(b.string.debugDescription))")
+    _ = try? e.call("auto-fill-mode")
+    check(!e.modeLineName(b).contains("Fill"), "auto-fill off")
+    // 全体のマイナーモード（JS）: どのバッファでも効く
+    _ = js.evaluate("ne.defineMinorMode({name: 'demo-global-mode', lighter: 'G', global: true, keys: {'C-c g': 'end-of-buffer'}})")
+    _ = try? e.call("demo-global-mode")
+    let other = e.createBuffer("other"); e.switchTo(other); other.setText("12345"); e.point = 0
+    e.feedKeys("C-c g")
+    check(e.point == 5 && e.modeLineName(other).hasSuffix("G") && e.modeLineName(b).hasSuffix("G"), "global minor mode in all buffers")
+    _ = try? e.call("demo-global-mode")
+    check(!e.modeLineName(other).contains(" G"), "global minor off")
+    // g は revert-buffer（一覧は自分の読み直し方、ファイルの無い *Help* は読み直せない）
+    e.feedKeys("<f1> k C-f"); e.selectWindow(e.layout.windows.first { $0.buffer.name == "*Help*" }!)
+    e.feedKeys("g")
+    check(e.echo.contains("読み直せません"), "g in help-mode")
 }
 
 print("selftest: \(passed) passed, \(failures) failed")

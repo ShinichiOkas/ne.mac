@@ -32,6 +32,7 @@ ne ~/work               # ディレクトリは Dired
 | ディレクトリ | バッファごとにカレントディレクトリ（default-directory）を持つ。M-x cd（ディレクトリだけ補完）・M-x pwd。ファイルのバッファはそのディレクトリ、新しいバッファは今のバッファのを受け継ぐ。相対パス・C-x C-f の初期値・M-x terminal の開く場所に使う。端末ではシェルの OSC 7 を追う |
 | 履歴 | ミニバッファで M-p / M-n（↑ / ↓）。コマンド・ファイル名・バッファ名・その他で別々。伏せ字の入力は残さない |
 | 設定 | M-x set-option（名前を補完・型で検める。C-u でこのバッファだけ）・describe-option・save-options（~/.ne/custom.json）。font-size・font-family・tab-width・indent-tabs-mode。JS から ne.defineOption / ne.setOption |
+| モードの形 | fundamental-mode → special-mode（一覧・表示: q 閉じる・g 読み直す・SPC/DEL 頁・h 説明）／ text-mode（.txt）／ prog-mode（C-x C-; / M-; でコメントの付け外し）。c 系は prog-mode の子、Dired・*compilation*・*Help* などは special-mode の子。マイナーモード: C-x C-q（read-only-mode。モードラインは %%）・M-x auto-fill-mode（打ちながら折り返す）、JS で global: true の全体のマイナーモードも |
 | モード | ファイル名でモードを選ぶ（同梱: c・c++・java・js・swift。Resources/modes/*.js）。TAB・RET・} で字下げ、色付け。M-x describe-mode。JS から ne.defineMajorMode / ne.defineMinorMode / ne.addHook / ne.setFace |
 | 置換・検索 | M-%（query-replace）・C-M-%（正規表現）・C-M-s / C-M-r（正規表現の isearch。書き方は ICU、置換は $1） |
 | 編集 | M-y・M-q（fill-column）・M-h・レジスタ C-x r s / i / SPC / j・M-x shell |

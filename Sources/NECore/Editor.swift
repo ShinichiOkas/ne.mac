@@ -75,6 +75,8 @@ public final class Editor {
     /// ファイル名 → モード（auto-mode-alist）
     var autoModes: [(pattern: NSRegularExpression, mode: String)] = []
     var hooks: [String: [(id: String, run: (Editor, Buffer) throws -> Void)]] = [:]
+    /// 全体で入っているマイナーモード
+    public internal(set) var globalMinorModes: [String] = []
     /// 設定項目が変わったとき（表示側がフォントなどを当て直す）
     public var optionChanged: ((String) -> Void)?
     /// customize の書き先（アプリが ~/.ne/custom.json を与える。検証では与えない）

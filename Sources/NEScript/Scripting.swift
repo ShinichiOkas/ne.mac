@@ -18,7 +18,7 @@ import NECore
 ///   ne.defineOption({name, type, default, doc, scope: "global"|"buffer", group})  設定項目を宣言
 ///   ne.setOption(name, value, local) / ne.getOption(name)                            設定項目の値
 ///   ne.defineMajorMode({name, lighter, doc, parent, extensions, filePatterns, options, keys, electric, indent(line), syntax})
-///   ne.defineMinorMode({name, lighter, doc, keys, toggled(on)})
+///   ne.defineMinorMode({name, lighter, doc, keys, global, toggled(on)})   global: true で全部のバッファ
 ///   ne.addHook(hookName, id, fn(bufferName)) / ne.removeHook(hookName, id)   例: "c-mode-hook"・"find-file-hook"・"after-save-hook"
 ///   ne.lineText(n) / ne.lineCount() / ne.currentLine()                      字下げの計算用
 ///   ne.defineProjectType({name, markers, command: "..." | function(root)})  M-x compile の既定
@@ -198,6 +198,7 @@ public final class Scripting {
             let o = spec.toDictionary() ?? [:]
             guard let name = o["name"] as? String else { throwJS("defineMinorMode: name が要ります"); return }
             let m = MinorMode(name: name, lighter: o["lighter"] as? String ?? "", doc: o["doc"] as? String ?? "")
+            m.global = o["global"] as? Bool ?? false
             for (k, c) in (o["keys"] as? [String: String]) ?? [:] { m.keymap.bind(k, c) }
             if let f = spec.objectForKeyedSubscript("toggled"), f.isObject {
                 m.toggled = { [unowned self] _, _, on in _ = try self.callJS(f, [on]) }

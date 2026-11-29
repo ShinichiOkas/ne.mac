@@ -81,6 +81,7 @@ extension Editor {
         }
         let b = buffer(named: Editor.compilationBufferName) ?? createBuffer(Editor.compilationBufferName)
         b.defaultDirectory = directory
+        b.revertHandler = { e in _ = try e.call("recompile") }   // g で再実行
         if majorModes["compilation-mode"] != nil, b.majorMode != "compilation-mode" { try? setMajorMode(b, "compilation-mode") }
         b.readOnly = true
         let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd HH:mm:ss"
@@ -207,7 +208,8 @@ extension Editor {
     // MARK: - コマンド
 
     func registerCompileCommands() {
-        let mode = MajorMode(name: "compilation-mode", lighter: "Compilation", doc: "M-x compile の出力。RET・C-c C-c でエラーの場所へ、g で再実行、C-c C-k で止める")
+        let mode = MajorMode(name: "compilation-mode", lighter: "Compilation", doc: "M-x compile の出力。RET・C-c C-c でエラーの場所へ、g で再実行、C-c C-k で止める",
+                             parent: "special-mode")
         var syn = SyntaxRules(); syn.numbers = false
         syn.patterns = [(Editor.errorLine, 1, "error-location"),
                         (try! NSRegularExpression(pattern: "\\b(error|fatal error)\\b", options: [.caseInsensitive]), 0, "error"),
@@ -215,7 +217,7 @@ extension Editor {
                         (try! NSRegularExpression(pattern: "^Compilation (finished|started).*", options: [.anchorsMatchLines]), 0, "comment"),
                         (try! NSRegularExpression(pattern: "^Compilation exited abnormally.*", options: [.anchorsMatchLines]), 0, "error")]
         mode.syntax = syn
-        for (k, c) in [("RET", "compile-goto-error"), ("C-c C-c", "compile-goto-error"), ("g", "recompile"),
+        for (k, c) in [("RET", "compile-goto-error"), ("C-c C-c", "compile-goto-error"),
                        ("C-c C-k", "kill-compilation"), ("n", "compilation-next-error"), ("p", "compilation-previous-error")] {
             mode.keymap.bind(k, c)
         }

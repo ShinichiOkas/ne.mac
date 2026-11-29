@@ -127,10 +127,9 @@ extension Editor {
             try e.revert(e.currentBuffer, as: c); return .null
         }
         define("revert-buffer", doc: "ファイルの内容で読み直す（編集は捨てる。Dired では一覧を読み直す・g）") { e, _ in
-            if let s = e.diredState(e.currentBuffer) {
-                try e.diredRefresh(e.currentBuffer, s, keep: e.diredEntry(e.currentBuffer, s)?.entry.name)
-                return .null
-            }
+            // 一覧のバッファ（Dired・*compilation*・*Customize*）は自分の読み直し方で
+            if let h = e.currentBuffer.revertHandler { try h(e); return .null }
+            guard e.currentBuffer.fileURL != nil else { throw EditorError("このバッファは読み直せません") }
             try e.revert(e.currentBuffer, as: e.currentBuffer.coding.encoding); return .null
         }
         define("describe-coding-system", doc: "いまのバッファの文字コード・改行を返す", returns: "{coding, eol, bom, name}",

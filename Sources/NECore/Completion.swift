@@ -174,6 +174,7 @@ extension Editor {
     /// 候補の一覧を *Completions* に出す（ミニバッファを呼んだ窓とは別の窓に）
     func showCompletions(_ ms: [String]) {
         let b = buffer(named: Editor.completionsBufferName) ?? createBuffer(Editor.completionsBufferName)
+        if b.majorMode != "completion-list-mode" { try? setMajorMode(b, "completion-list-mode") }
         // ファイル名はディレクトリの部分を省いて見せる
         let shown = ms.map { m -> String in
             if minibufferCompletion?.trimDirectory == true, let i = m.dropLast().lastIndex(of: "/") {

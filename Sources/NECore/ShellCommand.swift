@@ -67,7 +67,7 @@ extension Editor {
             return
         }
         let b = buffer(named: "*Shell Command Output*") ?? createBuffer("*Shell Command Output*")
-        b.readOnly = false
+        if b.majorMode != "special-mode" { try? setMajorMode(b, "special-mode") }
         b.setText(text + "\n")
         b.modified = false
         b.defaultDirectory = workingBuffer.defaultDirectory

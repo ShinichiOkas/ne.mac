@@ -18,19 +18,25 @@ public final class MajorMode {
     public var electricChars: Set<Character> = []
     /// 色付けの規則（段 3）
     public var syntax: SyntaxRules?
+    /// このモードに入るとバッファを読み取り専用にする（special-mode とその子）
+    public var readOnly = false
 
     public init(name: String, lighter: String, doc: String = "", parent: String? = nil) {
         self.name = name; self.lighter = lighter; self.doc = doc; self.parent = parent
     }
 }
 
-/// マイナーモード（バッファごとに入り切りする）
+/// マイナーモード（バッファごとか、全体で入り切りする）
 public final class MinorMode {
     public let name: String
     public var lighter: String
     public var doc: String
     public let keymap = Keymap()
-    /// 入れた・切ったときに呼ぶ
+    /// 全部のバッファで入り切りする（Emacs の global minor mode）
+    public var global = false
+    /// 入っているかを自分で答える（read-only-mode はバッファの読み取り専用そのもの）
+    public var isEnabled: ((Editor, Buffer) -> Bool)?
+    /// 入れた・切ったときに呼ぶ（全体のモードでは、いまのバッファを渡す）
     public var toggled: ((Editor, Buffer, Bool) throws -> Void)?
 
     public init(name: String, lighter: String, doc: String = "") {
@@ -43,6 +49,8 @@ extension Editor {
 
     /// メジャーモードを登録し、同じ名前のコマンド（c-mode など）を定義する。patterns はファイル名の正規表現
     public func defineMajorMode(_ m: MajorMode, filePatterns: [String] = []) throws {
+        // 親を書かなければ fundamental-mode が根
+        if m.parent == nil && m.name != "fundamental-mode" { m.parent = "fundamental-mode" }
         if let p = m.parent, majorModes[p] == nil { throw EditorError("\(m.name): 親のモードがありません: \(p)") }
         var compiled: [NSRegularExpression] = []
         for p in filePatterns {
@@ -65,7 +73,7 @@ extension Editor {
         define(m.name, doc: "\(m.lighter.isEmpty ? m.name : m.lighter) を入り切りする（arg: 1 で入れる、0 で切る、省略で反転）。\(m.doc)",
                params: [Param("arg", .int, "1 で入れる、0 で切る", default: .null)]) { e, a in
             let b = e.currentBuffer
-            let on = a["arg"]?.intValue.map { $0 > 0 } ?? !b.minorModes.contains(m.name)
+            let on = a["arg"]?.intValue.map { $0 > 0 } ?? !e.minorModeEnabled(b, m.name)
             try e.setMinorMode(b, m.name, on)
             e.message("\(m.name) \(on ? "enabled" : "disabled")")
             return .null
@@ -73,7 +81,7 @@ extension Editor {
     }
 
     /// 親からたどったモードの列（親が先）
-    func modeChain(_ name: String) -> [MajorMode] {
+    public func modeChain(_ name: String) -> [MajorMode] {
         var out: [MajorMode] = []
         var n: String? = name
         var seen = Set<String>()
@@ -94,14 +102,38 @@ extension Editor {
         let chain = modeChain(name)
         for m in chain { for (k, v) in m.optionDefaults where options[k] != nil { b.localOptions[k] = v } }
         b.majorMode = name
+        if b.terminal == nil && chain.contains(where: \.readOnly) { b.readOnly = true }
         b.syntaxChanged()
+        // フックは親 → 子の順（prog-mode-hook は c-mode のバッファでも走る）。最後にどのモードでも走るフック
         for m in chain { runHooks("\(m.name)-hook", b) }
+        runHooks("after-change-major-mode-hook", b)
+    }
+
+    /// マイナーモードが入っているか（自分で答えるもの → 全体 → バッファごと）
+    public func minorModeEnabled(_ b: Buffer, _ name: String) -> Bool {
+        guard let m = minorModes[name] else { return false }
+        if let f = m.isEnabled { return f(self, b) }
+        return m.global ? globalMinorModes.contains(name) : b.minorModes.contains(name)
+    }
+
+    /// いまのバッファで入っているマイナーモード（バッファごと → 全体 → 自分で答えるもの。後ろほど優先が低い）
+    func activeMinorModes(_ b: Buffer) -> [MinorMode] {
+        var out = b.minorModes.compactMap { minorModes[$0] }
+        out += globalMinorModes.compactMap { minorModes[$0] }
+        out += minorModes.values.filter { $0.isEnabled?(self, b) == true }.sorted { $0.name < $1.name }
+        return out
     }
 
     public func setMinorMode(_ b: Buffer, _ name: String, _ on: Bool) throws {
         guard let m = minorModes[name] else { throw EditorError("マイナーモードがありません: \(name)") }
-        if on == b.minorModes.contains(name) { return }
-        if on { b.minorModes.append(name) } else { b.minorModes.removeAll { $0 == name } }
+        if on == minorModeEnabled(b, name) { return }
+        if m.isEnabled == nil {
+            if m.global {
+                if on { globalMinorModes.append(name) } else { globalMinorModes.removeAll { $0 == name } }
+            } else {
+                if on { b.minorModes.append(name) } else { b.minorModes.removeAll { $0 == name } }
+            }
+        }
         do { try m.toggled?(self, b, on) }
         catch let err as EditorError { message("\(name): \(err.message)") }
         runHooks("\(name)-hook", b)
@@ -125,7 +157,7 @@ extension Editor {
     /// モードラインに出す名前（メジャーの名前＋マイナーの名前）
     public func modeLineName(_ b: Buffer) -> String {
         var s = (majorMode(of: b)?.lighter ?? b.majorMode) + b.majorModeLighterSuffix
-        for n in b.minorModes { if let l = minorModes[n]?.lighter, !l.isEmpty { s += " " + l } }
+        for m in activeMinorModes(b) where !m.lighter.isEmpty { s += " " + m.lighter }
         if definingMacro != nil { s += " Def" }
         return s
     }
@@ -134,8 +166,8 @@ extension Editor {
 
     /// いまのバッファのモードの割り当てを引く（マイナー → メジャー → その親）
     func modeLookup(_ b: Buffer, _ keys: [String]) -> Keymap.Binding? {
-        for n in b.minorModes.reversed() {
-            if let x = minorModes[n]?.keymap.lookup(sequence: keys) { return x }
+        for m in activeMinorModes(b) {
+            if let x = m.keymap.lookup(sequence: keys) { return x }
         }
         for m in modeChain(b.majorMode).reversed() {
             if let x = m.keymap.lookup(sequence: keys) { return x }
@@ -208,6 +240,7 @@ extension Editor {
     func registerModeCommands() {
         let fundamental = MajorMode(name: "fundamental-mode", lighter: "Fundamental", doc: "特別な扱いの無いモード")
         try? defineMajorMode(fundamental)
+        registerBaseModes()
         define("describe-mode", doc: "いまのバッファのモードの説明とキーを *Help* に出す", recordable: false) { e, _ in
             let b = e.currentBuffer
             var t = "メジャーモード: \(b.majorMode)（\(e.modeLineName(b))）\n"

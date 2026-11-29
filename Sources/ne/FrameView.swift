@@ -157,7 +157,8 @@ final class FrameView: NSView, NSTextInputClient {
         modelineColor(active: selected).setFill()
         mr.fill()
         let col = b.column(of: w.point.position)
-        let state = b.modified ? "**" : "--"
+        // Emacs と同じ: 読み取り専用は %%（変更ありは %*）
+        let state = b.readOnly ? (b.modified ? "%*" : "%%") : (b.modified ? "**" : "--")
         let pct: String = {
             if b.lineCount <= visible { return "All" }
             if firstLine == 0 { return "Top" }

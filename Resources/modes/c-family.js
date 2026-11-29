@@ -76,7 +76,7 @@ function withKeywords(base, extra) {
 }
 
 ne.defineMajorMode({
-  name: "c-mode", lighter: "C", doc: "C 言語の編集。TAB・RET で字下げ、} で字下げし直す。",
+  name: "c-mode", lighter: "C", parent: "prog-mode", doc: "C 言語の編集。TAB・RET で字下げ、} で字下げし直す。",
   extensions: ["c", "h"],
   options: {"tab-width": 4, "indent-tabs-mode": false},
   keys: {"C-c C-b": "c-insert-block"},
