@@ -11,6 +11,9 @@ final class PreviewWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
     private var lastTick = -1
     private var pending: DispatchWorkItem?
     private var scrollY: Double = 0
+    private var base = URL(fileURLWithPath: "/")
+    /// 外へ開く処理（撮影のときは開かずに知らせる）
+    var openExternally: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// 読み込みが終わった回数（検証用）
     private(set) var loads = 0
     var onClose: (() -> Void)?
@@ -52,7 +55,8 @@ final class PreviewWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
         web.evaluateJavaScript("window.scrollY") { [weak self] y, _ in
             guard let self else { return }
             self.scrollY = (y as? Double) ?? 0
-            self.web.loadHTMLString(html, baseURL: URL(fileURLWithPath: self.buffer.defaultDirectory + "/"))
+            self.base = URL(fileURLWithPath: self.buffer.defaultDirectory + "/", isDirectory: true)
+            self.web.loadHTMLString(html, baseURL: self.base)
         }
     }
 
@@ -61,11 +65,11 @@ final class PreviewWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
         if scrollY > 0 { webView.evaluateJavaScript("window.scrollTo(0, \(scrollY))") }
     }
 
-    /// リンクは既定のブラウザで開く（プレビューの中では移らない）
+    /// 文書の中への移動（脚注・見出しの #…）はプレビューの中で移り、ほかのリンクは既定のブラウザで開く
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if action.navigationType == .linkActivated, let url = action.request.url {
-            NSWorkspace.shared.open(url)
+        if action.navigationType == .linkActivated, let url = action.request.url, !Editor.isSameDocumentLink(url, base: base) {
+            openExternally(url)
             decisionHandler(.cancel); return
         }
         decisionHandler(.allow)
@@ -85,7 +89,18 @@ final class PreviewWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
             return
         }
         web.evaluateJavaScript("document.body.innerText.length") { n, _ in print("preview text length: \(n ?? "nil")") }
-        takeImage(url, done)
+        // 検証用: NEM_PREVIEW_CLICK=CSS の選び方。そのリンクを押してから撮り、スクロールの位置と外へ開こうとした先を出す
+        guard let selector = ProcessInfo.processInfo.environment["NEM_PREVIEW_CLICK"] else { takeImage(url, done); return }
+        openExternally = { print("preview open external: \($0.absoluteString)") }
+        let quoted = (try? JSONSerialization.data(withJSONObject: selector, options: .fragmentsAllowed)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        web.evaluateJavaScript("document.querySelector(\(quoted)).click()") { [weak self] _, _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self?.web.evaluateJavaScript("window.scrollY") { y, _ in
+                    print("preview scrollY after click: \(y ?? "nil")")
+                    self?.takeImage(url, done)
+                }
+            }
+        }
     }
     private var waited: Double = 0
 

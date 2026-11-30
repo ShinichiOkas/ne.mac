@@ -5,6 +5,7 @@ import NemScript
 // 画面の桁の計算（折り返し・横スクロール・行番号・表の桁揃え）。描画はこの結果をそのまま置く
 func displayTests() {
     boxDrawingTests()
+    previewTests()
     // 起動用のコマンドが渡すディレクトリ（--cwd）
     do {
         check(Editor.launchDirectory(fromArguments: ["--cwd", "/tmp/a b"]) == "/tmp/a b" && Editor.launchDirectory(fromArguments: ["--cwd"]) == nil
@@ -234,4 +235,37 @@ func boxDrawingTests() {
     check(ink("╒", 0, -1.5) && !ink("╒", 0, -2.5) && ink("╓", -1.5, 0) && !ink("╓", -2.5, 0), "mixed corners meet at the outer line")
     check(ink("┿", 3, 0.9) && !ink("┿", 0.9, -3), "heavy and light arms keep their weights")
     check(rects("┄").count == 3 && rects("╌").count == 2 && rects("┊").count == 4, "dashed lines are dashed")
+}
+
+// Markdown のプレビュー: 入れ子のリスト・脚注・GitHub の注記・文書の中のリンク
+func previewTests() {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    func html(_ md: String) -> String {
+        let quoted = String(data: try! JSONSerialization.data(withJSONObject: md, options: .fragmentsAllowed), encoding: .utf8)!
+        return js.evaluate("mdToHtml(\(quoted))")
+    }
+    let nested = html("- a\n  - b\n    - c\n  - d\n- e")
+    check(nested == "<ul><li>a\n<ul><li>b\n<ul><li>c</li></ul></li><li>d</li></ul></li><li>e</li></ul>", "tight nested list keeps 3 levels without <p> (\(nested))")
+    let loose = html("1. a\n\n2. b")
+    check(loose == "<ol><li><p>a</p></li><li><p>b</p></li></ol>", "a blank line between items makes one loose list (\(loose))")
+    let two = html("- a\n\n  more\n- b")
+    check(two.contains("<li><p>a</p>\n<p>more</p></li><li><p>b</p></li>"), "two paragraphs in an item stay paragraphs (\(two))")
+    check(html("- a\n- - -").contains("<hr>"), "a rule after a list is a rule")
+    let notes = html("x[^b] y[^a] z[^b] w[^none] `[^a]`\n\n[^a]: A\n[^b]: B\n    more\n[^c]: unused\n\n```\n[^d]: in code\n```\n[^d]")
+    check(notes.contains(##"x<sup class="fn"><a id="fnref-b" href="#fn-b">1</a></sup> y<sup class="fn"><a id="fnref-a" href="#fn-a">2</a></sup>"##)
+          && notes.contains(##"id="fnref-b-2""##) && notes.contains("w[^none] <code>[^a]</code>"), "footnote references are numbered in order of use (\(notes))")
+    check(notes.contains(##"<section class="footnotes"><ol><li id="fn-b"><p>B\##nmore <a class="back" href="#fnref-b">↩</a></p></li><li id="fn-a"><p>A <a class="back""##)
+          && notes.contains(##"<li id="fn-c"><p>unused</p></li></ol></section>"##), "definitions are collected at the end (\(notes))")
+    check(notes.contains("<pre><code>[^d]: in code</code></pre>") && notes.contains("<p>[^d]</p>") && !notes.contains("fn-d"), "a definition in a code block is code")
+    let alert = html("> [!WARNING]\n> body **b**\n\n> [!UNKNOWN]\n> q\n\n> [!NOTE] same line")
+    check(alert.hasPrefix(##"<div class="alert alert-warning"><p class="alert-title">Warning</p><p>body <strong>b</strong></p></div>"##)
+          && alert.contains("<blockquote><p>[!UNKNOWN]") && alert.contains("<blockquote><p>[!NOTE] same line"), "GitHub alerts (\(alert))")
+    let hostile = html("a[^<b>\"x]\n\n[^<b>\"x]: used\n[^\"><img/src=y>]: unused")
+    check(!hostile.contains("<b>") && !hostile.contains("<img") && hostile.contains("id=\"fn-&lt;b&gt;&quot;x\"") && hostile.contains("href=\"#fn-&lt;b&gt;&quot;x\""),
+          "footnote ids are escaped and references still match (\(hostile.replacingOccurrences(of: "\n", with: " ")))")
+    let base = URL(fileURLWithPath: "/tmp/a b/", isDirectory: true)
+    func same(_ s: String) -> Bool { Editor.isSameDocumentLink(URL(string: s, relativeTo: base)!.absoluteURL, base: base) }
+    check(same("#fn-a") && same("#%E6%B3%A8") && !same("other.md#x") && !same("https://example.com/#a") && !same("x.md"), "only links into the same document stay in the preview")
 }

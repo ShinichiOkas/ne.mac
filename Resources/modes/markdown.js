@@ -85,7 +85,8 @@
     s = s.replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "<strong>$2</strong>");
     s = s.replace(/(^|[^*\w])(\*|_)(?=[^\s*_])(.+?)(?<=[^\s*_])\2(?![*\w])/g, "$1<em>$3</em>");
     s = s.replace(/~~(?=\S)(.+?)(?<=\S)~~/g, "<del>$1</del>");
-    s = s.replace(/\[\^([^\]]+)\]/g, '<sup class="fn"><a href="#fn-$1">$1</a></sup>');
+    // 脚注の参照は目印にする（定義は後ろに書かれるので、全部を組んでから置き換える）
+    s = s.replace(/\[\^([^\]\s]+)\]/g, "\u0001$1\u0001");
     s = s.replace(/(  |\\)$/gm, "<br>");
     return s.replace(/\u0000(\d+)\u0000/g, function (_, i) { return "<code>" + mdEscape(codes[+i]) + "</code>"; });
   }
@@ -99,9 +100,13 @@
   }
 
   const mdListRe = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+  const mdHrRe = /^\s*([-*_])(\s*\1){2,}\s*$/;
+  const mdNoteRe = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*)$/;          // 脚注の定義
+  const mdAlertRe = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i;  // GitHub の注記（引用の 1 行目）
 
-  // ブロック（見出し・段落・リスト・引用・コード・表・水平線）
-  function mdBlocks(lines) {
+  // ブロック（見出し・段落・リスト・引用・コード・表・水平線・脚注の定義）。
+  // notes は脚注の定義の集まり（id → HTML）。tight は詰めたリストの項目の中（段落を <p> で包まない）
+  function mdBlocks(lines, notes, tight) {
     const out = [];
     let i = 0;
     const isBlank = function (l) { return /^\s*$/.test(l); };
@@ -135,14 +140,33 @@
         out.push('<h2 id="' + mdSlug(line) + '">' + mdInline(line.trim()) + "</h2>"); i += 2; continue;
       }
       // 水平線
-      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { out.push("<hr>"); i++; continue; }
+      if (mdHrRe.test(line)) { out.push("<hr>"); i++; continue; }
+      // 脚注の定義（字下げした続きの行も含める）。ここでは出さず、末尾にまとめる
+      if ((m = mdNoteRe.exec(line))) {
+        const id = mdEscape(m[1]), body = [m[2]];   // 参照の側（エスケープ済みの本文から拾う）とそろえ、属性に生の字を入れない
+        i++;
+        while (i < lines.length) {
+          if (/^( {2,}|\t)\S/.test(lines[i])) { body.push(lines[i++].replace(/^( {1,4}|\t)/, "")); continue; }
+          if (isBlank(lines[i]) && i + 1 < lines.length && /^( {4}|\t)\s*\S/.test(lines[i + 1])) { body.push(""); i++; continue; }
+          break;
+        }
+        if (!notes.has(id)) notes.set(id, mdBlocks(body, notes));
+        continue;
+      }
       // 引用
       if (/^\s*>/.test(line)) {
         const body = [];
         while (i < lines.length && !isBlank(lines[i]) && (/^\s*>/.test(lines[i]) || body.length > 0)) {
           body.push(lines[i].replace(/^\s*>\s?/, "")); i++;
         }
-        out.push("<blockquote>" + mdBlocks(body) + "</blockquote>");
+        const alert = mdAlertRe.exec(body[0]);
+        if (alert) {
+          const kind = alert[1].toLowerCase();
+          out.push('<div class="alert alert-' + kind + '"><p class="alert-title">' + kind.charAt(0).toUpperCase() + kind.slice(1) + "</p>" +
+                   mdBlocks(body.slice(1), notes) + "</div>");
+        } else {
+          out.push("<blockquote>" + mdBlocks(body, notes) + "</blockquote>");
+        }
         continue;
       }
       // 表
@@ -161,15 +185,20 @@
         out.push(h + "</tbody></table>");
         continue;
       }
-      // リスト（字下げで入れ子）
+      // リスト（字下げで入れ子）。項目の間か中に空行があれば「ゆったりした」リスト（段落を <p> で包む）、なければ詰める
       if ((m = mdListRe.exec(line))) {
         const indent = m[1].length;
         const ordered = /\d/.test(m[2]);
         const start = ordered ? parseInt(m[2], 10) : 1;
-        let h = ordered ? (start !== 1 ? '<ol start="' + start + '">' : "<ol>") : "<ul>";
+        const sameList = function (l) {
+          const lm = mdListRe.exec(l);
+          return lm && !mdHrRe.test(l) && lm[1].length === indent && /\d/.test(lm[2]) === ordered ? lm : null;
+        };
+        const items = [];
+        let loose = false;
         while (i < lines.length) {
-          const lm = mdListRe.exec(lines[i]);
-          if (!lm || lm[1].length !== indent || /\d/.test(lm[2]) !== ordered) break;
+          const lm = sameList(lines[i]);
+          if (!lm) break;
           const item = [lm[3]];
           i++;
           while (i < lines.length) {
@@ -182,16 +211,32 @@
             const sub = mdListRe.exec(l);
             if (sub && sub[1].length <= indent) break;
             if (!sub && !/^\s/.test(l) && /^(#|>|```|~~~)/.test(l)) break;
-            item.push(l.replace(new RegExp("^\\s{0," + (indent + 4) + "}"), ""));
+            item.push(l);
             i++;
           }
+          // 続きの行の字下げは、いちばん浅いものの分だけ削る（入れ子の深さの違いを保つ）
+          const depths = item.slice(1).map(function (l) { return l.match(/^\s*/)[0].length; }).filter(function (d, k) { return item[k + 1] !== "" && d > 0; });
+          if (depths.length > 0) {
+            const cut = new RegExp("^\\s{0," + Math.min(Math.min.apply(null, depths), indent + 4) + "}");
+            for (let k = 1; k < item.length; k++) item[k] = item[k].replace(cut, "");
+          }
+          // 項目の中の空行の次が入れ子の印でなければ、段落が分かれている
+          if (item.some(function (l, k) { return l === "" && k + 1 < item.length && !mdListRe.test(item[k + 1]); })) loose = true;
+          items.push(item);
+          // 空行を挟んで同じリストの項目が続く
+          let j = i;
+          while (j < lines.length && isBlank(lines[j])) j++;
+          if (j > i && j < lines.length && sameList(lines[j])) { loose = true; i = j; }
+        }
+        let h = ordered ? (start !== 1 ? '<ol start="' + start + '">' : "<ol>") : "<ul>";
+        items.forEach(function (item) {
           // チェックボックス（- [ ] / - [x]）
           const task = /^\[([ xX])\]\s+(.*)$/.exec(item[0]);
           let box = "";
           if (task) { box = '<input type="checkbox" disabled' + (task[1] !== " " ? " checked" : "") + "> "; item[0] = task[2]; }
-          const inner = item.length > 1 ? mdBlocks(item) : mdInline(item[0]);
+          const inner = item.length > 1 || loose ? mdBlocks(item, notes, !loose) : mdInline(item[0]);
           h += "<li" + (task ? ' class="task"' : "") + ">" + box + inner + "</li>";
-        }
+        });
         out.push(h + (ordered ? "</ol>" : "</ul>"));
         continue;
       }
@@ -210,13 +255,39 @@
       // 段落
       const para = [];
       while (i < lines.length && !isBlank(lines[i]) && !/^(#{1,6}\s|\s*>|\s*(```|~~~)|\s*([-*_])(\s*\3){2,}\s*$)/.test(lines[i]) &&
-             !(para.length > 0 && mdListRe.test(lines[i]))) {
+             !(para.length > 0 && (mdListRe.test(lines[i]) || mdNoteRe.test(lines[i])))) {
         para.push(lines[i++]);
       }
-      if (para.length === 0) { out.push("<p>" + mdInline(lines[i++]) + "</p>"); continue; }
-      out.push("<p>" + mdInline(para.join("\n")) + "</p>");
+      if (para.length === 0) para.push(lines[i++]);
+      const text = mdInline(para.join("\n"));
+      out.push(tight ? text : "<p>" + text + "</p>");
     }
     return out.join("\n");
+  }
+
+  // 脚注の参照の目印を番号つきのリンクにし（定義の無いものは元の文字）、定義を末尾にまとめる
+  function mdFootnotes(body, notes) {
+    const order = [], seen = new Map();
+    const refs = function (html) {
+      return html.replace(/\u0001([^\u0001]+)\u0001/g, function (_, id) {
+        if (!notes.has(id)) return "[^" + id + "]";
+        if (!seen.has(id)) { order.push(id); seen.set(id, 0); }
+        const n = seen.get(id) + 1;
+        seen.set(id, n);
+        return '<sup class="fn"><a id="fnref-' + id + (n > 1 ? "-" + n : "") + '" href="#fn-' + id + '">' + (order.indexOf(id) + 1) + "</a></sup>";
+      });
+    };
+    let html = refs(body);
+    if (notes.size === 0) return html;
+    const texts = new Map();
+    // 定義の中の参照で順が増えることがあるので、前から順に組む。参照の無い定義も隠さずに後ろへ並べる
+    for (let k = 0; k < order.length; k++) texts.set(order[k], refs(notes.get(order[k])));
+    notes.forEach(function (t, id) { if (!texts.has(id)) { order.push(id); texts.set(id, refs(t)); } });
+    return html + '\n<section class="footnotes"><ol>' + order.map(function (id) {
+      const back = seen.has(id) ? ' <a class="back" href="#fnref-' + id + '">↩</a>' : "";
+      const t = texts.get(id);
+      return '<li id="fn-' + id + '">' + (t.endsWith("</p>") ? t.slice(0, -4) + back + "</p>" : t + back) + "</li>";
+    }).join("") + "</ol></section>";
   }
 
   function mdToHtml(text) {
@@ -233,7 +304,8 @@
         lines = lines.slice(end + 1);
       }
     }
-    return front + mdBlocks(lines);
+    const notes = new Map();
+    return front + mdFootnotes(mdBlocks(lines, notes), notes);
   }
 
   // フォントは OS ごと（mac の中身は変えない）
@@ -258,6 +330,13 @@ th, td { border: 1px solid #d0d7de; padding: 6px 13px; } tr:nth-child(2n) td { b
 table.front { font-size: .85em; color: #59636e; } table.front th { text-align: left; }
 img { max-width: 100%; } hr { border: 0; border-top: 2px solid #d0d7de; margin: 2em 0; }
 li.task { list-style: none; margin-left: -1.3em; } li.task input { margin-right: .4em; }
+.alert { margin: 0 0 1em; padding: .2em 1em; border-left: .25em solid var(--alert); }
+.alert > :first-child, blockquote > :first-child { margin-top: .2em; } .alert > :last-child, blockquote > :last-child { margin-bottom: .2em; }
+.alert > p { margin-top: .4em; margin-bottom: .4em; }
+.alert-title { font-weight: 650; color: var(--alert); }
+.alert-note { --alert: #0969da; } .alert-tip { --alert: #1a7f37; } .alert-important { --alert: #8250df; }
+.alert-warning { --alert: #9a6700; } .alert-caution { --alert: #cf222e; }
+.footnotes { margin-top: 2.5em; border-top: 1px solid #d0d7de; font-size: .87em; color: #59636e; }
 del { color: #8b949e; }
 .f-keyword { color: #cf222e; } .f-string { color: #0a3069; } .f-comment { color: #6e7781; font-style: italic; }
 .f-type { color: #953800; } .f-constant, .f-number { color: #0550ae; } .f-function-name { color: #8250df; }
@@ -270,6 +349,9 @@ del { color: #8b949e; }
   .f-keyword { color: #ff7b72; } .f-string { color: #a5d6ff; } .f-comment { color: #8b949e; }
   .f-type, .f-builtin { color: #ffa657; } .f-constant, .f-number, .f-variable { color: #79c0ff; } .f-function-name { color: #d2a8ff; }
   .f-preprocessor { color: #ff7b72; }
+  .alert-note { --alert: #4493f8; } .alert-tip { --alert: #3fb950; } .alert-important { --alert: #ab7df8; }
+  .alert-warning { --alert: #d29922; } .alert-caution { --alert: #f85149; }
+  .footnotes { color: #9198a1; border-color: #3d444d; }
 }`;
 
   function mdPage(text) {

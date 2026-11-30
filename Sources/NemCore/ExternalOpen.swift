@@ -24,6 +24,12 @@ extension Editor {
         return OpenRequest(path: path, line: int("line"), column: int("column"))
     }
 
+    /// プレビューで押したリンクが、同じ文書の中（#…）への移動か。base は HTML の基準の場所
+    public static func isSameDocumentLink(_ url: URL, base: URL) -> Bool {
+        guard url.fragment != nil, let hash = url.absoluteString.firstIndex(of: "#") else { return false }
+        return url.absoluteString[..<hash] == base.absoluteString[...]
+    }
+
     /// 起動用のコマンドが、打ったディレクトリを渡す引数（`--cwd <絶対パス>`）。
     /// `open` で起こしたアプリのカレントディレクトリは "/" になるので、引数で受け取る
     public static let launchDirectoryFlag = "--cwd"
