@@ -296,11 +296,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // NEM_APPEARANCE=dark で暗い外観
         if env["NEM_APPEARANCE"] == "dark" { NSApp.appearance = NSAppearance(named: .darkAqua) }
         DispatchQueue.main.asyncAfter(deadline: .now() + (Double(env["NEM_WAIT"] ?? "") ?? 0.3)) { [self] in
-            let drawStart = Date()
             view.display()
             guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(2) }
             view.cacheDisplay(in: view.bounds, to: rep)
-            if env["NEM_TIMING"] != nil { print(String(format: "draw: %.1f ms（2 回分）", Date().timeIntervalSince(drawStart) * 1000)) }
             // 撮った後でクリックする（NEM_CLICK="x,y;x,y"。ビューの座標・左上が原点）。当たった位置を出す
             for pair in (env["NEM_CLICK"] ?? "").split(separator: ";") {
                 let xy = pair.split(separator: ",").compactMap { Double($0) }
@@ -313,6 +311,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let b = editor.currentBuffer
                 let l = b.line(of: editor.point)
                 print("click \(pair) → line \(l + 1) index \(editor.point - b.lineStart(l)) char \(b.char(at: editor.point).map { String($0).debugDescription } ?? "EOF")")
+            }
+            if let n = env["NEM_TIMING"].flatMap({ Int($0) }), n > 0 {
+                let t0 = Date()
+                for _ in 0..<n { view.cacheDisplay(in: view.bounds, to: rep) }
+                print(String(format: "draw: 平均 %.2f ms（%d 回）", Date().timeIntervalSince(t0) * 1000 / Double(n), n))
             }
             let out = URL(fileURLWithPath: env["NEM_SNAPSHOT"]!)
             try? rep.representation(using: .png, properties: [:])?.write(to: out)
