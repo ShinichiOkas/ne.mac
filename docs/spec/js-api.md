@@ -656,6 +656,7 @@ nem.win は**この 5 つのファイルを書き換えずに読み込める**�
 - `nem.defineAIPreset({name: "default", …})` — `M-x ai` の既定の組。ツール 24 個: `create-file`・`find-file`・`save-buffer`・`write-file`・`switch-to-buffer`・`buffer-info`・`buffer-list`・`buffer-lines`・`search-lines`・`grep`・`apply-patch`・`replace-text`・`insert`・`erase-buffer`・`goto-line`・`shell-command`・`cd`・`pwd`・`load-file`・`eval-expression`・`sleep-for`・`describe-command`・`call-command`・`current-message`。
 - `system` は関数で、`ctx.cwd` を埋め込んだ英語の指示（JS の API の説明・`setBufferText` で描くこと・`apply-patch` の書き方・確かめ方）を返す。
 - OS の名前は `nem.platform` で出し分ける: mac は「Emacs-like text editor for macOS」「(JavaScriptCore, NOT Node.js…」、win は「…for Windows」「(an embedded engine, NOT Node.js…」（2026-11-29 に直した）。
+- コマンド `siri`（AD-5 の派生）: `nem.call("llm", {provider: "apple"})` を返すだけ。doc「領域を端末内の AI（Apple Intelligence）に渡し、応答で置き換える。llm {provider: "apple"} と同じ」。引数は JS のコマンドの決まりどおり `args:object=null`（2026-11-30 に Swift から移した）。
 
 ### 7.2 `c-family.js`
 - 設定項目 `c-basic-offset`（integer・既定 4・buffer・組 `c`）

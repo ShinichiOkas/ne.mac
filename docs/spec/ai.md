@@ -88,13 +88,13 @@ HTTP の誤り（**必須**: 文言を揃える。誤りの文言は commands.md
 - ollama は `/api/tags` の `models[].name`。
 - apple は問い合わせずに `["system"]`。
 
-### 1.4 apple（Apple Intelligence・M-x siri の中身）
+### 1.4 apple（Apple Intelligence・M-x siri が渡す先）
 
 （根拠: Sources/NemAssist/Assistant.swift）
 
 - Siri には文章を渡して答えを受け取る公開 API が無いので、Siri と同じ Apple Intelligence の**端末内モデル**（FoundationModels の `SystemLanguageModel.default`・`LanguageModelSession(instructions:)`）を使う（**固有**: macOS 26 以降）。
 - 使えないときの誤り: `Apple Intelligence が使えません（<理由>）`／`Apple Intelligence には macOS 26 以降が必要です`。
-- Windows（**固有**・案）: 端末内モデルの相当（Windows の端末内 AI API。Phi Silica など）が使える環境なら `apple` の位置に置く。提供元の名前を `apple` のままにするか、Windows 用の名前を足すかは未決 W-18（platform.md §4）。使えなければ、使えない理由を上の形の誤りで返す（コマンド `siri` の名前は揃える）。
+- Windows（**固有**・案）: 端末内モデルの相当（Windows の端末内 AI API。Phi Silica など）が使える環境なら `apple` の位置に置く。提供元の名前を `apple` のままにするか、Windows 用の名前を足すかは未決 W-18（platform.md §4）。使えなければ、使えない理由を上の形の誤りで返す。コマンド `siri` は同梱の JS（§4.1）なので両版に同じ名前で在る。
 
 ---
 
@@ -176,10 +176,15 @@ LLM の選択は、エディタの設定項目（`set-option`・`custom.json`）
 
 ### 4.1 M-x llm・M-x siri — 領域を応答で置き換える
 
-- `llm`: 選んでいる提供元（`llm.provider`）に渡す。`siri`: 提供元 `apple` に渡す。引数なし。
+（根拠: Sources/NemCore/Builtins.swift `llm`・Commands.swift `replaceRegionWithAssistant`、Resources/modes/ai-presets.js `siri`）
+
+- **必須**（AD-5: 汎用の呼び出しはコア、派生は JS。2026-11-29 師匠「M-x siri のようなLLM呼び出しについて M-x ai のような一般呼び出しをコアで用意して、モデル派生をJSする」）:
+  - コアのコマンドは `llm {provider?: string}` の 1 つだけ。`provider` を省く（null）と選んでいる提供元（`llm.provider`）に渡す。文字列なら、その名前の提供元に渡す（選んでいる提供元は変えない）。
+  - `siri` は**同梱の JS**（`ai-presets.js`）が `nem.defineCommand("siri", …)` で定義する派生で、中身は `nem.call("llm", {provider: "apple"})` だけ。コアに `siri` を書かない（2026-11-30 に Swift から JS へ移した）。利用者も同じ形で `nem.call("llm", {provider: "anthropic"})` のような派生を init.js に書ける。
+  - 知らない提供元の名前: 手順 4 の後に誤り `<名前>: 知らない提供元`（バッファは変えない）。
 - 手順（**必須**）:
   1. 領域が無い・空なら誤り `The mark is not set now, so there is no region`。
-  2. 読み取り専用のバッファでは誤り `Buffer is read-only: <name>`（`llm`・`siri` は書き換えるコマンドとして扱う）。
+  2. 読み取り専用のバッファでは誤り `Buffer is read-only: <name>`（`llm` は書き換えるコマンドとして扱う。`siri` は中の `llm` で拒まれる）。
   3. 領域の文字列を本文、次の指示を system として送る（**推奨**: 文言を揃える）:
 
      ```
@@ -191,7 +196,7 @@ LLM の選択は、エディタの設定項目（`set-option`・`custom.json`）
   5. 成功: 取り消しの区切り → 目印の範囲を消して応答を入れる → 取り消しの区切り（**必須**: 置き換えは 1 回の `undo` で戻る）。範囲の中にあったポイントは応答の末尾へ。`<表示名>: 置き換えました（C-/ で元に戻す）`。
   6. 失敗: 誤り `<表示名>: <理由>` を出す。バッファは変えない。
 - 表示名（**推奨**）: apple → `Siri`、ollama → `ollama:<model>`（モデルが空なら `ollama`）、その他 → `<提供元>:<model>`（例 `anthropic:claude-opus-5-5`）。
-- LLM の口が組み込まれていない（コアだけで動かしている）ときは `未実装: llm`／`未実装: siri`。
+- LLM の口が組み込まれていない（コアだけで動かしている）ときは `未実装: llm`（`siri` から呼んでも同じ文言）。
 
 ### 4.2 M-x llm-select-provider
 

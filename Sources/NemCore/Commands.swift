@@ -72,9 +72,9 @@ extension Editor {
         point = p + n
     }
 
-    /// 領域を LLM に渡し、応答で置き換える（M-x siri・M-x llm の本体）
+    /// 領域を LLM に渡し、応答で置き換える（M-x llm の本体。M-x siri は同梱の JS から llm {provider: "apple"} を呼ぶ）
     public func replaceRegionWithAssistant(provider: String?) throws {
-        guard let h = assistantHandler else { throw EditorError("未実装: \(provider == "apple" ? "siri" : "llm")") }
+        guard let h = assistantHandler else { throw EditorError("未実装: llm") }
         guard let r = regionRange(), !r.isEmpty else {
             throw EditorError("The mark is not set now, so there is no region")
         }

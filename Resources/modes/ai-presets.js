@@ -62,3 +62,11 @@
     },
   });
 })();
+
+// 派生のコマンド（AD-5: 汎用の呼び出し llm はコア、提供元やプロンプトを決めた派生は JS）。
+// M-x siri: 領域を端末内の AI（mac は Apple Intelligence）に渡し、応答で置き換える。
+(function () {
+  nem.defineCommand("siri", function () {
+    return nem.call("llm", { provider: "apple" });
+  }, "領域を端末内の AI（Apple Intelligence）に渡し、応答で置き換える。llm {provider: \"apple\"} と同じ");
+})();

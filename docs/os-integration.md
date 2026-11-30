@@ -23,7 +23,7 @@
 | URL スキーム | `nemac://open?path=...&line=&column=`（プラグインの土台でもある。いまは open だけ） | CFBundleURLTypes | ✅ open（起動の口 `nem` が使う） |
 | Handoff | 他の Mac・iPhone と作業の受け渡し | NSUserActivity | ⬜ |
 | 音声入力 | fn fn の音声入力 | NSTextInputClient（IME と同じ口） | 🟡 未検証 |
-| Apple Intelligence（M-x siri） | 領域をモデルに渡し、応答で置き換える | FoundationModels（端末内。CLT でビルド可） | ✅ コア |
+| Apple Intelligence（M-x siri） | 領域をモデルに渡し、応答で置き換える | FoundationModels（端末内。CLT でビルド可）。提供元 `apple` はコア、`siri` は同梱の JS の派生（`llm {provider: "apple"}`） | ✅ コア＋同梱の JS |
 | 作文ツール（Apple Intelligence） | 書き直し・校正・要約 | NSServicesMenuRequestor・Writing Tools API | ⬜ |
 | スペルチェック・辞書引き | 右クリック・3 本指タップで辞書 | NSSpellChecker・showDefinition | ⬜ |
 | テキスト置換・絵文字 | システムのユーザ辞書・⌃⌘Space | NSTextInputClient | 🟡 未検証 |

@@ -167,18 +167,21 @@ do {
     check(js.evaluate("throw new Error('x')").hasPrefix("JS error"), "JS error reported")
 }
 
-// M-x siri（偽の応答で置き換えの流れを確かめる）
+// M-x siri（偽の応答で置き換えの流れを確かめる。siri は同梱の JS の派生で llm {provider: "apple"} を呼ぶ）
 do {
     let e = fresh()
+    let js = Scripting(editor: e)
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    var askedProvider: String?
     e.insertText("before QUESTION after")
     var pending: ((Result<String, Error>) -> Void)?
     var asked = ""
-    e.assistantHandler = { _, p, done in asked = p; pending = done }
+    e.assistantHandler = { name, p, done in askedProvider = name; asked = p; pending = done }
     e.point = 7
     e.feedKeys("C-SPC")
     e.point = 15
     e.feedKeys("M-x"); e.insertText("siri"); e.feedKeys("RET")
-    check(asked == "QUESTION", "siri passes region")
+    check(asked == "QUESTION" && askedProvider == "apple", "siri passes region to provider apple (\(askedProvider ?? "nil"))")
     e.feedKeys("C-a"); e.insertText(">> ")   // 待つ間の編集
     pending?(.success("ANSWER"))
     check(e.currentBuffer.string == ">> before ANSWER after", "siri replaces region (\(e.currentBuffer.string))")
@@ -188,6 +191,14 @@ do {
     e.feedKeys("C-x h"); e.currentBuffer.mark = nil
     e.feedKeys("M-x"); e.insertText("siri"); e.feedKeys("RET")
     check(e.echo.contains("no region"), "siri without region")
+    // llm の provider: 省くと nil（選んでいる提供元）、文字列以外は誤り
+    e.insertText("x"); e.feedKeys("C-SPC"); e.feedKeys("C-a")
+    askedProvider = "?"
+    _ = try? e.call("llm", [:])
+    check(askedProvider == nil, "llm without provider uses the selected one")
+    check((try? e.call("llm", ["provider": .int(1)])) == nil, "llm provider must be a string")
+    let r = Editor(); r.currentBuffer.setText("q"); r.currentBuffer.readOnly = true
+    _ = js; check((try? r.call("llm", [:])) == nil, "llm refused in read-only buffer")
 }
 
 // 実機の Apple Intelligence（使えない機械では飛ばす）
@@ -198,7 +209,7 @@ if let why = Assistant.availability() {
     Assistant.install(on: e)
     e.insertText("1+1=")
     e.feedKeys("C-x h")
-    e.run("siri")  // 対話で実行
+    e.run("llm", args: ["provider": .string("apple")])  // 対話で実行（M-x siri の中身）
     let deadline = Date().addingTimeInterval(30)
     while e.echo.contains("問い合わせ中") && Date() < deadline {
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
@@ -1013,6 +1024,8 @@ do {
     check(e.currentBuffer.name == "*nem Survival Card*" && card.contains("C-x C-f") && card.contains("M-%") && card.contains("■ ビルド"),
           "<f1> t shows nem survival card")
     Assistant.install(on: e)   // AI のコマンド（llm-select-provider など）はアプリと同じく NemAssist が足す
+    let cardJS = Scripting(editor: e)   // siri などの派生はアプリと同じく同梱の JS が足す
+    if let d = Scripting.bundledModesDirectory { cardJS.loadDirectory(d) }
     let missing = Editor.survivalCard.flatMap { $0.1.map(\.0) }.filter { e.commands[$0]?.implemented != true }
     check(missing.isEmpty, "every card command exists (\(missing))")
     check(card.contains("C-x (") && card.contains("<f1> k") && card.contains("C-SPC") && card.contains("  TAB ")

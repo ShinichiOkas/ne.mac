@@ -346,7 +346,7 @@ extension Editor {
     static let modifyingCommands: Set<String> = [
         "self-insert-command", "insert", "newline", "open-line", "indent-for-tab-command", "delete-char",
         "delete-backward-char", "delete-region", "kill-line", "kill-word", "backward-kill-word", "kill-region",
-        "undo", "siri", "llm", "query-replace", "query-replace-regexp", "yank-pop", "insert-register", "fill-paragraph",
+        "undo", "llm", "query-replace", "query-replace-regexp", "yank-pop", "insert-register", "fill-paragraph",
         "comment-line", "comment-dwim", "dabbrev-expand", "erase-buffer",
     ]
 }

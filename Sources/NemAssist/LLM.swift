@@ -286,11 +286,15 @@ extension Assistant {
     public static func install(on editor: Editor) {
         installAgent(on: editor)
         editor.assistantHandler = { name, prompt, done in
+            if let n = name, LLMProvider(rawValue: n) == nil {
+                done(.failure(EditorError("知らない提供元"))); return
+            }
             let p = name.flatMap(LLMProvider.init(rawValue:)) ?? LLMSettings.provider
             LLMClient.complete(provider: p, system: instructions, prompt: prompt, done)
         }
         editor.assistantLabel = { name in
-            label(name.flatMap(LLMProvider.init(rawValue:)) ?? LLMSettings.provider)
+            guard let n = name else { return label(LLMSettings.provider) }
+            return LLMProvider(rawValue: n).map(label) ?? n  // 知らない名前はそのまま（誤りは assistantHandler が返す）
         }
         let providerNames = LLMProvider.allCases.map(\.rawValue)
         /// 提供元を尋ねる（TAB で補完。空なら今のもの）

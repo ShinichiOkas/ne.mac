@@ -132,7 +132,7 @@
 | `list-buffers` | `C-x C-b` |  | `null`  | write | ✓ |  | バッファの一覧を *Buffer List* に出す（RET・f でその行のバッファへ） |
 | `list-kbd-macros` |  |  | `object` {名前: [{name, args}]} | write |  |  | 名前を付けたマクロの一覧を返す（*Help* にも出す） |
 | `list-options` |  |  | `array` [{name, type, value, default, doc, scope, group, local}] | read |  |  | 設定項目の一覧を返す |
-| `llm` |  |  | `null`  | write | ✓ |  | 領域を選んだ LLM に渡し、応答で置き換える |
+| `llm` |  | provider:string=null | `null`  | write | ✓ |  | 領域を LLM に渡し、応答で置き換える。provider を省くと選んでいる提供元（llm.provider） |
 | `llm-list-models` |  |  | `null`  | write | ✓ |  | 選んでいる LLM のモデル一覧をバッファに出す |
 | `llm-select-provider` |  | **provider**:string<br>model:string=null | `string` 提供元とモデルの表示 | write |  | ✓ | M-x llm・M-x ai で使う LLM の提供元を選び、続けてモデルを選ぶ（どちらも TAB で補完） |
 | `llm-set-api-key` |  |  | `null`  | never | ✓ |  | API キーをキーチェーンに保存する（提供元は TAB で補完） |
@@ -205,7 +205,7 @@
 | `shell` |  |  | `string` バッファ名 | write | ✓ |  | バッファの中でシェルを開く（M-x terminal と同じ。行単位の shell-mode は保留） |
 | `shell-command` | `M-!` | **command**:string<br>insert:boolean=`false` | `object\|string` {status, output, timedOut}（& のときは端末のバッファ名） | write | ✓ | ✓ | シェルのコマンドを走らせて出力を見せる（M-!。insert が真ならポイントに入れる・C-u M-!） |
 | `shell-command-on-region` | `M-\|` | **command**:string<br>replace:boolean=`false` | `object` {status, output, timedOut} | write | ✓ | ✓ | 領域を標準入力にしてシェルのコマンドを走らせる（M-\|。replace が真なら領域を出力で置き換える・C-u M-\|） |
-| `siri` |  |  | `null`  | write | ✓ |  | 領域を Apple Intelligence（端末内モデル）に渡し、応答で置き換える |
+| `siri` |  | args:object=null | `null`  | write | ✓ |  | 領域を端末内の AI（Apple Intelligence）に渡し、応答で置き換える。llm {provider: "apple"} と同じ |
 | `sleep-for` |  | seconds:integer=`1` | `null`  | read |  |  | seconds 秒待つ（タイマーやアニメーション・外の処理が進むのを待ってから確かめる。最大 10 秒） |
 | `special-mode` |  |  | `null`  | write | ✓ |  | Special モードにする。読み取り専用の一覧・表示の親。q 閉じる・g 読み直す・SPC / DEL 頁を送る・戻す・< > 先頭・末尾・h モードの説明 |
 | `split-window-below` | `C-x 2` |  | `null`  | write | ✓ |  | 窓を上下に分ける |

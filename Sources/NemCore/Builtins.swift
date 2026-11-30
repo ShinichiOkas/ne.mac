@@ -602,12 +602,12 @@ extension Editor {
             e.echo = e.prefixEcho; return .null
         }
 
-        // MARK: AI（疎通確認まで。AD-1 により後でツールコールの側を作る）
-        define("siri", doc: "領域を Apple Intelligence（端末内モデル）に渡し、応答で置き換える") { e, _ in
-            try e.replaceRegionWithAssistant(provider: "apple"); return .null
-        }
-        define("llm", doc: "領域を選んだ LLM に渡し、応答で置き換える") { e, _ in
-            try e.replaceRegionWithAssistant(provider: nil); return .null
+        // MARK: AI（AD-5: 汎用の呼び出しはコア。siri などの派生は同梱の JS〈Resources/modes/ai-presets.js〉）
+        define("llm", doc: "領域を LLM に渡し、応答で置き換える。provider を省くと選んでいる提供元（llm.provider）",
+               params: [Param("provider", .string, "提供元の名前（ollama・anthropic・openai・gemini・grok・apple）。省くと選んでいる提供元", default: .null)]) { e, a in
+            var p: String? = nil
+            if case .string(let s)? = a["provider"] { p = s }
+            try e.replaceRegionWithAssistant(provider: p); return .null
         }
 
         registerTerminalCommands()

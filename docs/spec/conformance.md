@@ -87,12 +87,11 @@ OS 固有のものだけを、理由を添えて allow に書く。
 
 ```json
 {
-  "commands": ["siri"],
+  "commands": [],
   "options":  ["grep-command"],
   "keys":     [],
   "modes":    [],
   "_why": {
-    "siri": "端末内の AI は Apple Intelligence。Windows は未決 W-7（platform.md）",
     "grep-command": "既定値が OS で違う（未決 W-5）"
   }
 }

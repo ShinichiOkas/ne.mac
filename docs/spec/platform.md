@@ -27,7 +27,7 @@
 | URL スキーム | `nemac://open?path=…&line=…`（CFBundleURLTypes） | 案: 同じ `nemac:` を `HKCU\Software\Classes\nemac` に登録する（未決 W-6: 名前を両版共通の `nem:` に改めるか） | クエリの名前（`path`・`line`）と意味 |
 | インストール | `./install.sh` が `nem.app`（/Applications か ~/Applications）・`nem`・`nem-mcp`（~/.local/bin）を置く | リポジトリの根に `install.bat`。exe の置き先は ① `-InstallDir` ② 環境変数 `AGENT_INSTALL_DIR` ③ 既定 `%USERPROFILE%\.local\bin`（師匠の全プロジェクト共通ルール） | `nem`・`nem-mcp` という実行ファイルの名前（Windows は `.exe` 付き） |
 | プラグイン | Xcode が要る機能は `.appex`（App Intents など）。コアは CommandLineTools だけでビルドする | MSIX のパッケージ拡張など。コアは素のツールチェーンだけでビルドできるようにする | 「プラグインが無くてもコアは完全に動く」・プラグインは外部操作の口を呼ぶだけ |
-| 端末内の AI | `M-x siri`（Apple Intelligence・FoundationModels） | 未決 W-7: Windows AI の API（Phi Silica。Copilot+ PC のみ）で同じ形のコマンドを作るか。名前を `siri` のままにするか | `llm` と同じ「領域を渡して応答で置き換える」振る舞い |
+| 端末内の AI | 提供元 `apple`（Apple Intelligence・FoundationModels）。`M-x siri` は同梱の JS の派生（`llm {provider: "apple"}`）で両版共通 | 未決 W-7: Windows AI の API（Phi Silica。Copilot+ PC のみ）で提供元を作るか | `llm` と同じ「領域を渡して応答で置き換える」振る舞い |
 | OS 連携 | docs/os-integration.md（Spotlight・Siri・Finder・Dock …） | 同じ方針で Windows の連携に全部対応する: エクスプローラーの「プログラムから開く」・ジャンプリスト・ドラッグ＆ドロップ・Windows の検索・共有・通知・ダーク/ライト | 対応表を nem.win 側に作る（OS 連携は全部対応する、という方針を揃える） |
 | 自己検査 | `swift run nem-selftest`（536 件）・`scripts/snapshot.sh`（撮影） | 同じ考えの selftest と撮影。台本の考え方は conformance.md | 振る舞いの台本（conformance.md）を両版で通す |
 
@@ -55,7 +55,7 @@
 | W-4 | 外部操作の口の通り道 | remote-mcp.md §6.2 の推奨（AF_UNIX `%USERPROFILE%\.nem\nem.sock` を既定、名前付きパイプは代わり） |
 | W-5 | grep の既定 | `git grep` があればそれを使い、無ければ `findstr /s /n` を使う。`grep-command` の既定値は固有として allow に入れる |
 | W-6 | URL スキームの名前 | 互換のため両版とも `nemac:` を残す（名前は macOS 由来だが、改名で壊すほどの益が無い） |
-| W-7 | 端末内の AI（`M-x siri` の相当） | 当面は nem.win に作らない（未実装として登録する）。Windows AI の API が普通の PC に来たら作る |
+| W-7 | 端末内の AI（提供元 `apple` の相当） | 当面は nem.win に作らない（`llm {provider: "apple"}` は使えない理由の誤りを返す。`siri` は同梱の JS なので在る）。Windows AI の API が普通の PC に来たら作る |
 | W-8 | 端末の中で Ctrl+V をどうするか（mac は ⌘V が貼り付け、C-v は端末へ送る） | Ctrl+V は `C-v` として端末へ送る（Emacs 流・mac と同じ）。貼り付けは Shift+Insert と `C-y` に置く（terminal.md） |
 | W-9 | 同梱の JS（`Resources/modes/*.js`）を nem.win へどう取り込むか（仕様の一部・必須。README「仕様の範囲」） | nem.win のリポジトリに nem.mac の `Resources/modes/` を git の submodule（または subtree）で取り込み、手で写さない。nem.win の CI で「同梱の JS が nem.mac の版と同じ」を確かめる。OS で違う中身は `nem.platform` の分岐として nem.mac 側のファイルに足す |
 | W-10 | パスの正規化と外へ出す表記（戻り値・JSON・台本の `{tmp}`・バッファ名・`*grep*` の行） | 中では OS の表記で持ち、外へ出すときも OS の表記（Windows は `\`・ドライブ文字は大文字）。台本の実行器だけが比べる前に `/` へ揃える。`~` の縮めはどちらも `~/`＋残りを OS の区切りで |
@@ -66,7 +66,7 @@
 | W-15 | Windows で OS に残すキー（Alt+F4・Alt+Space・F10）と W-8 の両立（端末の char モードで貼る道） | Alt+F4・Alt+Space は OS に残す（`M-<f4>`・`M-SPC` はキー名にしない）。F10 はメニューに使う（`<f10>` を割り当てない）。char モードの貼り付けは Shift+Insert と `C-y` |
 | W-16 | 既知の「現状」を両版でどちらに揃えるか: 取り消しで modified を下ろさない（concepts.md §2.6）・位置のレジスタがバッファを名前で覚える（§11）・`kill-buffer` が確かめない（§2.5）・連続入力の結合に上限が無い（§6.1）・誤った呼び出しもマクロに残る／再生の中で直前のコマンドが変わらない（commands.md §9）・JS の型の変換の切り捨て（js-api.md §3.0）・isearch の向き替えを 2 つの呼び出しで再生したときのマーク（commands.md §9.3）（2026-11-30 に nem.mac を Emacs に寄せて直し、この行から外した: 検索と scroll が前置引数を捨てる〈concepts.md §12〉・isearch の向き替えの記録〈commands.md §9.3〉・revert-buffer が保存の文字コードの指定を上書きする〈files-state.md §3.6〉・query-replace の最後の y の後のポイント〈features.md §8〉） | すべて Emacs に寄せて nem.mac を直す（modified を下ろす・バッファを閉じたら位置を失う・確かめる・20 文字で区切る・誤ったら記録しない・再生でも直前のコマンドを変える・型違いは例外）。直すまでは nem.mac の現状が仕様で、nem.win もそれに合わせる |
 | W-17 | 非同期のツールが終わったときに書く対象のバッファ（`M-x ai` でも `call-command` の中の名前に never を当てるかは、2026-11-30 に当てる側で nem.mac を直して決着。ai.md §5.4） | 非同期のツールは呼んだ時点のバッファを目印で覚え、そのバッファへ書く |
-| W-18 | 端末内 AI の提供元の名前（`apple` を Windows で何と呼ぶか） | 提供元は `local-os`（仮）を両版に足し、mac では `apple` の別名にする。コマンド名 `siri` は残す |
+| W-18 | 端末内 AI の提供元の名前（`apple` を Windows で何と呼ぶか） | 提供元は `local-os`（仮）を両版に足し、mac では `apple` の別名にする。そのとき同梱の JS の `siri` を `local-os` に向ける |
 | W-19 | Dired の Windows の権限の欄と自然順 | 権限は読み取り専用なら `r-xr-xr-x`、ほかは `rwxrwxrwx` を出す（属性は出さない）。自然順は `StrCmpLogicalW`。mac の自然順（`localizedStandardCompare`）と食い違う名前は台本に入れない |
 | W-20 | 細かいもの: 入口（挿入・貼り付け）で CRLF を LF に直すか（concepts.md §3.3）・クリップボードの改行（§5.3）・`*Messages*` を作るか（§2.2）・mark ring と `C-u C-SPC`（§4.2）・`nem.setBufferText` を取り消しに残すか（js-api.md）・init.js の BOM（js-api.md §5）・AltGr の判別（keys.md §3）・`<help>`／Insert の扱い（keys.md）・単発と ai の anthropic の要求の違い・`nem-agent` の終了コード・gemini のツールコール（ai.md）・MCP の細部（行の長さの上限・ツール名のぶつかり・`listChanged`・二つ目の nem の口。remote-mcp.md）（2026-11-30 に直して外した: ツールの結果の一番外の真偽を `M-x ai` も MCP と同じ `true`／`false` に〈commands.md §3.3〉・`where-is` がいまのバッファで実際に効くキーだけを返す〈commands.md §11.5〉） | 入口で LF に直す・Windows のクリップボードは CRLF で書き LF で読む・`*Messages*` は作らない・mark ring は作らない・`setBufferText` は取り消しに残さない・BOM は読み飛ばす・AltGr で文字が出るなら文字入力・Insert は `<insert>`。AI の 3 つは nem.mac で揃えてから決める |
 | W-21 | `macros.json` の名前付きマクロと JS のコマンドの名前のぶつかり（起動時は macros.json が先に読まれ、後から同梱の JS・init.js が同じ名前を定義すると黙って置き換わる） | JS の定義が勝つのは今のまま（後勝ち）。ただし置き換えたときは起動のまとめの文言に「マクロ <名前> を JS のコマンドが置き換えました」を足す |

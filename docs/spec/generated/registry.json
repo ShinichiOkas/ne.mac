@@ -2314,12 +2314,18 @@
       "returnType" : "array"
     },
     {
-      "doc" : "領域を選んだ LLM に渡し、応答で置き換える",
+      "doc" : "領域を LLM に渡し、応答で置き換える。provider を省くと選んでいる提供元（llm.provider）",
       "implemented" : true,
       "interactive" : false,
       "name" : "llm",
       "params" : [
-
+        {
+          "default" : null,
+          "doc" : "提供元の名前（ollama・anthropic・openai・gemini・grok・apple）。省くと選んでいる提供元",
+          "name" : "provider",
+          "required" : false,
+          "type" : "string"
+        }
       ],
       "recordable" : true,
       "remote" : "write",
@@ -3782,12 +3788,18 @@
       "returnType" : "object"
     },
     {
-      "doc" : "領域を Apple Intelligence（端末内モデル）に渡し、応答で置き換える",
+      "doc" : "領域を端末内の AI（Apple Intelligence）に渡し、応答で置き換える。llm {provider: \"apple\"} と同じ",
       "implemented" : true,
       "interactive" : false,
       "name" : "siri",
       "params" : [
-
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
       ],
       "recordable" : true,
       "remote" : "write",

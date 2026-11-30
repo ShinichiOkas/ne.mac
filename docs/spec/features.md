@@ -704,7 +704,7 @@ C-x は Ctrl を押しながら x、M-x は Option を押しながら x（また
 **■ AI（nem 独自）**
 - `llm` — 領域を LLM に渡して応答で置き換える
 - `llm-select-provider` — LLM を選ぶ（Ollama・Anthropic・OpenAI・Gemini・Grok）
-- `siri` — 領域を端末内の Apple Intelligence に渡す
+- `siri` — 領域を端末内の Apple Intelligence に渡す（同梱の JS の派生。中身は `llm {provider: "apple"}`）
 
 **■ ヘルプ（C-h は DEL のまま。<f1> がヘルプの前置き）**
 - `help-for-help` — ヘルプの一覧
@@ -714,7 +714,7 @@ C-x は Ctrl を押しながら x、M-x は Option を押しながら x（また
 - `describe-bindings` — 今効くキーの一覧
 - `help-with-tutorial` — この一覧
 
-- **固有**: `siri`（Apple Intelligence）は macOS だけ。nem.win での相当物（端末内のモデル）は未決 W-7・W-18。
+- `siri` は同梱の JS（ai-presets.js）が定義するので、両版に同じ名前で在る。渡す先の提供元 `apple`（端末内のモデル）は**固有**で、nem.win での相当物は未決 W-7・W-18（無ければ誤りを返す）。
 
 **保存する状態**: なし。
 

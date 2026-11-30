@@ -300,7 +300,7 @@ Param {
 （根拠: Sources/NemCore/CommandSystem.swift `modifyingCommands`、Builtins.swift `yank`・`erase-buffer`、PartialEdit.swift、ShellCommand.swift）
 
 - **必須**: 次のコマンドは、いまのバッファ（`buffer` 引数を持つものはそのバッファ）が読み取り専用なら、何もせずに誤り `Buffer is read-only: <バッファ名>` を返す。
-  - 共通の手順（§5.2 の 2）で、本体の前に拒むもの: `self-insert-command`・`insert`・`newline`・`open-line`・`indent-for-tab-command`・`delete-char`・`delete-backward-char`・`delete-region`・`kill-line`・`kill-word`・`backward-kill-word`・`kill-region`・`undo`・`siri`・`llm`・`query-replace`・`query-replace-regexp`・`yank-pop`・`insert-register`・`fill-paragraph`・`comment-line`・`comment-dwim`・`dabbrev-expand`・`erase-buffer`
+  - 共通の手順（§5.2 の 2）で、本体の前に拒むもの: `self-insert-command`・`insert`・`newline`・`open-line`・`indent-for-tab-command`・`delete-char`・`delete-backward-char`・`delete-region`・`kill-line`・`kill-word`・`backward-kill-word`・`kill-region`・`undo`・`llm`・`query-replace`・`query-replace-regexp`・`yank-pop`・`insert-register`・`fill-paragraph`・`comment-line`・`comment-dwim`・`dabbrev-expand`・`erase-buffer`
   - 本体で拒むもの: `yank`（端末の char モードを除く）・`erase-buffer`・`apply-patch`・`replace-text`・`create-file`・`shell-command-on-region`（`replace` が真のとき）
 - **必須**: `kill-ring-save`・移動・検索・状態を読むコマンドは拒まない。
 - **必須**: 上の一覧に無いコマンド（JS で定義したコマンドを含む）が読み取り専用のバッファを書き換えたら、§5.2 の 5a の見張りが書き換えを戻して同じ誤りにする。一覧は「前に拒む」（kill ring などの副作用を起こさない）ためのもので、漏れても書き換えは通らない（2026-11-29 に直した。以前は `yank-pop`・`insert-register`・`fill-paragraph`・`comment-line`・`comment-dwim`・`dabbrev-expand`・`query-replace(-regexp)`・JS のコマンドが読み取り専用のバッファを書き換えた）。
@@ -318,7 +318,7 @@ Param {
   - `M-x` の補完の候補に出さない（一致が要るので `M-x transpose-chars RET` は ` [No match]` になり、M-x からは届かない。届くのはキー〈`C-t` など〉と call）。ツールの一覧（schema）に出さない。`call-command` で呼ぶと誤り `未実装: <name>`。
   - `describe-command` では名前の後ろに `（未実装）` を付けて説明する。
 - 現在の未実装（registry.json の `implemented: false`）: `transpose-chars`（`C-t`）・`capitalize-word`（`M-c`）・`upcase-word`（`M-u`）・`downcase-word`（`M-l`）・`redo`。キーは割り当ててある。
-- **必須**: 外の依存が無いときに動けないコマンドも、同じ文言で答える: `eval-expression`（拡張言語が無い）→ `未実装: eval-expression`、`load-file` → `未実装: load-file（拡張言語が無い）`、`llm`・`siri`（AI の口が無い）→ `未実装: llm`／`未実装: siri`。
+- **必須**: 外の依存が無いときに動けないコマンドも、同じ文言で答える: `eval-expression`（拡張言語が無い）→ `未実装: eval-expression`、`load-file` → `未実装: load-file（拡張言語が無い）`、`llm`（AI の口が無い）→ `未実装: llm`（同梱の JS の `siri` から呼んでも同じ）。
 
 ---
 
