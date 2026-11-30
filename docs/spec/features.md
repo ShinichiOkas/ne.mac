@@ -176,6 +176,11 @@ Compilation exited abnormally with code 1 at 2026-11-29 10:20:07, duration 5.8 s
 
 ## 3. M-x grep
 
+**Windows には標準の grep が無い（nem.win は必ず読むこと）**: nem.win が走らせる道具は nem.mac と同じにならない。出力の形は道具が決めるので、次のとおりにする。
+- **必須**: 走らせる道具は設定項目 `grep-command`、出力の読み方は設定項目 `grep-result-regexp`。どちらも利用者が変えられる設定にし、コアに固定しない。名前・型・組（group）・意味は両版で同じ。
+- **必須**: この 2 つは 1 組で扱う。道具を替えたら、読み方もその出力に合わせる。読み方には compile の `compilation-error-regexp` を使わない（別の設定）。
+- **固有**: 既定の道具と、その出力に合わせた読み方の既定値は、OS ごとでよい（何を既定の道具にするかは未決 W-5）。読み方の既定値を Windows で変えるときは、同梱の `grep.js` に `nem.platform === "win"` の分岐を足す。
+
 **入口**（必須）: `grep`（キーなし）。引数 `pattern`（string、省略可）・`directory`（省略でいまのディレクトリ）・`command`（コマンドの全体、省略可）・`limit`（integer、既定 200）。`pattern` も `command` も無ければ誤り「`pattern か command が要ります`」。
 
 - **対話**（M-x grep）: 「`Run grep (like this): `」に `<grep-command> ` を入れて尋ねる（履歴 `grep`）。入力が ` .` で終わらず ` -- ` も含まなければ末尾に ` .` を足し、`command` として渡す。

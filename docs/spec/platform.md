@@ -22,7 +22,7 @@
 | 外部操作の口 | Unix ソケット `~/.nem/nem.sock`（0600） | 未決 W-4。案は remote-mcp.md（AF_UNIX `%USERPROFILE%\.nem\nem.sock` か、名前付きパイプ） | 1 行 1 JSON の手順・許可・nem-mcp のツール名の変換（remote-mcp.md） |
 | 端末（PTY） | openpty＋fork。`TERM=xterm-256color`・`COLORTERM=truecolor` | ConPTY（CreatePseudoConsole）。ConPTY が VT を出す | 端末のコマンド・キー・バッファへの写し方・`terminal-screen` の形（terminal.md） |
 | 既定のシェル | `$SHELL`（無ければ `/bin/zsh`）。M-!・M-|・compile・grep は `$SHELL -l -c` で `TERM=dumb`。端末・`M-! … &` は `$SHELL`（コマンド行は `-c` へそのまま） | 未決 W-11（推奨: 端末は `pwsh.exe`〈無ければ `powershell.exe`、それも無ければ `%ComSpec%`〉、M-!・M-|・compile・grep・`M-! … &` は `cmd.exe /d /s /c`） | 出力の行き先・タイムアウト・終了コードの扱い（features.md） |
-| grep | 外の `grep`（`grep-command` の既定 `grep -rnHI --exclude-dir=.git -e`） | 標準の grep が無い。既定値を `findstr /s /n` にするか、`git grep -n` にするか（未決 W-5） | M-x grep の結果の書式 `file:line:text` と grep-mode の振る舞い（features.md）。`grep-command` の既定値は固有（spec-diff の allow に入れる） |
+| grep | 外の `grep`（`grep-command` の既定 `grep -rnHI --exclude-dir=.git -e`） | 標準の grep が無い。既定値を `findstr /s /n` にするか、`git grep -n` にするか（未決 W-5） | M-x grep の結果の書式 `file:line:text` と grep-mode の振る舞い（features.md）。道具（`grep-command`）と出力の読み方（`grep-result-regexp`）は 1 組で、どちらも設定項目（features.md §3 の頭）。この 2 つの既定値は固有（違えたものは spec-diff の allow に入れる） |
 | 起動の口 | ランチャー `~/.local/bin/nem`（zsh）→ URL `nemac://open?path=&line=` → 起動中のアプリへ | 案: `nem.exe` 自身が起動の口を兼ね、起動中の nem を名前付きの mutex で見つけて渡す（外部操作の口か WM_COPYDATA）。無ければ自分が起動する（files-state.md §4.2。決めるのは W-23） | `nem [+行] ファイル…` の引数の意味・無いファイルは新しいバッファで開く（files-state.md） |
 | URL スキーム | `nemac://open?path=…&line=…`（CFBundleURLTypes） | 案: 同じ `nemac:` を `HKCU\Software\Classes\nemac` に登録する（未決 W-6: 名前を両版共通の `nem:` に改めるか） | クエリの名前（`path`・`line`）と意味 |
 | インストール | `./install.sh` が `nem.app`（/Applications か ~/Applications）・`nem`・`nem-mcp`（~/.local/bin）を置く | リポジトリの根に `install.bat`。exe の置き先は ① `-InstallDir` ② 環境変数 `AGENT_INSTALL_DIR` ③ 既定 `%USERPROFILE%\.local\bin`（師匠の全プロジェクト共通ルール） | `nem`・`nem-mcp` という実行ファイルの名前（Windows は `.exe` 付き） |
@@ -53,7 +53,7 @@
 | W-2 | JS エンジン | QuickJS-ng を同梱する。軽い・依存が 1 つ・ES2023・同梱の JS がそのまま動く |
 | W-3 | LLM の設定の置き場 | 両版とも `~/.nem/llm.json` に寄せる（持ち運べる・秘密は入れない）。当面は nem.mac が UserDefaults のままでも、nem.win は llm.json で始める |
 | W-4 | 外部操作の口の通り道 | remote-mcp.md §6.2 の推奨（AF_UNIX `%USERPROFILE%\.nem\nem.sock` を既定、名前付きパイプは代わり） |
-| W-5 | grep の既定 | `git grep` があればそれを使い、無ければ `findstr /s /n` を使う。`grep-command` の既定値は固有として allow に入れる |
+| W-5 | grep の既定 | `git grep` があればそれを使い、無ければ `findstr /s /n` を使う。`grep-command` の既定値は固有として allow に入れる。道具を決めるときは `grep-result-regexp` の既定も組で決める |
 | W-6 | URL スキームの名前 | 互換のため両版とも `nemac:` を残す（名前は macOS 由来だが、改名で壊すほどの益が無い） |
 | W-7 | 端末内の AI（提供元 `apple` の相当） | 当面は nem.win に作らない（`llm {provider: "apple"}` は使えない理由の誤りを返す。`siri` は同梱の JS なので在る）。Windows AI の API が普通の PC に来たら作る |
 | W-8 | 端末の中で Ctrl+V をどうするか（mac は ⌘V が貼り付け、C-v は端末へ送る） | Ctrl+V は `C-v` として端末へ送る（Emacs 流・mac と同じ）。貼り付けは Shift+Insert と `C-y` に置く（terminal.md） |
