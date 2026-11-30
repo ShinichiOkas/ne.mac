@@ -147,6 +147,7 @@ Compilation exited abnormally with code 1 at 2026-11-29 10:20:07, duration 5.8 s
 - エコー: 始め「`Compiling: <command>`」、終わり「`Compilation finished`」などに、エラーの行があれば「`（エラー・警告 N 件。C-x \` で次へ）`」。
 
 **エラーの行の解析**（必須）
+- この正規表現はコアに書かない（AD-5: 出力の読み方は JS。2026-11-30）。同梱の `project-types.js` が設定項目 `compilation-error-regexp`（string・組 `compile`）で宣言し、コアはその値を ICU（`^` は行頭）で読む。利用者は差し替えられる。値が無い・空・正規表現として読めないときは、エラーの行は無いものとする（誤りは出さない）。宣言の既定値:
 ```
 ^(?:\s*-->\s*)?([^\s:][^:\n]*?):(\d+)(?::(\d+))?(?::|\s|$)
 ```
@@ -163,11 +164,13 @@ Compilation exited abnormally with code 1 at 2026-11-29 10:20:07, duration 5.8 s
 
 **モードのキー**（`compilation-mode`。親 `special-mode`）: `RET`・`C-c C-c` → `compile-goto-error`、`C-c C-k` → `kill-compilation`、`n`／`p` → `compilation-next-error`／`compilation-previous-error`、`g` → 再実行（`recompile`）。
 
+**色付け**（推奨。2026-11-30 から同梱の `project-types.js` が `nem.setModeSyntax("compilation-mode", …)` で宣言する。コアはモードを `numbers: false` の空の規則で作る）: 上の解析の正規表現（`compilation-error-regexp` の**既定値と同じ文字列**。設定を差し替えても色は変わらない）の群 1 → `error-location`、`(?i)\b(error|fatal error)\b` → `error`、`(?i)\bwarning\b` → `warning`、`^Compilation (finished|started).*` → `comment`、`^Compilation exited abnormally.*` → `error`。
+
 **保存する状態**: ディレクトリごとのコマンド（`~/.nem/compile-commands.json`。files-state.md §1.6）と、履歴 `compile`（history.json）。
 
 **既知の保留**: なし（Survival Card の `make -k` 既定は、プロジェクトの種類からの既定に置き換えた・師匠 2026-11-29）。
 
-（根拠: Sources/NemCore/Compile.swift、Resources/modes/project-types.js、Sources/NemScript/Scripting.swift `defineProjectType`）
+（根拠: Sources/NemCore/Compile.swift、Sources/NemCore/Highlight.swift `setModeSyntax`、Resources/modes/project-types.js、Sources/NemScript/Scripting.swift `defineProjectType`）
 
 ---
 
@@ -203,6 +206,8 @@ Grep finished with 1 match found at 2026-11-29 10:30:00
 - エコー: 「`Grep: N 件（C-x \` で次へ）`」か「`Grep: 見つかりません`」。
 
 **モードのキー**（`grep-mode`。親 `compilation-mode`）: 親と同じ（`RET`・`C-c C-c` で場所へ、`n`／`p`、`g` でもう一度、`C-x \`` で次の結果）。
+
+**色付け**（推奨。同梱の `grep.js` が `nem.setModeSyntax("grep-mode", …)` で宣言する）: `^([^\s:][^:\n]*?):(\d+):` の群 1 → `error-location`・群 2 → `number`、`^Grep (started|finished).*` → `comment`。場所へ飛ぶ読み方は compile と同じ `compilation-error-regexp`。
 
 **保存する状態**: 履歴 `grep`（history.json）。
 
@@ -596,6 +601,7 @@ isearch・`search-forward` 系・`query-replace`・正規表現（`re-search-*`�
 
 **`<f1> t`（`help-with-tutorial`）**（推奨。中身の並びは揃えるのが望ましい）
 - バッファ `*nem Survival Card*`（`help-mode`、読み取り専用）を**いまの窓**に出し、ポイントを先頭へ。
+- **一覧の中身はコアに書かない**（**必須**。AD-5。2026-11-30）: 見出し・2 行目・区分・項目・好みのキーは、同梱の `survival-card.js` が `nem.setSurvivalCard`（js-api.md）で宣言する。両版は同じファイルを読むので、下の一覧は書き写さない（下は中身の説明）。コアが作るのは本文の組み立てとキーの引き方だけ。宣言が無いときの本文は、見出し `nem Survival Card` と、空行をはさんで `（一覧が宣言されていません: 同梱の survival-card.js を読んでいない）`。
 - 本文:
 ```
 nem Survival Card — 基本の操作（GNU Emacs Survival Card と同じ粒度。nem 独自の操作も）
@@ -606,8 +612,8 @@ C-x は Ctrl を押しながら x、M-x は Option を押しながら x（また
   C-x C-f                ファイルを開く（ディレクトリなら Dired）
   ...
 ```
-- 各行は `  <キー を 22 桁に左詰め> <説明>`。**キーは実際の割り当てから引く**（割り当てを変えても一覧がずれない）: ①好みのキー（`set-mark-command`→`C-SPC`、`undo`→`C-x u`・`C-/`、`goto-line`→`M-g M-g`、`minibuffer-complete`→`TAB`、`previous-history-element`→`M-p`・`<up>`、`next-error`→``C-x ` ``）のうち実際に割り当てがあるものを ` / ` でつなぐ。②無ければいまのバッファのモードの連なり → 全体 → ミニバッファのキーマップで最初に見つかるキー。③無ければ `M-x <名前>`（コマンドがあれば）か `（なし）`。
-- Windows の案（固有）: 2 行目の「Option」を「Alt」に。
+- 各行は `  <キー を 22 桁に左詰め> <説明>`。**キーは実際の割り当てから引く**（割り当てを変えても一覧がずれない）: ①宣言の `preferredKeys` のキー（`set-mark-command`→`C-SPC`、`undo`→`C-x u`・`C-/`、`goto-line`→`M-g M-g`、`minibuffer-complete`→`TAB`、`previous-history-element`→`M-p`・`<up>`、`next-error`→``C-x ` ``）のうち実際に割り当てがあるものを ` / ` でつなぐ。②無ければいまのバッファのモードの連なり → 全体 → ミニバッファのキーマップで最初に見つかるキー。③無ければ `M-x <名前>`（コマンドがあれば）か `（なし）`。
+- 2 行目の「Option」は、`survival-card.js` が `nem.platform === "win"` のとき「Alt」にする。
 - 区分とコマンドと説明（この順・この文言。`■ ` の行が区分の見出し）:
 
 **■ 起動と終了・ファイル**
@@ -720,7 +726,7 @@ C-x は Ctrl を押しながら x、M-x は Option を押しながら x（また
 
 **既知の保留**: 本格的なチュートリアル（Emacs の `TUTORIAL`）は機能が落ち着いてから（師匠 2026-11-29）。
 
-（根拠: Sources/NemCore/SurvivalCard.swift、Sources/NemCore/Help.swift `help-with-tutorial`、docs/survival.md）
+（根拠: Resources/modes/survival-card.js、Sources/NemCore/SurvivalCard.swift、Sources/NemScript/Scripting.swift `setSurvivalCard`、Sources/NemCore/Help.swift `help-with-tutorial`、docs/survival.md）
 
 ---
 

@@ -11,10 +11,6 @@ public enum Assistant {
         public let description: String
     }
 
-    static let instructions = """
-    あなたはテキストエディタに組み込まれたアシスタントです。利用者が渡したテキストに応答してください。
-    応答は、エディタ上でそのテキストと置き換えられます。前置き・説明・引用符を付けず、置き換える本文だけを返してください。
-    """
 
     /// 使えるかどうか（使えないときは理由）
     public static func availability() -> String? {
@@ -30,7 +26,7 @@ public enum Assistant {
     }
 
     /// prompt を渡して応答を得る。完了は main スレッドで呼ぶ。
-    public static func respond(_ prompt: String, _ done: @escaping (Result<String, Error>) -> Void) {
+    public static func respond(_ prompt: String, instructions: String, _ done: @escaping (Result<String, Error>) -> Void) {
         if let why = availability() {
             done(.failure(Unavailable(description: why)))
             return

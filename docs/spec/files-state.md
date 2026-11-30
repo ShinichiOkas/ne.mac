@@ -39,7 +39,7 @@
 1. 旧い名前 `~/.ne` からの引き継ぎ（§2。macOS のみ）
 2. `macros.json`・`history.json`・`compile-commands.json`（`loadPersistentState`）
 3. `custom.json`（`loadCustomOptions`。まだ登録されていない設定項目の値も取っておき、後で登録されたときに効く）
-4. 同梱のモード（JS）。ファイル名の辞書順に読む（`ai-presets.js`・`c-family.js`・`grep.js`・`markdown.js`・`project-types.js`）
+4. 同梱のモード（JS）。ファイル名の辞書順に読む（`ai-presets.js`・`c-family.js`・`grep.js`・`markdown.js`・`project-types.js`・`survival-card.js`）
 5. `init.js`（手書き。最後に読むので、ここでの設定が customize の値を上書きする）
 6. 外の口（`nem.sock`）を開く（設定項目 `remote-enabled` が t のとき）
 7. コマンドラインで渡されたファイルを開く（§4.3）

@@ -16,10 +16,8 @@ extension Editor {
                                  group: "grep"))
         let mode = MajorMode(name: "grep-mode", lighter: "Grep", doc: "M-x grep の結果。RET・C-c C-c で場所へ、n / p で次・前の結果、g でもう一度",
                              parent: "compilation-mode")
+        // 色付けの規則は同梱の grep.js が nem.setModeSyntax で宣言する（AD-5）
         var syn = SyntaxRules(); syn.numbers = false
-        syn.patterns = [(try! NSRegularExpression(pattern: "^([^\\s:][^:\\n]*?):(\\d+):", options: [.anchorsMatchLines]), 1, "error-location"),
-                        (try! NSRegularExpression(pattern: "^([^\\s:][^:\\n]*?):(\\d+):", options: [.anchorsMatchLines]), 2, "number"),
-                        (try! NSRegularExpression(pattern: "^Grep (started|finished).*", options: [.anchorsMatchLines]), 0, "comment")]
         mode.syntax = syn
         try? defineMajorMode(mode)
 

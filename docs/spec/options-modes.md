@@ -550,7 +550,7 @@ nem.defineMajorMode({
 
 ### 4.4 読み込み — 必須
 
-- 同梱のモードは、配布物の `modes` ディレクトリの `*.js` を**ファイル名の順**に読む（`ai-presets.js` → `c-family.js` → `grep.js` → `markdown.js` → `project-types.js`）。nem.win も同じファイルを同じ順で読む（同梱の JS は仕様の一部。README「仕様の範囲」。取り込み方は未決 W-9）。
+- 同梱のモードは、配布物の `modes` ディレクトリの `*.js` を**ファイル名の順**に読む（`ai-presets.js` → `c-family.js` → `grep.js` → `markdown.js` → `project-types.js` → `survival-card.js`）。nem.win も同じファイルを同じ順で読む（同梱の JS は仕様の一部。README「仕様の範囲」。取り込み方は未決 W-9）。
 - 1 つのファイルの例外は記録して次のファイルへ進む（起動は止めない）。init.js まで読んだ後、起動のまとめの文言に「`JS の読み込みで誤り: <ファイル名>: <誤り> / <ファイル名>: <誤り>`」（init.js の誤りも入る。ほかの知らせとは `／` でつなぐ。files-state.md §1.3・js-api.md）。
 - 利用者のモードは `~/.nem/init.js`（同梱の後）や `load-file` で、同梱と同じ API で書ける。
 - 固有: 置き場所（macOS は `nem.app/Contents/Resources/modes/`。Windows は exe と同じ場所の `modes\` などの案）。
@@ -587,17 +587,18 @@ nem.win はコアの宣言を自分のネイティブのコードで作り、同
 
 | 種類 | 同梱の JS が宣言するもの（ファイル） | コア（Swift）が宣言するもの |
 |---|---|---|
-| 設定項目 | `c-basic-offset`（c-family.js）。`grep-command` は**コアが宣言**し、grep.js が rg を見つけたときだけ同じ宣言で既定値を変えて宣言し直す（registry.json はコアの宣言の既定のまま出す） | `ai-max-steps`・`ai-preset`・`delete-by-moving-to-trash`・`fill-column`・`font-family`・`font-size`・`grep-command`・`indent-tabs-mode`・`remote-allow-write`・`remote-enabled`・`savehist-mode`・`shell-command-timeout`・`tab-width` |
+| 設定項目 | `c-basic-offset`（c-family.js）・`llm-instructions`・`llm-default-models`（ai-presets.js）・`compilation-error-regexp`（project-types.js）。`grep-command` は**コアが宣言**し、grep.js が rg を見つけたときだけ同じ宣言で既定値を変えて宣言し直す（registry.json はコアの宣言の既定のまま出す） | `ai-max-steps`・`ai-preset`・`delete-by-moving-to-trash`・`fill-column`・`font-family`・`font-size`・`grep-command`・`indent-tabs-mode`・`remote-allow-write`・`remote-enabled`・`savehist-mode`・`shell-command-timeout`・`tab-width` |
 | メジャーモード | `c-mode`・`c++-mode`・`java-mode`・`js-mode`・`swift-mode`（c-family.js）・`markdown-mode`（markdown.js） | `fundamental-mode`・`special-mode`・`text-mode`・`prog-mode`・`help-mode`・`completion-list-mode`・`customize-mode`・`dired-mode`・`buffer-menu-mode`・`compilation-mode`・`grep-mode` |
 | マイナーモード | なし | `auto-fill-mode`・`read-only-mode` |
 | コマンド | モードと同じ名前のコマンド（上の JS のメジャーモード 6 つ）・`c-insert-block`（c-family.js）・`markdown-enter`・`markdown-toggle-checkbox`・`markdown-insert-bold`・`markdown-insert-italic`・`markdown-insert-code`・`markdown-insert-strike`・`markdown-insert-link`・`markdown-next-heading`・`markdown-previous-heading`（markdown.js）・`siri`（ai-presets.js。`llm {provider: "apple"}` の派生） | ほかの全部（registry.json の残り） |
 | キー割り当て | `c-mode` の `C-c C-b`、`markdown-mode` の `RET`・`C-c C-c p`・`C-c C-x`・`C-c C-s b/i/c/s`・`C-c C-l`・`C-c C-n`・`C-c C-p`（JS のモードの `keys`。子は親を受け継ぐ） | 全体・ミニバッファ・端末のキーマップと、コアのモードのキーマップ |
 | モードの既定値（`optionDefaults`） | `c-mode` の `tab-width: 4`・`indent-tabs-mode: false`、`js-mode` の `c-basic-offset: 2` など（各モードの `options`） | コアのモードは持たない |
-| 色付けの規則・字下げ・プレビュー | JS のモードの `syntax`・`indent`・`electric`・`preview` | 処理の本体（§3.2〜§3.5）と顔の表 |
+| 色付けの規則・字下げ・プレビュー | JS のモードの `syntax`・`indent`・`electric`・`preview`。コアのモード `compilation-mode`（project-types.js）・`grep-mode`（grep.js）の色付けの規則（`nem.setModeSyntax`） | 処理の本体（§3.2〜§3.5）と顔の表。`dired-mode` の色付けの規則 |
 | 顔 | なし（同梱の JS は `setFace` を呼ばない） | 組み込みの顔の全部 |
 | フック | なし | フックの名前の全部 |
 | プロジェクトの種類 | 全部（project-types.js。`swift`・`xcode`〈mac だけ〉・`cargo`・`go`・`node`・`gradle`〈OS で目印が違う〉・`cmake`・`make`） | なし（種類の探し方の本体だけ） |
 | AI の組（preset） | `default`（ai-presets.js） | なし（組の仕組みだけ） |
+| 操作一覧（`<f1> t`）の中身 | 全部（survival-card.js・`nem.setSurvivalCard`） | なし（本文の組み立てとキーの引き方だけ） |
 
-- 機械的な分け方: registry.json の項目のうち、名前が `Resources/modes/*.js` の `nem.defineOption`・`defineMajorMode`・`defineMinorMode`・`defineCommand`・`defineProjectType`・`defineAIPreset` に出てくるものが JS の宣言（モードと同じ名前のコマンドはモードに付く）。
+- 機械的な分け方: registry.json の項目のうち、名前が `Resources/modes/*.js` の `nem.defineOption`・`defineMajorMode`・`defineMinorMode`・`defineCommand`・`defineProjectType`・`defineAIPreset`・`setModeSyntax`・`setSurvivalCard` に出てくるものが JS の宣言（モードと同じ名前のコマンドはモードに付く）。
 - 同梱の JS を書き換えたら、この表と registry.json を同じコミットで直す。

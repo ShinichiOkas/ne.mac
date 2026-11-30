@@ -63,6 +63,29 @@
   });
 })();
 
+// M-x llm の指示と、提供元ごとの既定のモデル（AD-5: プロンプトの雛形とモデルの使い分けは JS）。
+// モデル名は変わりやすい。openai・gemini・grok の既定は API キーで実測していない（M-x llm-list-models で確かめる）。
+(function () {
+  nem.defineOption({
+    name: "llm-instructions", type: "string", group: "ai",
+    doc: "M-x llm（M-x siri）が領域と一緒に渡す指示（system）。応答で領域を置き換える前提で書く",
+    default: "あなたはテキストエディタに組み込まれたアシスタントです。利用者が渡したテキストに応答してください。\n" +
+      "応答は、エディタ上でそのテキストと置き換えられます。前置き・説明・引用符を付けず、置き換える本文だけを返してください。",
+  });
+  nem.defineOption({
+    name: "llm-default-models", type: "object", group: "ai",
+    doc: "提供元ごとの既定のモデル（提供元 → モデル名）。M-x llm-set-model で選んだモデルが優先する。空なら ollama は最初のモデル",
+    default: {
+      apple: "system",
+      ollama: "gemma4:31b-cloud",   // 師匠の指定（2026-11-28）
+      anthropic: "claude-opus-5-5",
+      openai: "gpt-5",
+      gemini: "gemini-2.5-pro",
+      grok: "grok-4",
+    },
+  });
+})();
+
 // 派生のコマンド（AD-5: 汎用の呼び出し llm はコア、提供元やプロンプトを決めた派生は JS）。
 // M-x siri: 領域を端末内の AI（mac は Apple Intelligence）に渡し、応答で置き換える。
 (function () {

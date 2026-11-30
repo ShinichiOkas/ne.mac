@@ -31,7 +31,8 @@
 | gemini | `POST https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent` | `x-goog-api-key: <key>` | `gemini-2.5-pro` | `GET https://generativelanguage.googleapis.com/v1beta/models` | なし | 未実装 |
 | grok | `POST https://api.x.ai/v1/chat/completions` | `Authorization: Bearer <key>` | `grok-4` | `GET https://api.x.ai/v1/models` | なし | 対応 |
 
-- **必須**: 端点・認証の方式・既定モデルの名前を揃える。ソースの注記: openai・gemini・grok の既定モデルは API キーで実測していない（`M-x llm-list-models` で確かめる前提）。
+- **必須**: 端点・認証の方式を揃える。
+- **必須**（AD-5: モデルの使い分けは JS。2026-11-30）: 既定モデルはコアに書かない。同梱の `ai-presets.js` が設定項目 `llm-default-models`（object: 提供元の名前 → モデル名。組 `ai`）で宣言し、コアはそこから引く。上の表の「既定モデル」はその宣言の中身。利用者のモデルの指定（`llm.model.<提供元>`）が無いときに使う。載っていない提供元（利用者が値を差し替えて外した・同梱の JS を読んでいない）は空で、空のときの扱いは今の規則のまま（ollama は一覧の最初のモデル）。ソースの注記: openai・gemini・grok の既定モデルは API キーで実測していない。
 - **必須**: すべて非ストリーミング（応答の全体を受けてから使う）。ストリーミングは未実装。
 - すべての要求に `Content-Type: application/json`、メソッドは生成が `POST`・一覧が `GET`。
 - 要求の待ち時間: 600 秒（**推奨**）。
@@ -185,7 +186,7 @@ LLM の選択は、エディタの設定項目（`set-option`・`custom.json`）
 - 手順（**必須**）:
   1. 領域が無い・空なら誤り `The mark is not set now, so there is no region`。
   2. 読み取り専用のバッファでは誤り `Buffer is read-only: <name>`（`llm` は書き換えるコマンドとして扱う。`siri` は中の `llm` で拒まれる）。
-  3. 領域の文字列を本文、次の指示を system として送る（**推奨**: 文言を揃える）:
+  3. 領域の文字列を本文、設定項目 `llm-instructions` の値を system として送る（**必須**: AD-5。指示はコアに書かず、同梱の `ai-presets.js` がこの設定項目〈string・組 `ai`〉を宣言する。利用者は customize・init.js で差し替えられる。apple には端末内モデルの instructions として渡す）。宣言の既定値:
 
      ```
      あなたはテキストエディタに組み込まれたアシスタントです。利用者が渡したテキストに応答してください。

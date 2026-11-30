@@ -132,7 +132,7 @@ nem.defineCommand("js-async-boom", async function () { throw new Error("async ba
 
 （根拠: Scripting.swift、Value.swift、Editor.swift `point`、Buffer.swift）
 
-- 関数は **35 個**（§3.1〜§3.9）と、値のプロパティ **`platform` が 1 つ**（§3.10。2026-11-29 に足した）。ここに無い名前は無い。版の番号などのほかの値のプロパティは無い（API の版は**未実装**・AD-5 界面 12）。
+- 関数は **37 個**（§3.1〜§3.9）と、値のプロパティ **`platform` が 1 つ**（§3.10。2026-11-29 に足した）。ここに無い名前は無い。版の番号などのほかの値のプロパティは無い（API の版は**未実装**・AD-5 界面 12）。
 - **位置の単位（必須）**: `nem.point()`・`nem.gotoChar(n)`・`nem.lineStart(n)`、およびコマンドの `start`/`end`/`pos` などの位置は、**バッファの先頭からの文字の数（0 始まり）**。ここでの「文字」は Swift の `Character`＝**拡張書記素クラスタ**（`é`〈e＋結合アクセント〉も 👨‍👩‍👧 も 1 文字）。UTF-16 の単位**ではない**。
   - JS の文字列の添字・`.length` は UTF-16 の単位なので、書記素クラスタが 2 単位以上になる文字（サロゲート対・結合文字・絵文字の連結）を含む行では、`nem.point() - nem.lineStart(l)` と `nem.lineText(l).length` が食い違う。nem.win も書記素クラスタで数える（Windows の UTF-16 に寄せない）。ASCII と BMP の普通の文字（日本語の大半）では両者は一致する。
   - **必須**: JS の文字列の長さを位置に足す・位置と比べるときは `nem.charCount(text)`（§3.1）で数える。同梱の `markdown.js` はそうしている（2026-11-29 に直した）。
@@ -463,6 +463,20 @@ nem.addHook("c-mode-hook", "my-c", function (name) { nem.setOption("c-basic-offs
 nem.setFace("keyword", {fg: "#ff0000", bold: true});
 ```
 
+#### `nem.setModeSyntax(mode: string, syntax: object): void`
+（2026-11-30 に追加。根拠: Scripting.swift `setModeSyntax`、Highlight.swift `setModeSyntax`）
+
+在るメジャーモード（コアが宣言したモードを含む）の**色付けの規則だけ**を丸ごと置き換える。キー・親・フック・設定の既定は変えない。色付け済みのバッファは塗り直す。`syntax` の形は `defineMajorMode` の `syntax`（§3.4）と同じ。同梱の `project-types.js`（compilation-mode）と `grep.js`（grep-mode）が使う。
+
+- 誤り（例外・**必須**）。どれも何も変えない: モードが無い → `setModeSyntax: <モード>: モードがありません: <モード>`／`syntax` がオブジェクトでない → `setModeSyntax: <モード>: syntax はオブジェクト`／中身の誤り → `setModeSyntax: <モード>: <defineMajorMode の syntax の誤りの文言>`。
+
+#### `nem.setSurvivalCard(card: object): void`
+（2026-11-30 に追加。根拠: Scripting.swift `setSurvivalCard`、SurvivalCard.swift）
+
+操作一覧（`help-with-tutorial`・`<f1> t`）の中身を丸ごと置き換える。形: `{title?: string, intro?: string, sections: [{title: string, items: [[コマンド名, 説明], …]}], preferredKeys?: {コマンド名: [キー, …]}}`。`title` を省くと `nem Survival Card`、`intro` を省くと 2 行目を出さない。コマンドが登録されていなくても受ける（一覧では `（なし）` になる）。
+
+- 誤り（例外・**必須**）。どれも前の一覧を変えない: `title は文字列`・`intro は文字列`・`sections は [{title, items}] の配列`・`区分には title（文字列）が要ります`・`<区分>: items の各項目は [コマンド, 説明]（文字列 2 つ）`・`preferredKeys はオブジェクト（コマンド → キーの配列）`・`preferredKeys の値はキー（文字列）の配列: <コマンド>`（それぞれ前に `setSurvivalCard: ` が付く）。
+
 ---
 
 ### 3.7 プロジェクト・ファイル（AD-5 界面 8）
@@ -553,7 +567,7 @@ if (nem.platform === "mac") nem.defineProjectType({name: "xcode", markers: ["*.x
 
 ---
 
-## 4. 関数の一覧（35 個と `platform`）
+## 4. 関数の一覧（37 個と `platform`）
 
 | 関数 | 戻り値 | 誤りの出し方 | 節 |
 |---|---|---|---|
@@ -585,6 +599,8 @@ if (nem.platform === "mac") nem.defineProjectType({name: "xcode", markers: ["*.x
 | `addHook(hook, id, fn)` | – | なし | 3.5 |
 | `removeHook(hook, id)` | – | なし | 3.5 |
 | `setFace(name, spec)` | – | 例外 | 3.6 |
+| `setModeSyntax(mode, syntax)` | – | 例外 | 3.6 |
+| `setSurvivalCard(card)` | – | 例外 | 3.6 |
 | `defineProjectType(spec)` | – | 例外 | 3.7 |
 | `fileExists(path)` | boolean | なし | 3.7 |
 | `readFile(path)` | string \| null | 黙って（null） | 3.7 |
@@ -608,7 +624,7 @@ if (nem.platform === "mac") nem.defineProjectType({name: "xcode", markers: ["*.x
 2. コアの設定項目の既定値
 3. `~/.nem/custom.json`（customize が書く。宣言前の項目の値も保持・§3.3）
 4. **同梱の JS**: 同梱の `modes` ディレクトリの `*.js` を**ファイル名の順**（バイトの順）に 1 つずつ評価する。いまは
-   `ai-presets.js` → `c-family.js` → `grep.js` → `markdown.js` → `project-types.js`
+   `ai-presets.js` → `c-family.js` → `grep.js` → `markdown.js` → `project-types.js` → `survival-card.js`
    - 1 つのファイルの誤りで後のファイルを止めない。誤りは `init.js` の後でまとめてエコーに出す（§2.2）。
 5. **`~/.nem/init.js`**（利用者の手書き。無ければ何もしない）。同梱の定義の後なので、同じ名前のモード・コマンド・組・種類・キーを上書きできる。
 6. その後で外からの口（ソケット）を開き、コマンドラインのファイルを開く（init.js の `find-file-hook` が効く）。
@@ -631,7 +647,7 @@ if (nem.platform === "mac") nem.defineProjectType({name: "xcode", markers: ["*.x
 - `path` は `~` と作業のバッファのディレクトリからの相対を解く。無ければ誤り `"ファイルがありません: <パス>"`。
 - 評価の前に**すべてのタイマーを止める**（§3.8）。
 - 誤りがあればコマンドの誤り `JS error（N 行目）: …`（§2.2）。成功ならエコーに `Loaded <~ で縮めたパス>`、戻り値 `"ok"`。
-- **同じファイルを 2 度読むとき（必須の注意）**: classic script を同じ realm で評価し直すため、トップレベルの `const`/`let`/`class` の宣言は 2 度目に `SyntaxError`（JavaScriptCore: `Can't create duplicate variable: 'x'`）になり、**ファイル全体が評価されない**。読み直す前提のファイルは、全体を即時関数 `(function () { … })()` で包む（同梱の 5 つのファイルの書き方・§8.4）か、トップレベルで `var`・`function` だけを使うか、`nem.defineCommand(…)` の呼び出しだけにする（hanoi の書き方）。nem.win のエンジンも同じ意味になる（V8・QuickJS も同じ `SyntaxError`）。
+- **同じファイルを 2 度読むとき（必須の注意）**: classic script を同じ realm で評価し直すため、トップレベルの `const`/`let`/`class` の宣言は 2 度目に `SyntaxError`（JavaScriptCore: `Can't create duplicate variable: 'x'`）になり、**ファイル全体が評価されない**。読み直す前提のファイルは、全体を即時関数 `(function () { … })()` で包む（同梱の 6 つのファイルの書き方・§8.4）か、トップレベルで `var`・`function` だけを使うか、`nem.defineCommand(…)` の呼び出しだけにする（hanoi の書き方）。nem.win のエンジンも同じ意味になる（V8・QuickJS も同じ `SyntaxError`）。
 - **必須**: 同梱のファイルは `load-file` で何度読み直しても誤りにならない（2026-11-29 に直した。selftest「bundled files load twice with load-file」）。
 
 ### `eval-expression {code}`
@@ -650,10 +666,11 @@ if (nem.platform === "mac") nem.defineProjectType({name: "xcode", markers: ["*.x
 
 （根拠: Resources/modes/*.js、docs/spec/generated/modes.md・commands.md）
 
-nem.win は**この 5 つのファイルを書き換えずに読み込める**ことを目標にする（**必須**）。どのファイルも全体を即時関数で包み、OS ごとに違う中身は `nem.platform`（§3.10）で分けている（mac の枝の中身は分ける前と同じ）。
+nem.win は**この 6 つのファイルを書き換えずに読み込める**ことを目標にする（**必須**）。どのファイルも全体を即時関数で包み、OS ごとに違う中身は `nem.platform`（§3.10）で分けている（mac の枝の中身は分ける前と同じ）。
 
 ### 7.1 `ai-presets.js`
 - `nem.defineAIPreset({name: "default", …})` — `M-x ai` の既定の組。ツール 24 個: `create-file`・`find-file`・`save-buffer`・`write-file`・`switch-to-buffer`・`buffer-info`・`buffer-list`・`buffer-lines`・`search-lines`・`grep`・`apply-patch`・`replace-text`・`insert`・`erase-buffer`・`goto-line`・`shell-command`・`cd`・`pwd`・`load-file`・`eval-expression`・`sleep-for`・`describe-command`・`call-command`・`current-message`。
+- 設定項目 `llm-instructions`（string・組 `ai`。`M-x llm` の system）と `llm-default-models`（object・組 `ai`。提供元 → 既定モデル）を `nem.defineOption` で宣言する（2026-11-30。ai.md §1.1・§4.1）。
 - `system` は関数で、`ctx.cwd` を埋め込んだ英語の指示（JS の API の説明・`setBufferText` で描くこと・`apply-patch` の書き方・確かめ方）を返す。
 - OS の名前は `nem.platform` で出し分ける: mac は「Emacs-like text editor for macOS」「(JavaScriptCore, NOT Node.js…」、win は「…for Windows」「(an embedded engine, NOT Node.js…」（2026-11-29 に直した）。
 - コマンド `siri`（AD-5 の派生）: `nem.call("llm", {provider: "apple"})` を返すだけ。doc「領域を端末内の AI（Apple Intelligence）に渡し、応答で置き換える。llm {provider: "apple"} と同じ」。引数は JS のコマンドの決まりどおり `args:object=null`（2026-11-30 に Swift から移した）。
@@ -671,6 +688,8 @@ nem.win は**この 5 つのファイルを書き換えずに読み込める**�
 - nem.win での条件: `list-options` が `{name, type, value, default, doc, scope, group}` を返すこと。
 - 機械出力（`generated/options.md`・`registry.json`）の `grep-command` の既定値は、コアの宣言のまま（`nem-spec` はコアが宣言した項目をコアの宣言で出す。rg の有無で出力が変わらないように）。
 
+- ファイルの後半の別の即時関数で `nem.setModeSyntax("grep-mode", …)`（features.md の grep の節。2026-11-30）。
+
 ### 7.4 `markdown.js`
 - グローバルに出すもの: `mdToHtml`（Markdown → HTML の本文）だけ。ほかの関数・定数（`mdSyntax`・`mdInline`・`mdPage` など）は即時関数の中だけ（2026-11-29 から）
 - コマンド: `markdown-enter`・`markdown-toggle-checkbox`・`markdown-insert-bold`・`markdown-insert-italic`・`markdown-insert-code`・`markdown-insert-strike`・`markdown-insert-link`・`markdown-next-heading`・`markdown-previous-heading`
@@ -685,10 +704,15 @@ nem.win は**この 5 つのファイルを書き換えずに読み込める**�
 - 頼っている性質: `command` の関数が根のパス（`/` を足して下のファイル名をつなぐ）を受けること、`readFile` が無いファイルで `null` を返すこと（`|| "{}"`）。
 - nem.win での条件: `root + "/package.json"` を `readFile`・`fileExists` が受けること（§3.7）。
 
-### 7.6 同じファイルを nem.win で読むための API の条件（まとめ・必須）
+- 別の即時関数で、設定項目 `compilation-error-regexp` の宣言と `nem.setModeSyntax("compilation-mode", …)`（features.md の compile の節。2026-11-30）。
+
+### 7.6 `survival-card.js`
+- `nem.setSurvivalCard` を 1 回（15 区分。2026-11-30 に Swift から移した）。2 行目の「Option」は `nem.platform === "win"` で「Alt」にする。
+
+### 7.7 同じファイルを nem.win で読むための API の条件（まとめ・必須）
 
 1. §1 の実行環境（1 つの realm・classic script・後読みを含む正規表現・async/await・マイクロタスクを呼び出しごとに流す）。
-2. §3 の 35 個の関数と `nem.platform` が同じ名前・同じ引数の形・同じ誤りの出し方で在ること。`ne` が `nem` の別名であること。
+2. §3 の 37 個の関数と `nem.platform` が同じ名前・同じ引数の形・同じ誤りの出し方で在ること。`ne` が `nem` の別名であること。
 3. 同梱のファイルが参照するコマンドとその引数・戻り値の形: `list-options`（`{name, type, value, default, doc, scope, group}` の配列）・`newline`・`indent-for-tab-command`・`previous-line`・`delete-region {start, end}`・`region`（→ `null` か `{active, start, end, text}`）・`preview-buffer`、および組の `tools` の 24 個。
 4. 同梱のファイルが参照する設定項目: `tab-width`・`indent-tabs-mode`・`grep-command`・`ai-preset`（宣言はコア）。
 5. モードの親 `prog-mode`・`text-mode`・`fundamental-mode` がコアで先に登録されていること。
@@ -790,7 +814,7 @@ nem.addHook("conf-mode-hook", "my-conf", function () { nem.setOption("tab-width"
 
 1. ~~**位置の単位の食い違い**~~（2026-11-29 に直した）: `nem.charCount`（§3.1）を足し、`markdown.js` は JS の文字列の長さを書記素に直してから位置と比べる・足す。
 2. ~~**未処理の Promise の失敗が見えない**~~（2026-11-29 に直した）: コマンド・タイマーが返した Promise の、戻った後の失敗もエコーに `JS error（async）: …` と出す（§2.2）。**残り**: 返していない Promise の失敗は今も出ない（JavaScriptCore の公開の API に未処理の reject の知らせが無い）。
-3. ~~**同じファイルの `load-file` 2 回目が失敗する**~~（2026-11-29 に直した）: 同梱の 5 つのファイルを即時関数で包んだ。init.js から使う名前は `globalThis` に出す（`cSyntax`・`cIndent`・`withKeywords`・`mdToHtml`。ほかの `md*`・`cIndentOf`・`cCode` はグローバルでなくなった）。
+3. ~~**同じファイルの `load-file` 2 回目が失敗する**~~（2026-11-29 に直した）: 同梱の（当時の）5 つのファイルを即時関数で包んだ。init.js から使う名前は `globalThis` に出す（`cSyntax`・`cIndent`・`withKeywords`・`mdToHtml`。ほかの `md*`・`cIndentOf`・`cCode` はグローバルでなくなった）。
 4. ~~**`init.js` の誤りの出し方**~~（2026-11-29 に直した）: `init.js` の誤りも、同梱の誤り・捨てた設定の値と一緒に 1 つの文言にまとめて出す（§2.2・§5）。
 5. **`nem.insert` の副作用**（そのまま）: 対話の経路（`self-insert-command` を `run`）を通るため、electric・auto-fill が効き、前置きの途中なら 1 文字がキーとして解釈され、読み取り専用の誤りが例外にならない。`nem.call("insert")` と意味が違う。拡張の作者には分かりにくい。
 6. ~~**`setFace`**~~（2026-11-29 に直した）: `bg` も `fg` と同じ検査で例外、`strike` を受ける、文言とコメントに `"@名前"` を書いた（§3.6）。

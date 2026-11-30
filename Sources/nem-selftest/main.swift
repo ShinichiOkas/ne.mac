@@ -401,6 +401,19 @@ do {
 }
 
 // クラウド 4 社: キー無し → 未設定の案内、偽のキー → 各社の認証エラーが返る（宛先・ヘッダの確かめ）
+// 既定のモデルと M-x llm の指示は同梱の JS が宣言する（AD-5）。提供元を呼ぶ検査より前に用意する
+let llmEditor = Editor()
+let llmJS = Scripting(editor: llmEditor)
+if let d = Scripting.bundledModesDirectory { llmJS.loadDirectory(d) }
+Assistant.install(on: llmEditor)
+check(LLMProvider.ollama.defaultModel == "gemma4:31b-cloud" && LLMProvider.apple.defaultModel == "system", "default models come from llm-default-models (JS)")
+check(llmEditor.option("llm-instructions").stringValue?.contains("置き換える本文だけ") == true, "llm-instructions declared by ai-presets.js")
+do {
+    let bare = Editor(); Assistant.install(on: bare)   // JS が無ければ既定のモデルは空
+    check(LLMProvider.anthropic.defaultModel == "", "no default model without JS")
+    Assistant.install(on: llmEditor)
+}
+
 for p in [LLMProvider.anthropic, .openai, .gemini, .grok] {
     for k in p.envKeys { unsetenv(k) }
     if LLMSettings.apiKey(for: p) == nil {
@@ -444,8 +457,17 @@ do {
     }
 }
 
+if ollamaChatModel != nil {
+    var r: Result<String, Error>?
+    LLMClient.complete(provider: .ollama, model: LLMProvider.ollama.defaultModel,
+                       system: "Answer with only the number.", prompt: "3+4=") { r = $0 }
+    wait { r != nil }
+    let out: String = { switch r { case .success(let s)?: return s; case .failure(let e)?: return "ERR \(e)"; default: return "timeout" } }()
+    print("  ollama 既定 gemma4:31b-cloud \"3+4=\" → \"\(out.prefix(80))\"")
+    check(out.contains("7"), "ollama default model responds")
+}
+
 // Ollama の既定モデル（師匠の指定）で実際に応答する
-check(LLMProvider.ollama.defaultModel == "gemma4:31b-cloud", "ollama default model")
 if ollamaChatModel != nil {
     var r: Result<String, Error>?
     LLMClient.complete(provider: .ollama, model: LLMProvider.ollama.defaultModel,
@@ -793,6 +815,36 @@ do {
     try? FileManager.default.removeItem(atPath: dir)
 }
 
+// MARK: 出力の読み方と操作一覧の宣言は同梱の JS（AD-5・2026-11-30）
+do {
+    let e = Editor()
+    check(e.errorLineRegex == nil, "no error-line rule without bundled JS")
+    let js = Scripting(editor: e)
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    func faces(_ mode: String, _ text: String) -> (Int, Int) -> UInt32 {
+        let b = e.createBuffer("*\(mode)-colors*")
+        b.setText(text)
+        try! e.setMajorMode(b, mode)
+        e.fontify(b, through: 100)
+        return { line, col in b.styles[b.lineStart(line) + col] }
+    }
+    let c = faces("compilation-mode", "Compilation started at now\na.c:3:5: Error: bad\nWARNING here\nCompilation exited abnormally with code 1\n")
+    check(c(0, 0) == Faces.id("comment") && c(1, 0) == Faces.id("error-location") && c(1, 9) == Faces.id("error")
+          && c(2, 0) == Faces.id("warning") && c(3, 0) == Faces.id("error"), "compilation-mode colors from JS (case-insensitive)")
+    let g = faces("grep-mode", "Grep started\n./a.c:12:int x;\n")
+    check(g(0, 0) == Faces.id("comment") && g(1, 0) == Faces.id("error-location") && g(1, 6) == Faces.id("number")
+          && g(1, 9) == 0, "grep-mode colors from JS")
+    // エラーの行の読み方は利用者が差し替えられる。読めない正規表現は「エラーの行は無い」
+    try! e.setOption("compilation-error-regexp", .string("^at (\\S+) line (\\d+)"))
+    check(e.errorLineRegex?.pattern == "^at (\\S+) line (\\d+)", "compilation-error-regexp is user-replaceable")
+    try! e.setOption("compilation-error-regexp", .string("("))
+    check(e.errorLineRegex == nil, "unreadable error regexp means no error lines")
+    check(js.evaluate("nem.setModeSyntax('no-such-mode', {})").contains("モードがありません"), "setModeSyntax unknown mode")
+    check(js.evaluate("nem.setModeSyntax('grep-mode', {patterns: [{match: '('}]})").contains("正規表現が読めません"), "setModeSyntax bad regexp")
+    check(js.evaluate("nem.setSurvivalCard({sections: [{title: 'x', items: [['a']]}]})").contains("[コマンド, 説明]"), "setSurvivalCard bad item")
+    check(!e.survivalCard.sections.isEmpty && e.survivalCard.sections.count == 15, "failed setSurvivalCard keeps the previous card")
+}
+
 // MARK: 色付け（AD-5 の界面 3）
 do {
     let e = Editor()
@@ -1019,14 +1071,18 @@ do {
     } else { check(false, "apropos-command") }
     e.feedKeys("<f1> b")
     check(e.buffer(named: "*Help*")?.string.contains("C-x r j") ?? false, "describe-bindings")
+    // 一覧の中身は同梱の survival-card.js が宣言する（AD-5）。JS が無ければ空の一覧
+    e.feedKeys("<f1> t")
+    check(e.currentBuffer.string.contains("一覧が宣言されていません"), "card is empty without bundled JS")
+    let cardJS = Scripting(editor: e)   // siri などの派生と一覧の中身はアプリと同じく同梱の JS が足す
+    if let d = Scripting.bundledModesDirectory { cardJS.loadDirectory(d) }
+    check(cardJS.loadErrors.isEmpty, "bundled JS loads (\(cardJS.loadErrors))")
     e.feedKeys("<f1> t")
     let card = e.currentBuffer.string
     check(e.currentBuffer.name == "*nem Survival Card*" && card.contains("C-x C-f") && card.contains("M-%") && card.contains("■ ビルド"),
           "<f1> t shows nem survival card")
     Assistant.install(on: e)   // AI のコマンド（llm-select-provider など）はアプリと同じく NemAssist が足す
-    let cardJS = Scripting(editor: e)   // siri などの派生はアプリと同じく同梱の JS が足す
-    if let d = Scripting.bundledModesDirectory { cardJS.loadDirectory(d) }
-    let missing = Editor.survivalCard.flatMap { $0.1.map(\.0) }.filter { e.commands[$0]?.implemented != true }
+    let missing = e.survivalCard.sections.flatMap { $0.1.map(\.0) }.filter { e.commands[$0]?.implemented != true }
     check(missing.isEmpty, "every card command exists (\(missing))")
     check(card.contains("C-x (") && card.contains("<f1> k") && card.contains("C-SPC") && card.contains("  TAB ")
           && card.contains("M-p / <up>") && !card.contains("M-x minibuffer-complete"), "keys come from bindings (incl. minibuffer)")
@@ -2013,6 +2069,7 @@ do {
 do {
     let e = Editor()
     let js = Scripting(editor: e)
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }   // 結果の行の読み方（compilation-error-regexp）は同梱の JS
     let root = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-grep-\(getpid())") as NSString).standardizingPath
     let fm = FileManager.default
     try? fm.createDirectory(atPath: root + "/src", withIntermediateDirectories: true)
@@ -2259,6 +2316,8 @@ do {
 do {
     // 1. apply-patch: 塊の中の「--- x」「+++ x」は中身（-- で始まる行を消す・++ で始まる行を足す）。ファイルの見出しは塊の外でだけ飛ばす
     let e = Editor()
+    let fixJS = Scripting(editor: e)   // grep の結果の行の読み方は同梱の JS
+    if let d = Scripting.bundledModesDirectory { fixJS.loadDirectory(d) }
     let b = e.currentBuffer
     b.setText("select 1;\n-- old comment\nselect 2;\n")
     _ = try? e.call("apply-patch", ["patch": "--- a/q.sql\n+++ b/q.sql\n@@ -1,3 +1,3 @@\n select 1;\n--- old comment\n+++ new line\n select 2;\n"])

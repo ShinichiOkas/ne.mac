@@ -334,6 +334,39 @@ public final class Scripting {
             e.addHook(name, id: id) { [unowned self] _, b in _ = try self.callJS(f, [b.name]) }
         } as @convention(block) (String, String, JSValue) -> Void)
         fn("removeHook", { (name: String, id: String) in e.removeHook(name, id: id) } as @convention(block) (String, String) -> Void)
+        // 在るモード（コアのモードを含む）の色付けの規則だけを置き換える。形は defineMajorMode の syntax と同じ
+        fn("setModeSyntax", { (name: String, spec: JSValue) in
+            guard let syn = spec.toDictionary() as? [String: Any] else { throwJS("setModeSyntax: \(name): syntax はオブジェクト"); return }
+            do { try e.setModeSyntax(name, try SyntaxRules(json: syn)) }
+            catch let err as EditorError { throwJS("setModeSyntax: \(name): \(err.message)") } catch {}
+        } as @convention(block) (String, JSValue) -> Void)
+        // 操作一覧（<f1> t）の中身を宣言する（置き換え）。{title, intro, sections: [{title, items: [[コマンド, 説明]]}], preferredKeys: {コマンド: [キー]}}
+        fn("setSurvivalCard", { (spec: JSValue) in
+            let o = spec.toDictionary() ?? [:]
+            var card = Editor.SurvivalCard()
+            if let t = o["title"] { guard let t = t as? String else { throwJS("setSurvivalCard: title は文字列"); return }; card.title = t }
+            if let t = o["intro"] { guard let t = t as? String else { throwJS("setSurvivalCard: intro は文字列"); return }; card.intro = t }
+            guard let secs = o["sections"] as? [[String: Any]] else { throwJS("setSurvivalCard: sections は [{title, items}] の配列"); return }
+            for sec in secs {
+                guard let title = sec["title"] as? String else { throwJS("setSurvivalCard: 区分には title（文字列）が要ります"); return }
+                var items: [(String, String)] = []
+                for it in (sec["items"] as? [Any]) ?? [] {
+                    guard let pair = it as? [Any], pair.count == 2, let c = pair[0] as? String, let d = pair[1] as? String else {
+                        throwJS("setSurvivalCard: \(title): items の各項目は [コマンド, 説明]（文字列 2 つ）"); return
+                    }
+                    items.append((c, d))
+                }
+                card.sections.append((title, items))
+            }
+            if let pk = o["preferredKeys"] {
+                guard let d = pk as? [String: Any] else { throwJS("setSurvivalCard: preferredKeys はオブジェクト（コマンド → キーの配列）"); return }
+                for (c, v) in d {
+                    guard let keys = v as? [String] else { throwJS("setSurvivalCard: preferredKeys の値はキー（文字列）の配列: \(c)"); return }
+                    card.preferredKeys[c] = keys
+                }
+            }
+            e.survivalCard = card
+        } as @convention(block) (JSValue) -> Void)
         // 顔。fg・bg は同じ検査（0〜255・"#rrggbb"・"@名前"）、真偽の鍵は bold・italic・underline・strike
         fn("setFace", { (name: String, spec: JSValue) in
             let o = spec.toDictionary() ?? [:]

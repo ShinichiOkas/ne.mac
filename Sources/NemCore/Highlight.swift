@@ -141,6 +141,14 @@ extension Editor {
         for b in buffers { b.fontValidLines = 0; b.fontChangedFrom = nil; b.fontStates = [0] }
     }
 
+    /// 在るメジャーモードの色付けの規則だけを置き換える（キー・フックなどは変えない。色付け済みのバッファは付け直す）。
+    /// コアのモード（compilation-mode・grep-mode など）の規則を同梱の JS が宣言するための口（AD-5・nem.setModeSyntax）
+    public func setModeSyntax(_ name: String, _ rules: SyntaxRules) throws {
+        guard let m = majorModes[name] else { throw EditorError("モードがありません: \(name)") }
+        m.syntax = rules
+        for b in buffers { b.fontValidLines = 0; b.fontChangedFrom = nil; b.fontStates = [0] }
+    }
+
     /// モードの色付けの規則（子から親へたどって最初のもの）
     func syntax(of b: Buffer) -> SyntaxRules? {
         modeChain(b.majorMode).reversed().lazy.compactMap(\.syntax).first

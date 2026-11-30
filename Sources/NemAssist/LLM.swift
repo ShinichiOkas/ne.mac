@@ -6,18 +6,9 @@ import NemCore
 public enum LLMProvider: String, CaseIterable {
     case apple, ollama, anthropic, openai, gemini, grok
 
-    /// 既定のモデル。`M-x llm-set-model` で変えられる。
-    /// ⚠ openai・gemini・grok の既定は API キーで実測していない（変わりやすいので M-x llm-list-models で確かめる）
-    public var defaultModel: String {
-        switch self {
-        case .apple: return "system"
-        case .ollama: return "gemma4:31b-cloud"   // 師匠の指定（2026-11-28）
-        case .anthropic: return "claude-opus-5-5"
-        case .openai: return "gpt-5"
-        case .gemini: return "gemini-2.5-pro"
-        case .grok: return "grok-4"
-        }
-    }
+    /// 既定のモデル。AD-5（モデルの使い分けは JS）により、同梱の ai-presets.js が設定項目 `llm-default-models`
+    /// （提供元 → モデル）で宣言する。宣言が無い・載っていなければ空（ollama は最初のモデル）。`M-x llm-set-model` で変えられる。
+    public var defaultModel: String { LLMSettings.defaultModelLookup?(rawValue) ?? "" }
 
     /// API キーの環境変数（キーチェーンに無いときに使う）
     public var envKeys: [String] {
@@ -41,6 +32,8 @@ public struct LLMError: Error, CustomStringConvertible {
 /// 設定（UserDefaults）と API キー（キーチェーン）
 public enum LLMSettings {
     static let defaults = UserDefaults.standard
+    /// 提供元の名前 → 既定のモデル（Assistant.install がエディタの設定項目 llm-default-models から引く口を入れる）
+    public static var defaultModelLookup: ((String) -> String?)?
     static let keychainService = "app.nem.mac.llm"
 
     public static var provider: LLMProvider {
@@ -120,7 +113,7 @@ public enum LLMClient {
                                 _ done: @escaping (Result<String, Error>) -> Void) {
         let finish: (Result<String, Error>) -> Void = { r in DispatchQueue.main.async { done(r) } }
         if p == .apple {
-            Assistant.respond(prompt, done)
+            Assistant.respond(prompt, instructions: system, done)
             return
         }
         let model = model ?? LLMSettings.model(for: p)
@@ -285,12 +278,18 @@ extension Assistant {
     /// エディタに LLM の口と設定コマンドを入れる
     public static func install(on editor: Editor) {
         installAgent(on: editor)
+        LLMSettings.defaultModelLookup = { [weak editor] name in
+            guard case .object(let o)? = editor?.option("llm-default-models") else { return nil }
+            return o[name]?.stringValue
+        }
         editor.assistantHandler = { name, prompt, done in
             if let n = name, LLMProvider(rawValue: n) == nil {
                 done(.failure(EditorError("知らない提供元"))); return
             }
             let p = name.flatMap(LLMProvider.init(rawValue:)) ?? LLMSettings.provider
-            LLMClient.complete(provider: p, system: instructions, prompt: prompt, done)
+            // AD-5（プロンプトの雛形は JS）: 指示は同梱の ai-presets.js が設定項目 llm-instructions で宣言する
+            let system = editor.option("llm-instructions").stringValue ?? ""
+            LLMClient.complete(provider: p, system: system, prompt: prompt, done)
         }
         editor.assistantLabel = { name in
             guard let n = name else { return label(LLMSettings.provider) }

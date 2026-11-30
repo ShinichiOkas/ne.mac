@@ -16,3 +16,14 @@
     }
   }
 })();
+
+// *grep* の色付け（AD-5: 出力の読み方は JS）。場所へ飛ぶのは compilation-error-regexp（project-types.js）
+(function () {
+  nem.setModeSyntax("grep-mode", {
+    numbers: false,
+    patterns: [
+      {match: "^([^\\s:][^:\\n]*?):(\\d+):", faces: {1: "error-location", 2: "number"}},
+      {match: "^Grep (started|finished).*", face: "comment"},
+    ],
+  });
+})();

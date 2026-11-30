@@ -35,9 +35,15 @@ final class CompilationRun {
 extension Editor {
     static let compilationBufferName = "*compilation*"
 
-    /// エラーの行（ファイル:行:桁: …）。ほとんどのコンパイラ（swiftc・clang・gcc・rustc・tsc・go）に共通
-    static let errorLine = try! NSRegularExpression(
-        pattern: "^(?:\\s*-->\\s*)?([^\\s:][^:\\n]*?):(\\d+)(?::(\\d+))?(?::|\\s|$)", options: [.anchorsMatchLines])
+    /// エラーの行を読む正規表現。AD-5（出力の読み方は JS）により、同梱の project-types.js が設定項目
+    /// `compilation-error-regexp` で宣言する（組 1 ファイル・2 行・3 桁〈任意〉）。宣言が無い・空・読めなければ nil（エラーの行は無い）
+    public var errorLineRegex: NSRegularExpression? {
+        guard let p = option("compilation-error-regexp").stringValue, !p.isEmpty else { return nil }
+        if let c = errorLineCache, c.pattern == p { return c.regex }
+        let re = try? NSRegularExpression(pattern: p, options: [.anchorsMatchLines])
+        errorLineCache = (p, re)
+        return re
+    }
 
     // MARK: - プロジェクト
 
@@ -177,7 +183,7 @@ extension Editor {
     func compilationError(in b: Buffer, line: Int) -> CompileError? {
         let t = b.lineText(line)
         let ns = t as NSString
-        guard let m = Editor.errorLine.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        guard let re = errorLineRegex, let m = re.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)) else { return nil }
         let f = ns.substring(with: m.range(at: 1))
         let path = f.hasPrefix("/") ? f : (b.defaultDirectory as NSString).appendingPathComponent(f)
         var isDir: ObjCBool = false
@@ -230,12 +236,8 @@ extension Editor {
     func registerCompileCommands() {
         let mode = MajorMode(name: "compilation-mode", lighter: "Compilation", doc: "M-x compile の出力。RET・C-c C-c でエラーの場所へ、g で再実行、C-c C-k で止める",
                              parent: "special-mode")
+        // 色付けの規則は同梱の project-types.js が nem.setModeSyntax で宣言する（AD-5）
         var syn = SyntaxRules(); syn.numbers = false
-        syn.patterns = [(Editor.errorLine, 1, "error-location"),
-                        (try! NSRegularExpression(pattern: "\\b(error|fatal error)\\b", options: [.caseInsensitive]), 0, "error"),
-                        (try! NSRegularExpression(pattern: "\\bwarning\\b", options: [.caseInsensitive]), 0, "warning"),
-                        (try! NSRegularExpression(pattern: "^Compilation (finished|started).*", options: [.anchorsMatchLines]), 0, "comment"),
-                        (try! NSRegularExpression(pattern: "^Compilation exited abnormally.*", options: [.anchorsMatchLines]), 0, "error")]
         mode.syntax = syn
         for (k, c) in [("RET", "compile-goto-error"), ("C-c C-c", "compile-goto-error"),
                        ("C-c C-k", "kill-compilation"), ("n", "compilation-next-error"), ("p", "compilation-previous-error")] {
