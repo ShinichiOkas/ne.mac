@@ -861,6 +861,28 @@ do {
     check(e.errorLineRegex?.pattern == "^at (\\S+) line (\\d+)", "compilation-error-regexp is user-replaceable")
     try! e.setOption("compilation-error-regexp", .string("("))
     check(e.errorLineRegex == nil, "unreadable error regexp means no error lines")
+    // grep と compile は受ける側の設定が別: 片方を変えても他方は変わらない
+    let dir = NSTemporaryDirectory() + "nem-grep-rule-\(getpid())"
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    try? "int x;\n// TODO: fix\n".write(toFile: dir + "/a.c", atomically: true, encoding: .utf8)
+    func grepTodo() -> String {
+        let r = try? e.call("grep", ["pattern": "TODO", "directory": .string(dir), "command": .string("grep -rn TODO .")])
+        return r?.stringValue ?? "?"
+    }
+    check(grepTodo().contains("./a.c:2:// TODO: fix"), "grep unaffected by compilation-error-regexp (\(grepTodo()))")
+    try! e.setOption("grep-result-regexp", .string("^NOTHING (x) (\\d+)"))
+    check(grepTodo() == "（見つかりません）", "grep follows grep-result-regexp (\(grepTodo()))")
+    try! e.setOption("grep-result-regexp", .string("^\\./([^:]+):(\\d+):"))
+    check(grepTodo().contains("./a.c:2:"), "grep-result-regexp is user-replaceable")
+    try! e.setOption("compilation-error-regexp", .string("^at (\\S+) line (\\d+)"))
+    check(e.errorLineRegex?.pattern == "^at (\\S+) line (\\d+)" && e.grepLineRegex?.pattern == "^\\./([^:]+):(\\d+):",
+          "the two rules are independent")
+    // 組が足りない・当たらない正規表現でも落ちない
+    for (pattern, hit) in [("^\\./([^:]+):(\\d+):", true), ("^\\./([^:]+):", false), ("TODO", false), ("^(x)?\\./[^:]+:(\\d+):", false)] {
+        try! e.setOption("grep-result-regexp", .string(pattern))
+        check(grepTodo().contains("./a.c:2:") == hit, "regexp with missing groups does not crash: \(pattern)")
+    }
+    try? FileManager.default.removeItem(atPath: dir)
     check(js.evaluate("nem.setModeSyntax('no-such-mode', {})").contains("モードがありません"), "setModeSyntax unknown mode")
     check(js.evaluate("nem.setModeSyntax('grep-mode', {patterns: [{match: '('}]})").contains("正規表現が読めません"), "setModeSyntax bad regexp")
     check(js.evaluate("nem.setSurvivalCard({sections: [{title: 'x', items: [['a']]}]})").contains("[コマンド, 説明]"), "setSurvivalCard bad item")

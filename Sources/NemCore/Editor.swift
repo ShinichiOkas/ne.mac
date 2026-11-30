@@ -89,8 +89,8 @@ public final class Editor {
     /// ファイル名からモードを選ぶ規則（登録順。後のものが先に効く）
     /// 操作一覧（<f1> t）の中身（survival-card.js が宣言する）
     public var survivalCard = SurvivalCard()
-    /// compilation-error-regexp を読んだ正規表現（文字列が変わったら作り直す）
-    var errorLineCache: (pattern: String, regex: NSRegularExpression?)?
+    /// 出力の行を読む設定（compilation-error-regexp・grep-result-regexp）を正規表現にしたもの（文字列が変わったら作り直す）
+    var outputLineCache: [String: (pattern: String, regex: NSRegularExpression?)] = [:]
     public var autoModeRules: [(pattern: String, mode: String)] { autoModes.map { ($0.pattern.pattern, $0.mode) } }
     /// 登録済みのフックの名前と、付いている関数の id
     public var hookTable: [String: [String]] { hooks.mapValues { $0.map(\.id) } }

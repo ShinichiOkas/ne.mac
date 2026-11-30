@@ -688,7 +688,7 @@ nem.win は**この 6 つのファイルを書き換えずに読み込める**�
 - nem.win での条件: `list-options` が `{name, type, value, default, doc, scope, group}` を返すこと。
 - 機械出力（`generated/options.md`・`registry.json`）の `grep-command` の既定値は、コアの宣言のまま（`nem-spec` はコアが宣言した項目をコアの宣言で出す。rg の有無で出力が変わらないように）。
 
-- ファイルの後半の別の即時関数で `nem.setModeSyntax("grep-mode", …)`（features.md の grep の節。2026-11-30）。
+- ファイルの後半の別の即時関数で、設定項目 `grep-result-regexp` の宣言と `nem.setModeSyntax("grep-mode", …)`（features.md の grep の節。2026-11-30）。
 
 ### 7.4 `markdown.js`
 - グローバルに出すもの: `mdToHtml`（Markdown → HTML の本文）だけ。ほかの関数・定数（`mdSyntax`・`mdInline`・`mdPage` など）は即時関数の中だけ（2026-11-29 から）

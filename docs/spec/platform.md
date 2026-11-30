@@ -60,7 +60,7 @@
 | W-9 | 同梱の JS（`Resources/modes/*.js`）を nem.win へどう取り込むか（仕様の一部・必須。README「仕様の範囲」） | nem.win のリポジトリに nem.mac の `Resources/modes/` を git の submodule（または subtree）で取り込み、手で写さない。nem.win の CI で「同梱の JS が nem.mac の版と同じ」を確かめる。OS で違う中身は `nem.platform` の分岐として nem.mac 側のファイルに足す |
 | W-10 | パスの正規化と外へ出す表記（戻り値・JSON・台本の `{tmp}`・バッファ名・`*grep*` の行） | 中では OS の表記で持ち、外へ出すときも OS の表記（Windows は `\`・ドライブ文字は大文字）。台本の実行器だけが比べる前に `/` へ揃える。`~` の縮めはどちらも `~/`＋残りを OS の区切りで |
 | W-11 | Windows のシェル・引用・出力の文字コード（M-!・M-|・compile・grep・`M-! … &`・端末を 1 つの方針に） | 端末は対話のシェル `pwsh.exe`（無ければ `powershell.exe`→`%ComSpec%`）。それ以外（M-!・M-|・compile・grep・`&`）はすべて `cmd.exe /d /s /c "<コマンド行>"` に揃える（同梱の project-types.js の `gradlew.bat build`・`cmake … && …` がそのまま動く）。引用は cmd の `"…"`（中の `"` は `\"`、`%` は `%%`）。出力は両版と同じく UTF-8 → CP932 の判定で読み、子には `chcp 65001` 相当を先に当てる |
-| W-12 | 誤りの行の正規表現（features.md §2）を、両版で Windows のパス（`C:\a.c:12:5`）と MSVC の形（`a.c(12,5): error`）に広げるか | 両版で広げる（同じ正規表現を持つ。mac でも MSVC の出力を読むことがあるため）。決めるまでは今の正規表現のまま |
+| W-12 | 場所の行の正規表現（`compilation-error-regexp`・`grep-result-regexp`。features.md）を、両版で Windows のパス（`C:\a.c:12:5`）と MSVC の形（`a.c(12,5): error`。compile 用）に広げるか | 両版で広げる（同梱の JS の既定値なので、直せば両版に効く。mac でも MSVC の出力を読むことがあるため）。決めるまでは今の正規表現のまま |
 | W-13 | ICU と Unicode の版（書記素の境界・正規表現の文字クラス） | 「OS の ICU を使い、版は揃えない」。台本には版で変わる文字（新しい絵文字の ZWJ 列など）を入れない |
 | W-14 | CP932 の変換表（0x8160 〜・0x815F・0x817C などの WAVE DASH 系、NEC/IBM 拡張） | Windows の CP932（MultiByteToWideChar の表）に両版で揃える（nem.mac の `CFStringEncoding` の windows-31j の表と食い違う字を台本 16 に足して確かめる） |
 | W-15 | Windows で OS に残すキー（Alt+F4・Alt+Space・F10）と W-8 の両立（端末の char モードで貼る道） | Alt+F4・Alt+Space は OS に残す（`M-<f4>`・`M-SPC` はキー名にしない）。F10 はメニューに使う（`<f10>` を割り当てない）。char モードの貼り付けは Shift+Insert と `C-y` |

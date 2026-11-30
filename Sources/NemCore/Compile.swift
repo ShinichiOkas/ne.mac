@@ -35,14 +35,24 @@ final class CompilationRun {
 extension Editor {
     static let compilationBufferName = "*compilation*"
 
-    /// エラーの行を読む正規表現。AD-5（出力の読み方は JS）により、同梱の project-types.js が設定項目
-    /// `compilation-error-regexp` で宣言する（組 1 ファイル・2 行・3 桁〈任意〉）。宣言が無い・空・読めなければ nil（エラーの行は無い）
-    public var errorLineRegex: NSRegularExpression? {
-        guard let p = option("compilation-error-regexp").stringValue, !p.isEmpty else { return nil }
-        if let c = errorLineCache, c.pattern == p { return c.regex }
+    /// 出力から場所の行を拾う正規表現。AD-5（出力の読み方は JS）により、同梱の JS が設定項目で宣言する。
+    /// compile と grep は出力の形を別々に決めるので、受ける側も別の設定にする:
+    /// `compilation-error-regexp`（project-types.js）と `grep-result-regexp`（grep.js）。どちらも組 1 ファイル・2 行・3 桁〈任意〉。
+    /// 宣言が無い・空・読めなければ nil（場所の行は無い）
+    public var errorLineRegex: NSRegularExpression? { outputLineRegex("compilation-error-regexp") }
+    public var grepLineRegex: NSRegularExpression? { outputLineRegex("grep-result-regexp") }
+
+    func outputLineRegex(_ name: String) -> NSRegularExpression? {
+        guard let p = option(name).stringValue, !p.isEmpty else { return nil }
+        if let c = outputLineCache[name], c.pattern == p { return c.regex }
         let re = try? NSRegularExpression(pattern: p, options: [.anchorsMatchLines])
-        errorLineCache = (p, re)
+        outputLineCache[name] = (p, re)
         return re
+    }
+
+    /// バッファの出力を読む正規表現（grep-mode とその子は grep 用、ほかは compile 用）
+    func outputLineRegex(for b: Buffer) -> NSRegularExpression? {
+        modeChain(b.majorMode).contains { $0.name == "grep-mode" } ? grepLineRegex : errorLineRegex
     }
 
     // MARK: - プロジェクト
@@ -183,13 +193,15 @@ extension Editor {
     func compilationError(in b: Buffer, line: Int) -> CompileError? {
         let t = b.lineText(line)
         let ns = t as NSString
-        guard let re = errorLineRegex, let m = re.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        guard let re = outputLineRegex(for: b), let m = re.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        // 利用者の正規表現は組の数が足りない・組が当たらないことがある（無い組を読むと例外で落ちる）
+        guard re.numberOfCaptureGroups >= 2, m.range(at: 1).location != NSNotFound, m.range(at: 2).location != NSNotFound else { return nil }
         let f = ns.substring(with: m.range(at: 1))
         let path = f.hasPrefix("/") ? f : (b.defaultDirectory as NSString).appendingPathComponent(f)
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else { return nil }
         let row = Int(ns.substring(with: m.range(at: 2))) ?? 1
-        let col = m.range(at: 3).location != NSNotFound ? (Int(ns.substring(with: m.range(at: 3))) ?? 1) : 1
+        let col = re.numberOfCaptureGroups >= 3 && m.range(at: 3).location != NSNotFound ? (Int(ns.substring(with: m.range(at: 3))) ?? 1) : 1
         return CompileError(line: line, file: (path as NSString).standardizingPath, row: row, col: col)
     }
 

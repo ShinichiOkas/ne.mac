@@ -147,7 +147,7 @@ Compilation exited abnormally with code 1 at 2026-11-29 10:20:07, duration 5.8 s
 - エコー: 始め「`Compiling: <command>`」、終わり「`Compilation finished`」などに、エラーの行があれば「`（エラー・警告 N 件。C-x \` で次へ）`」。
 
 **エラーの行の解析**（必須）
-- この正規表現はコアに書かない（AD-5: 出力の読み方は JS。2026-11-30）。同梱の `project-types.js` が設定項目 `compilation-error-regexp`（string・組 `compile`）で宣言し、コアはその値を ICU（`^` は行頭）で読む。利用者は差し替えられる。値が無い・空・正規表現として読めないときは、エラーの行は無いものとする（誤りは出さない）。宣言の既定値:
+- この正規表現はコアに書かない（AD-5: 出力の読み方は JS。2026-11-30）。同梱の `project-types.js` が設定項目 `compilation-error-regexp`（string・組 `compile`）で宣言し、コアはその値を ICU（`^` は行頭）で読む。利用者は差し替えられる。この設定は compile 用で、grep には効かない（grep は `grep-result-regexp`・下の grep の節）。どちらで読むかはバッファのモードで決める（**必須**）: `grep-mode` とその子は grep 用、ほかは compile 用。利用者の正規表現で組 1・2 が無い・当たらない行は場所の行にしない。組 3 は無くてよい（**必須**: 組が足りなくても落ちない）。値が無い・空・正規表現として読めないときは、エラーの行は無いものとする（誤りは出さない）。宣言の既定値:
 ```
 ^(?:\s*-->\s*)?([^\s:][^:\n]*?):(\d+)(?::(\d+))?(?::|\s|$)
 ```
@@ -181,7 +181,7 @@ Compilation exited abnormally with code 1 at 2026-11-29 10:20:07, duration 5.8 s
 - **対話**（M-x grep）: 「`Run grep (like this): `」に `<grep-command> ` を入れて尋ねる（履歴 `grep`）。入力が ` .` で終わらず ` -- ` も含まなければ末尾に ` .` を足し、`command` として渡す。
 - **`command` だけ**（対話を含む）: compile と同じ仕組みで裏で走らせ、`*grep*` に流す。戻り値 `null`。
 - **`pattern` を渡す**（AI・MCP 向け）: コマンドは `<grep-command> '<pattern をシェル用に引用>' .` を **`directory`（省略でいまのバッファのディレクトリ）で**走らせる。**終わるまで待ち**（`shell-command-timeout` 秒まで。過ぎたら止める）、結果を返し、同じ結果を `*grep*` にも出す（2026-11-29 に直した: 以前は `directory` を無視し、時間切れを見ず、出力の空でない行をすべて数えていた）。
-  - 結果の行 = 出力のうち、対話の grep と同じ解析（§2 のエラーの行。`ファイル:行:` で、ファイルが `directory` から見て実在するもの）に合う行。件数もこれで数える（対話の grep と同じ数）。
+  - 結果の行 = 出力のうち、対話の grep と同じ解析（下の「結果の行の解析」。ファイルが `directory` から見て実在するもの）に合う行。件数もこれで数える（対話の grep と同じ数）。
   - 戻り値（string）: 結果の行を `limit` 行まで改行でつなぎ、超えたら `…ほか N 件`、最後に `（N 件）`。0 件なら `（見つかりません）`。
   - 時間切れ: 止めるまでに出た結果で上と同じ戻り値を作り、末尾に `\n（時間切れ: N 秒で止めました。途中までの結果。shell-command-timeout で延ばせます）` を足す（誤りにはしない）。エコー「`Grep timed out（N 秒で止めました）`」。
   - 時間切れでなく終了コードが 2 以上なら誤り「`grep が失敗しました（終了コード N）: <出力の先頭 300 字>`」。
@@ -201,13 +201,21 @@ grep -rnHI --exclude-dir=.git -e TODO .
 
 Grep finished with 1 match found at 2026-11-29 10:30:00
 ```
-- 終わりの行: `Grep finished with N matches found`（1 件なら `match`）／`Grep finished with no matches found`（終了コード 0 か 1 で 0 件）／`Grep exited abnormally with code N`／`Grep interrupted`、続けて ` at <時刻>`。件数はエラーの行の解析（§2）で数える（実在するファイルを指す行の数）。
+- 終わりの行: `Grep finished with N matches found`（1 件なら `match`）／`Grep finished with no matches found`（終了コード 0 か 1 で 0 件）／`Grep exited abnormally with code N`／`Grep interrupted`、続けて ` at <時刻>`。件数は結果の行の解析（下）で数える（実在するファイルを指す行の数）。
 - `pattern` を渡した呼び出しでは見出しの 2 行目（`Grep started …`）が無く、終わりの行は時刻なしで `Grep finished with N match(es) found`（N は結果の行の数）／`Grep finished with no matches found`／`Grep exited abnormally with code N`／`Grep interrupted (timed out after N s)`。
 - エコー: 「`Grep: N 件（C-x \` で次へ）`」か「`Grep: 見つかりません`」。
 
 **モードのキー**（`grep-mode`。親 `compilation-mode`）: 親と同じ（`RET`・`C-c C-c` で場所へ、`n`／`p`、`g` でもう一度、`C-x \`` で次の結果）。
 
-**色付け**（推奨。同梱の `grep.js` が `nem.setModeSyntax("grep-mode", …)` で宣言する）: `^([^\s:][^:\n]*?):(\d+):` の群 1 → `error-location`・群 2 → `number`、`^Grep (started|finished).*` → `comment`。場所へ飛ぶ読み方は compile と同じ `compilation-error-regexp`。
+**結果の行の解析**（**必須**。2026-11-30 に compile 用の設定から分けた）: 同梱の `grep.js` が設定項目 `grep-result-regexp`（string・組 `grep`）で宣言し、コアは件数・戻り値・場所へ飛ぶ（`RET`・`C-c C-c`・`C-x \``・`n`／`p`）をこの値で読む。組と読み方の決まりは compile の「エラーの行の解析」と同じ（組 1 ファイル・2 行・3 桁は任意、ICU）。grep の出力とコンパイラの出力は形が別々に決まるので、受ける側も分ける。利用者は `grep-command` を出力の形の違う道具に替えたとき、これを合わせて変える。宣言の既定値:
+
+```
+^([^\s:][^:\n]*?):(\d+)(?::(\d+))?:
+```
+
+行番号（または桁）の後に `:` が要る（以前は compile と同じ正規表現で、行末や空白で終わる行〈`grep -c` の `ファイル:件数` など〉も結果の行に数えていた）。
+
+**色付け**（推奨。同梱の `grep.js` が `nem.setModeSyntax("grep-mode", …)` で宣言する）: 上の既定値と同じ文字列の群 1 → `error-location`・群 2 → `number`、`^Grep (started|finished).*` → `comment`（設定を差し替えても色は変わらない）。
 
 **保存する状態**: 履歴 `grep`（history.json）。
 

@@ -587,7 +587,7 @@ nem.win はコアの宣言を自分のネイティブのコードで作り、同
 
 | 種類 | 同梱の JS が宣言するもの（ファイル） | コア（Swift）が宣言するもの |
 |---|---|---|
-| 設定項目 | `c-basic-offset`（c-family.js）・`llm-instructions`・`llm-default-models`（ai-presets.js）・`compilation-error-regexp`（project-types.js）。`grep-command` は**コアが宣言**し、grep.js が rg を見つけたときだけ同じ宣言で既定値を変えて宣言し直す（registry.json はコアの宣言の既定のまま出す） | `ai-max-steps`・`ai-preset`・`delete-by-moving-to-trash`・`fill-column`・`font-family`・`font-size`・`grep-command`・`indent-tabs-mode`・`remote-allow-write`・`remote-enabled`・`savehist-mode`・`shell-command-timeout`・`tab-width` |
+| 設定項目 | `c-basic-offset`（c-family.js）・`llm-instructions`・`llm-default-models`（ai-presets.js）・`compilation-error-regexp`（project-types.js）・`grep-result-regexp`（grep.js）。`grep-command` は**コアが宣言**し、grep.js が rg を見つけたときだけ同じ宣言で既定値を変えて宣言し直す（registry.json はコアの宣言の既定のまま出す） | `ai-max-steps`・`ai-preset`・`delete-by-moving-to-trash`・`fill-column`・`font-family`・`font-size`・`grep-command`・`indent-tabs-mode`・`remote-allow-write`・`remote-enabled`・`savehist-mode`・`shell-command-timeout`・`tab-width` |
 | メジャーモード | `c-mode`・`c++-mode`・`java-mode`・`js-mode`・`swift-mode`（c-family.js）・`markdown-mode`（markdown.js） | `fundamental-mode`・`special-mode`・`text-mode`・`prog-mode`・`help-mode`・`completion-list-mode`・`customize-mode`・`dired-mode`・`buffer-menu-mode`・`compilation-mode`・`grep-mode` |
 | マイナーモード | なし | `auto-fill-mode`・`read-only-mode` |
 | コマンド | モードと同じ名前のコマンド（上の JS のメジャーモード 6 つ）・`c-insert-block`（c-family.js）・`markdown-enter`・`markdown-toggle-checkbox`・`markdown-insert-bold`・`markdown-insert-italic`・`markdown-insert-code`・`markdown-insert-strike`・`markdown-insert-link`・`markdown-next-heading`・`markdown-previous-heading`（markdown.js）・`siri`（ai-presets.js。`llm {provider: "apple"}` の派生） | ほかの全部（registry.json の残り） |
