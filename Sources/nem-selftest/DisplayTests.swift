@@ -4,6 +4,7 @@ import NemScript
 
 // 画面の桁の計算（折り返し・横スクロール・行番号・表の桁揃え）。描画はこの結果をそのまま置く
 func displayTests() {
+    boxDrawingTests()
     // 0. 端末へ送るキー: 基の文字 "<" は名前キーではない（2026-12-01 に直した）
     do {
         func k(_ s: String) -> [UInt8]? { TerminalSession.bytes(forKey: s, appCursor: false) }
@@ -187,4 +188,36 @@ func displayTests() {
         check(rows.count == 2 && String(rows[0].layout.chars) == "abcdにほんefgh" && e.currentBuffer.string == "abcdefgh",
               "preedit is laid out with the line and wraps (\(rows.count))")
     }
+}
+
+// 罫線の形と線の位置。マスは 8×18、中心は (4.5, 9.5)、細い線の太さ 1、二重線の間隔は中心から 1.5
+func boxDrawingTests() {
+    let cell = CGRect(x: 0, y: 0, width: 8, height: 18), center = CGPoint(x: 4.5, y: 9.5)
+    func rects(_ c: Character) -> [CGRect] {
+        BoxDrawing.glyph(c.unicodeScalars.first!.value).map { BoxDrawing.rects($0, cell: cell, center: center, light: 1) } ?? []
+    }
+    func ink(_ c: Character, _ dx: CGFloat, _ dy: CGFloat) -> Bool {
+        rects(c).contains { $0.contains(CGPoint(x: center.x + dx, y: center.y + dy)) }
+    }
+    // 斜線のほかは全部に形があり、腕はマスの端まで届き、はみ出さない
+    var bad: [String] = []
+    for v in UInt32(0x2500)...0x257F {
+        let ch = String(UnicodeScalar(v)!)
+        guard let g = BoxDrawing.glyph(v) else { if !(0x2571...0x2573).contains(v) { bad.append(ch) }; continue }
+        if g.round || g.dashes > 0 { continue }
+        let r = BoxDrawing.rects(g, cell: cell, center: center, light: 1)
+        if (g.up > 0) != r.contains(where: { $0.minY <= 0 }) || (g.down > 0) != r.contains(where: { $0.maxY >= 18 })
+            || (g.left > 0) != r.contains(where: { $0.minX <= 0 }) || (g.right > 0) != r.contains(where: { $0.maxX >= 8 })
+            || r.contains(where: { !cell.insetBy(dx: -0.01, dy: -0.01).contains($0) }) { bad.append(ch) }
+    }
+    check(bad.isEmpty, "every box glyph reaches exactly the edges of its arms (\(bad))")
+    check(ink("╔", -1.5, -1.5) && ink("╔", 1.5, 1.5) && !ink("╔", 0, 0) && !ink("╔", -1.5, 0) == false, "double corner joins outer and inner lines")
+    check(!ink("╬", 0, 0) && !ink("╬", 1.5, 0) && !ink("╬", 0, 1.5) && ink("╬", 1.5, 1.5), "double cross keeps the middle open")
+    check(ink("╠", -1.5, 0) && !ink("╠", 1.5, 0) && !ink("╠", 0, 0), "╠: the outer line is straight, the inner one is open")
+    check(ink("╞", 0, 0) && ink("╞", 2, -1.5) && ink("╞", 2, 1.5) && !ink("╞", -2, -1.5), "╞: single vertical with two lines to the right")
+    check(!ink("╟", 0, 0) && ink("╟", 2.5, 0) && ink("╟", -1.5, 0) && !ink("╟", -2.5, 0), "╟: the single line starts at the right one of the double lines")
+    check(ink("╫", 0, 0) && ink("╪", 0, 0), "a single line crosses double lines")
+    check(ink("╒", 0, -1.5) && !ink("╒", 0, -2.5) && ink("╓", -1.5, 0) && !ink("╓", -2.5, 0), "mixed corners meet at the outer line")
+    check(ink("┿", 3, 0.9) && !ink("┿", 0.9, -3), "heavy and light arms keep their weights")
+    check(rects("┄").count == 3 && rects("╌").count == 2 && rects("┊").count == 4, "dashed lines are dashed")
 }
