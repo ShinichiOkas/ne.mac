@@ -4,19 +4,12 @@ extension Editor {
     // MARK: - 補助
 
     func moveVertically(_ n: Int) throws {
-        let w = selectedWindow, b = w.buffer
-        let l = b.line(of: point)
-        let goal: Int
-        if lastCommand == "next-line" || lastCommand == "previous-line", let g = w.goalColumn {
-            goal = g
-        } else {
-            goal = b.column(of: point)
-        }
-        w.goalColumn = goal
-        let target = l + n
-        if target < 0 { point = 0; throw EditorError("Beginning of buffer") }
-        if target >= b.lineCount { point = b.count; throw EditorError("End of buffer") }
-        point = min(b.lineStart(target) + goal, b.lineEnd(target))
+        let w = selectedWindow
+        var goal: Int?
+        if lastCommand == "next-line" || lastCommand == "previous-line" { goal = w.goalColumn }
+        // バッファの端で止まっても、保つ桁は残す
+        if goal == nil { w.goalColumn = nil }
+        w.goalColumn = try moveLines(n, goal: goal)
     }
 
     func isWordChar(_ c: Character) -> Bool { c.isLetter || c.isNumber || c == "_" }

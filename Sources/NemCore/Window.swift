@@ -11,8 +11,12 @@ public final class Window {
     public private(set) var start: Marker
     /// 直近の描画で見えた行数（表示側が書き込む。スクロール計算に使う）
     public var visibleLines: Int = 20
-    /// 直近の描画で見えた桁数（端末の大きさに使う）
+    /// 直近の描画で本文に使えた桁数（行番号の欄を除く。行の折り返しと端末の大きさに使う）
     public var visibleColumns: Int = 80
+    /// 横にずらしている桁数（横スクロールの表示と、表の中）
+    public var hscroll = 0
+    /// 手で横にずらしたときのポイントと中身。変わるまでは、ポイントに合わせてずらし直さない
+    var manualHScroll: (point: Int, tick: Int)?
     /// 先頭行の番号
     var startLine: Int {
         get { buffer.line(of: start.position) }
@@ -38,37 +42,12 @@ public final class Window {
         point = b.makeMarker(b.point.position)
         start = b.makeMarker(0)
         goalColumn = nil
+        hscroll = 0
+        manualHScroll = nil
         recenterRequested = true
     }
 
     public func goto(_ pos: Int) { point.position = buffer.clamp(pos) }
-
-    /// ポイントが見えるように先頭行を調整する。先頭行の番号を返す。
-    @discardableResult
-    public func ensurePointVisible() -> Int {
-        let b = buffer
-        let pl = b.line(of: point.position)
-        var sl = b.line(of: start.position)
-        let n = max(1, visibleLines)
-        if recenterRequested {
-            sl = max(0, pl - n / 2)
-            recenterRequested = false
-        } else if pl < sl || pl >= sl + n {
-            sl = max(0, pl - n / 2)
-        }
-        start.position = b.lineStart(sl)
-        return sl
-    }
-
-    public func scroll(byLines d: Int) {
-        let b = buffer
-        let sl = max(0, min(b.lineCount - 1, b.line(of: start.position) + d))
-        start.position = b.lineStart(sl)
-        let pl = b.line(of: point.position)
-        let n = max(1, visibleLines)
-        if pl < sl { point.position = b.lineStart(sl) }
-        else if pl >= sl + n { point.position = b.lineStart(min(b.lineCount - 1, sl + n - 1)) }
-    }
 }
 
 /// 窓の並びの木。葉が窓、節が分割。

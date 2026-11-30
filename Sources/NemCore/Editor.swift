@@ -308,6 +308,7 @@ public final class Editor {
         let n = Window(buffer: w.buffer)
         n.goto(w.point.position)
         n.visibleLines = w.visibleLines
+        n.visibleColumns = w.visibleColumns
         layout = layout.replacing(w, with: sideBySide ? .sideBySide([.leaf(w), .leaf(n)])
                                                        : .stacked([.leaf(w), .leaf(n)]))
     }

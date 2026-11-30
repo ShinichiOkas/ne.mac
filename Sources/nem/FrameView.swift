@@ -14,7 +14,8 @@ final class FrameView: NSView, NSTextInputClient {
     private var lineHeight: CGFloat = 16
     private var ascent: CGFloat = 12
     private var charWidth: CGFloat = 8
-    private var paragraph = NSMutableParagraphStyle()
+    /// 太字・斜体のフォントの覚え（鍵は太字 1・斜体 2）
+    private var styledFonts: [UInt8: NSFont] = [:]
 
     // IME の未確定文字列
     private var marked: NSAttributedString?
@@ -46,9 +47,7 @@ final class FrameView: NSView, NSTextInputClient {
         ascent = ceil(CTFontGetAscent(ctf))
         lineHeight = ceil(CTFontGetAscent(ctf) + CTFontGetDescent(ctf) + CTFontGetLeading(ctf)) + 2
         charWidth = ("M" as NSString).size(withAttributes: [.font: f]).width
-        paragraph = NSMutableParagraphStyle()
-        paragraph.tabStops = []
-        paragraph.defaultTabInterval = charWidth * 8
+        styledFonts = [:]
         needsDisplay = true
     }
 
@@ -115,10 +114,14 @@ final class FrameView: NSView, NSTextInputClient {
         let modeH = lineHeight + 4
         let visible = max(1, Int((r.height - modeH) / lineHeight))
         w.visibleLines = visible
-        w.visibleColumns = max(1, Int((r.width - 8) / charWidth))
-        let firstLine = w.ensurePointVisible()
+        // 本文の左端と幅（行番号の欄の分だけ右へ寄り、狭くなる）
+        let gutter = editor.lineNumberColumns(b)
+        w.visibleColumns = textColumns(r, gutter: gutter)
+        let left = textLeft(r, gutter: gutter)
+        let composing = selected ? preedit : nil
+        let rows = editor.ensurePointVisible(w, preedit: composing)
         // 見えている行まで色を付ける（jit-lock。規則は宣言、処理は Swift）
-        editor.fontify(b, through: firstLine + visible)
+        editor.fontify(b, through: rows.last?.line ?? 0)
         let pointLine = b.line(of: w.point.position)
 
         NSGraphicsContext.saveGraphicsState()
@@ -130,30 +133,45 @@ final class FrameView: NSView, NSTextInputClient {
             return min(m.position, w.point.position)..<max(m.position, w.point.position)
         }()
         let match: Range<Int>? = selected ? editor.searchHighlight : nil
-        // タブの幅はバッファごと（tab-width）
-        paragraph.defaultTabInterval = charWidth * CGFloat(max(1, editor.intOption("tab-width", in: b) ?? 8))
-        defer { paragraph.defaultTabInterval = charWidth * 8 }
+        let hideCursor = b.terminal.map { $0.charMode && !$0.emulator.cursorVisible } ?? false
 
-        for i in 0..<visible {
-            let line = firstLine + i
-            if line >= b.lineCount { break }
+        for (i, sr) in rows.enumerated() {
+            let line = sr.line
             let ls = b.lineStart(line), le = b.lineEnd(line)
-            let text = b.text(ls..<le)
-            var hl: [(Range<Int>, NSColor)] = []
+            let y = r.minY + CGFloat(i) * lineHeight
+            if gutter > 0 && sr.row == 0 {
+                drawLineNumber(line + 1, current: line == pointLine, at: CGPoint(x: r.minX + 4, y: y), gutter: gutter)
+            }
+            var d = RowDecor()
+            d.terminal = b.terminal != nil
+            d.styles = b.hasStyles ? Array(b.styles[ls..<le]) : nil
             for (rr, c) in [(region, regionColor), (match, matchColor)] {
                 guard let rr else { continue }
                 let lo = max(rr.lowerBound, ls), hi = min(rr.upperBound, le)
-                if lo < hi { hl.append(((lo - ls)..<(hi - ls), c)) }
+                if lo < hi { d.highlights.append(((lo - ls)..<(hi - ls), c)) }
             }
-            let isCursorLine = line == pointLine
-            let y = r.minY + CGFloat(i) * lineHeight
-            let hideCursor = b.terminal.map { $0.charMode && !$0.emulator.cursorVisible } ?? false
-            let rect = drawLine(text, origin: CGPoint(x: r.minX + 4, y: y),
-                                cursor: isCursorLine && !hideCursor ? w.point.position - ls : nil,
-                                cursorStyle: selected ? .block : .hollow,
-                                highlights: hl, styles: b.hasStyles ? Array(b.styles[ls..<le]) : nil,
-                                withMarked: selected && isCursorLine, grid: b.terminal != nil)
-            if selected, isCursorLine, let rect { cursorRect = rect }
+            if line == pointLine {
+                var c = w.point.position - ls
+                if let p = composing {
+                    // 未確定の文字は置き方に差し込んである。見た目と下線もそれに合わせてずらす
+                    let at = c
+                    if var st = d.styles {
+                        st.insert(contentsOf: repeatElement(0, count: p.text.count), at: min(at, st.count))
+                        d.styles = st
+                    }
+                    d.highlights = []
+                    d.preedit = at..<(at + p.text.count)
+                    d.preeditSelection = preeditSelection(at: at)
+                    c += p.cursor
+                }
+                if !hideCursor && sr.layout.row(of: c) == sr.row {
+                    d.cursor = c
+                    d.cursorStyle = selected ? .block : .hollow
+                }
+            }
+            let rect = drawRow(sr.layout, row: sr.row, origin: CGPoint(x: left, y: y), columns: w.visibleColumns,
+                               hscroll: sr.hscroll, d)
+            if selected, let rect { cursorRect = rect }
         }
         NSGraphicsContext.restoreGraphicsState()
 
@@ -166,10 +184,13 @@ final class FrameView: NSView, NSTextInputClient {
         // 端末のバッファは仕組みとして読み取り専用にしているだけなので出さない
         let state = b.readOnly && b.terminal == nil ? (b.modified ? "%*" : "%%") : (b.modified ? "**" : "--")
         let pct: String = {
-            if b.lineCount <= visible { return "All" }
-            if firstLine == 0 { return "Top" }
-            if firstLine + visible >= b.lineCount { return "Bot" }
-            return "\(firstLine * 100 / max(1, b.lineCount - visible))%"
+            let firstLine = rows.first?.line ?? 0
+            let top = firstLine == 0 && rows.first?.row == 0
+            let bottom = rows.last.map { $0.line == b.lineCount - 1 && $0.row == $0.layout.rowCount - 1 } ?? true
+            if top && bottom { return "All" }
+            if top { return "Top" }
+            if bottom { return "Bot" }
+            return "\(min(99, firstLine * 100 / max(1, b.lineCount - visible)))%"
         }()
         let s = " \(b.coding.encoding.mnemonic)\(b.coding.lineEnding.mnemonic)\(state)  \(b.name)    \(pct)  L\(pointLine + 1)  C\(col)    (\(modeName(b)))"
         let attrs: [NSAttributedString.Key: Any] = [
@@ -191,133 +212,190 @@ final class FrameView: NSView, NSTextInputClient {
         NSColor.separatorColor.setFill()
         CGRect(x: r.minX, y: r.minY, width: r.width, height: 1).fill()
         let origin = CGPoint(x: r.minX + 4, y: r.minY + 3)
+        let columns = textColumns(r, gutter: 0)
         if let prompt = editor.minibufferPrompt, editor.minibufferFrame === neFrame {
             let mb = editor.minibufferBuffer
             let body = editor.minibufferSecret ? String(repeating: "•", count: mb.count) : mb.string
-            let text = prompt + body + editor.minibufferNote
+            var chars = Array(prompt + body + editor.minibufferNote)
             let sel = isCurrent && neFrame.selectedWindow === editor.minibufferWindow
-            let rect = drawLine(text, origin: origin,
-                                cursor: prompt.count + editor.minibufferWindow.point.position,
-                                cursorStyle: sel ? .block : .hollow,
-                                highlights: [], promptLength: prompt.count, withMarked: sel)
+            var d = RowDecor()
+            d.promptLength = prompt.count
+            var cursor = min(chars.count, prompt.count + editor.minibufferWindow.point.position)
+            if sel, let p = preedit {
+                chars.insert(contentsOf: p.text, at: cursor)
+                d.preedit = cursor..<(cursor + p.text.count)
+                d.preeditSelection = preeditSelection(at: cursor)
+                cursor += p.cursor
+            }
+            d.cursor = cursor
+            d.cursorStyle = sel ? .block : .hollow
+            let layout = LineLayout(chars, tabWidth: 8)
+            // 長い入力は、カーソルが見えるように横へずらす
+            let cx = layout.x[cursor]
+            let hscroll = cx < columns - 2 ? 0 : cx - columns * 2 / 3
+            let rect = drawRow(layout, row: 0, origin: origin, columns: columns, hscroll: hscroll, d)
             if sel, let rect { cursorRect = rect }
         } else if isCurrent {
-            _ = drawLine(editor.echo, origin: origin, cursor: nil, cursorStyle: .none, highlights: [], withMarked: false)
+            _ = drawRow(LineLayout(Array(editor.echo), tabWidth: 8), row: 0, origin: origin, columns: columns,
+                        hscroll: 0, RowDecor())
         }
     }
 
+    // MARK: - 行の描画
+
     enum CursorStyle { case block, hollow, none }
 
-    /// 1 行を描く。カーソルの矩形を返す。
-    private func drawLine(_ text: String, origin: CGPoint, cursor: Int?, cursorStyle: CursorStyle,
-                          highlights: [(Range<Int>, NSColor)], styles: [UInt32]? = nil, promptLength: Int = 0,
-                          withMarked: Bool, grid: Bool = false) -> CGRect? {
-        let base: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: fg, .paragraphStyle: paragraph]
-        let s = NSMutableAttributedString(string: text, attributes: base)
-        func u16(_ chars: Int) -> Int { String(text.prefix(chars)).utf16.count }
-        if promptLength > 0 {
-            s.addAttribute(.foregroundColor, value: NSColor.systemBlue, range: NSRange(location: 0, length: u16(promptLength)))
+    /// 行の飾り（位置はどれも行の中の文字の位置）
+    private struct RowDecor {
+        var cursor: Int?
+        var cursorStyle = CursorStyle.none
+        var highlights: [(Range<Int>, NSColor)] = []
+        var styles: [UInt32]?
+        var promptLength = 0
+        var preedit: Range<Int>?
+        var preeditSelection: Range<Int>?
+        var terminal = false
+    }
+
+    private func textLeft(_ r: CGRect, gutter: Int) -> CGFloat { r.minX + 4 + CGFloat(gutter) * charWidth }
+    private func textColumns(_ r: CGRect, gutter: Int) -> Int { max(2, Int((r.width - 8) / charWidth) - gutter) }
+
+    /// IME の未確定の文字（NemCore の置き方に差し込む形）
+    private var preedit: Preedit? {
+        guard let m = marked, m.length > 0 else { return nil }
+        let before = (m.string as NSString).substring(to: min(markedSelection.location, m.length))
+        return Preedit(text: m.string, cursor: before.count)
+    }
+
+    /// 未確定の文字のうち、変換中の文節（行の中の位置）
+    private func preeditSelection(at: Int) -> Range<Int>? {
+        guard let m = marked, markedSelection.length > 0, NSMaxRange(markedSelection) <= m.length else { return nil }
+        let ns = m.string as NSString
+        let lo = ns.substring(to: markedSelection.location).count
+        let hi = ns.substring(to: NSMaxRange(markedSelection)).count
+        return (at + lo)..<(at + hi)
+    }
+
+    private func drawLineNumber(_ n: Int, current: Bool, at origin: CGPoint, gutter: Int) {
+        let text = String(n)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font,
+                                                    .foregroundColor: current ? fg : NSColor.tertiaryLabelColor]
+        (text as NSString).draw(at: CGPoint(x: origin.x + CGFloat(gutter - 1 - text.count) * charWidth, y: origin.y + 1),
+                                withAttributes: attrs)
+    }
+
+    private func styledFont(_ traits: UInt8) -> NSFont {
+        if traits == 0 { return font }
+        if let f = styledFonts[traits] { return f }
+        var t: NSFontDescriptor.SymbolicTraits = []
+        if traits & 1 != 0 { t.insert(.bold) }
+        if traits & 2 != 0 { t.insert(.italic) }
+        let f = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(t), size: font.pointSize) ?? font
+        styledFonts[traits] = f
+        return f
+    }
+
+    /// 置いた行の表示行 row を描く。origin は本文の左端、columns は本文の幅の桁数。カーソルの矩形を返す。
+    /// 字の位置は NemCore の桁のとおりに置く（端末と同じマス目。全角は 2 桁）
+    private func drawRow(_ l: LineLayout, row: Int, origin: CGPoint, columns: Int, hscroll: Int, _ d: RowDecor) -> CGRect? {
+        let all = l.characters(inRow: row)
+        func colX(_ column: Int) -> CGFloat { origin.x + CGFloat(column - hscroll) * charWidth }
+
+        // 見える文字の範囲。横にずらしていれば左端の 1 桁、右にはみ出せば右端の 1 桁を印に使う
+        var cutRight = false
+        var lo = all.lowerBound, hi = all.upperBound
+        if !d.terminal {
+            cutRight = !all.isEmpty && l.trailingColumn(of: all.upperBound - 1, inRow: row) - hscroll > columns - 1
+            if hscroll > 0 {
+                var a = all.lowerBound, z = all.upperBound
+                while a < z { let m = (a + z) / 2; if l.x[m] < hscroll + 1 { a = m + 1 } else { z = m } }
+                lo = a
+            }
+            if cutRight {
+                var a = lo, z = all.upperBound
+                while a < z { let m = (a + z) / 2; if l.x[m] + l.widths[m] <= hscroll + columns - 1 { a = m + 1 } else { z = m } }
+                hi = a
+            }
         }
-        // text properties（端末の色など）
-        var styleBg: [(NSRange, NSColor)] = []
-        if let styles, !styles.isEmpty {
-            var i = 0
-            var u = 0
-            let chars = Array(text)
-            while i < min(chars.count, styles.count) {
+        let visible = lo..<max(lo, hi)
+
+        // 文字列（タブと制御文字は、同じ長さの空白にする）
+        var text = ""
+        var offsets: [Int] = [0]   // 見える k 番目の文字の UTF-16 の位置
+        for i in visible {
+            let ch = l.chars[i]
+            if let u = ch.unicodeScalars.first, u.value < 32 || u.value == 127 {
+                text += String(repeating: " ", count: ch.utf16.count)
+            } else {
+                text.append(ch)
+            }
+            offsets.append(offsets[offsets.count - 1] + ch.utf16.count)
+        }
+        func nsRange(_ r: Range<Int>) -> NSRange? {
+            let a = max(r.lowerBound, visible.lowerBound), b = min(r.upperBound, visible.upperBound)
+            guard a < b else { return nil }
+            return NSRange(location: offsets[a - visible.lowerBound],
+                           length: offsets[b - visible.lowerBound] - offsets[a - visible.lowerBound])
+        }
+
+        let s = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: fg])
+        if d.promptLength > 0, let r = nsRange(0..<d.promptLength) { s.addAttribute(.foregroundColor, value: NSColor.systemBlue, range: r) }
+
+        // text properties（色付け・端末の色など）
+        var backgrounds: [(Range<Int>, NSColor)] = []
+        if let styles = d.styles, !styles.isEmpty {
+            var i = visible.lowerBound
+            while i < min(visible.upperBound, styles.count) {
                 let id = styles[i]
-                var j = i, len = 0
-                while j < min(chars.count, styles.count) && styles[j] == id { len += chars[j].utf16.count; j += 1 }
-                if id != 0 {
+                var j = i
+                while j < min(visible.upperBound, styles.count) && styles[j] == id { j += 1 }
+                if id != 0, let range = nsRange(i..<j) {
                     let st = StyleTable.shared.style(id)
-                    let range = NSRange(location: u, length: len)
                     var fgc = st.fg == .default ? fg : termColor(st.fg, bold: st.bold)
                     var bgc: NSColor? = st.bg == .default ? nil : termColor(st.bg, bold: false)
                     if st.inverse { let f = fgc; fgc = bgc ?? bg; bgc = f }
                     if st.dim { fgc = fgc.withAlphaComponent(0.6) }
                     s.addAttribute(.foregroundColor, value: fgc, range: range)
-                    if let bgc { styleBg.append((range, bgc)) }
-                    if st.bold || st.italic {
-                        var traits: NSFontDescriptor.SymbolicTraits = []
-                        if st.bold { traits.insert(.bold) }
-                        if st.italic { traits.insert(.italic) }
-                        let d = font.fontDescriptor.withSymbolicTraits(traits)
-                        if let f2 = NSFont(descriptor: d, size: font.pointSize) { s.addAttribute(.font, value: f2, range: range) }
-                    }
+                    if let bgc { backgrounds.append((i..<j, bgc)) }
+                    let t: UInt8 = (st.bold ? 1 : 0) | (st.italic ? 2 : 0)
+                    if t != 0 { s.addAttribute(.font, value: styledFont(t), range: range) }
                     if st.underline { s.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
                     if st.strike { s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
                 }
-                u += len
                 i = j
             }
         }
-        var bgRanges: [(NSRange, NSColor)] = styleBg + highlights.map { r, c in
-            let lo = u16(r.lowerBound)
-            return (NSRange(location: lo, length: u16(r.upperBound) - lo), c)
+        if let p = d.preedit, let r = nsRange(p) {
+            s.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: r)
         }
-        var cur: Int? = cursor.map(u16)
-        if withMarked, let m = marked, let c = cur {
-            let ms = NSMutableAttributedString(attributedString: m)
-            ms.addAttributes([.font: font, .foregroundColor: fg, .paragraphStyle: paragraph,
-                              .underlineStyle: NSUnderlineStyle.single.rawValue],
-                             range: NSRange(location: 0, length: ms.length))
-            if markedSelection.length > 0 {
-                ms.addAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue, range: markedSelection)
-            }
-            s.insert(ms, at: c)
-            bgRanges = []
-            cur = c + markedSelection.location
-        }
-        let ns = s.string as NSString
-        let cursorChar: NSRange? = {
-            guard let c = cur, c < ns.length else { return nil }
-            return ns.rangeOfComposedCharacterSequence(at: c)
-        }()
-        if cursorStyle == .block, let cc = cursorChar, marked == nil || !withMarked {
-            s.addAttribute(.foregroundColor, value: NSColor.white, range: cc)
+        if let p = d.preeditSelection, let r = nsRange(p) {
+            s.addAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue, range: r)
         }
 
-        let line = CTLineCreateWithAttributedString(s)
-        // マス目（端末）: UTF-16 の位置 → 桁。全角は 2 桁
-        var colAt: [Int] = []
-        if grid {
-            colAt.reserveCapacity(ns.length + 1)
-            var col = 0
-            for ch in s.string {
-                let w = TerminalEmulator.width(of: ch)
-                for _ in 0..<ch.utf16.count { colAt.append(col) }
-                col += w
-            }
-            colAt.append(col)
-        }
-        func x(_ i: Int) -> CGFloat {
-            if grid { return CGFloat(colAt[max(0, min(i, colAt.count - 1))]) * charWidth }
-            return CTLineGetOffsetForStringIndex(line, i, nil)
-        }
-
-        for (r, c) in bgRanges where r.length > 0 {
+        // 背景（後ろに空けた桁も塗る）
+        for (r, c) in backgrounds + d.highlights {
+            let a = max(r.lowerBound, visible.lowerBound), b = min(r.upperBound, visible.upperBound)
+            guard a < b else { continue }
             c.setFill()
-            CGRect(x: origin.x + x(r.location), y: origin.y, width: x(r.location + r.length) - x(r.location), height: lineHeight).fill()
+            let x0 = colX(l.x[a])
+            CGRect(x: x0, y: origin.y, width: colX(l.trailingColumn(of: b - 1, inRow: row)) - x0, height: lineHeight).fill()
         }
 
+        // カーソル
         var cursorRect: CGRect?
-        if let c = cur {
-            let x0 = x(c)
-            var wdt = charWidth
-            if let cc = cursorChar {
-                let ch = ns.substring(with: cc)
-                if ch != "\t" { wdt = max(2, x(cc.location + cc.length) - x0) }
-            }
-            let rect = CGRect(x: origin.x + x0, y: origin.y, width: wdt, height: lineHeight)
+        if let c = d.cursor, l.x[c] >= hscroll, l.x[c] - hscroll < columns {
+            var width = charWidth
+            if c < l.chars.count && l.chars[c] != "\t" { width = max(2, CGFloat(l.widths[c]) * charWidth) }
+            let rect = CGRect(x: colX(l.x[c]), y: origin.y, width: width, height: lineHeight)
             cursorRect = rect
-            switch cursorStyle {
+            switch d.cursorStyle {
             case .block:
-                if withMarked && marked != nil {
-                    cursorColor.setFill()
+                cursorColor.setFill()
+                if d.preedit != nil {
                     CGRect(x: rect.minX, y: rect.minY, width: 2, height: rect.height).fill()
                 } else {
-                    cursorColor.setFill()
                     rect.fill()
+                    if let r = nsRange(c..<(c + 1)) { s.addAttribute(.foregroundColor, value: NSColor.white, range: r) }
                 }
             case .hollow:
                 cursorColor.setStroke()
@@ -327,21 +405,42 @@ final class FrameView: NSView, NSTextInputClient {
         }
 
         guard let ctx = NSGraphicsContext.current?.cgContext else { return cursorRect }
-        if grid {
-            drawGrid(line, attributed: s, colAt: colAt, origin: origin, ctx: ctx)
-            return cursorRect
+        // UTF-16 の位置 → その文字の桁と桁数（末尾は行の見える部分の右端）
+        var colAt: [Int] = [], cellsAt: [Int] = []
+        colAt.reserveCapacity(s.length + 1); cellsAt.reserveCapacity(s.length)
+        for i in visible {
+            for _ in 0..<l.chars[i].utf16.count { colAt.append(l.x[i] - hscroll); cellsAt.append(l.widths[i]) }
         }
-        ctx.saveGState()
-        ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
-        ctx.textPosition = CGPoint(x: origin.x, y: origin.y + ascent + 1)
-        CTLineDraw(line, ctx)
-        ctx.restoreGState()
+        colAt.append(visible.isEmpty ? 0 : l.trailingColumn(of: visible.upperBound - 1, inRow: row) - hscroll)
+        drawGrid(CTLineCreateWithAttributedString(s), text: s.string as NSString, colAt: colAt, cellsAt: cellsAt, origin: origin, ctx: ctx)
+
+        // 表の区切りの行の空きは "-" で埋める
+        if !l.fills.isEmpty {
+            let st = StyleTable.shared.style(Faces.id("table"))
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: st.fg == .default ? fg : termColor(st.fg, bold: false)]
+            let first = hscroll > 0 ? hscroll + 1 : 0, last = hscroll + columns - (cutRight ? 1 : 0)
+            for f in l.fills {
+                let a = max(f.lowerBound, first), b = min(f.upperBound, last)
+                if a < b { (String(repeating: "-", count: b - a) as NSString).draw(at: CGPoint(x: colX(a), y: origin.y + 1), withAttributes: attrs) }
+            }
+        }
+
+        // 続きと切れ目の印（端末の Emacs と同じ: 折り返しは "\"、切れていれば "$"）
+        let marker: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.tertiaryLabelColor]
+        if hscroll > 0 && !all.isEmpty {
+            ("$" as NSString).draw(at: CGPoint(x: origin.x, y: origin.y + 1), withAttributes: marker)
+        }
+        let wraps = row + 1 < l.rowCount
+        if wraps || cutRight {
+            ((wraps ? "\\" : "$") as NSString).draw(at: CGPoint(x: origin.x + CGFloat(columns - 1) * charWidth, y: origin.y + 1),
+                                                    withAttributes: marker)
+        }
         return cursorRect
     }
 
-    /// 字形をマス目の位置に置いて描く。罫線は線として引く
-    private func drawGrid(_ line: CTLine, attributed s: NSAttributedString, colAt: [Int], origin: CGPoint, ctx: CGContext) {
-        let ns = s.string as NSString
+    /// 字形をマス目の位置に置いて描く。罫線は線として引く。
+    /// 1 文字が複数の字形になるとき（結合文字など）は、字形どうしの位置を保ってまとめて置く
+    private func drawGrid(_ line: CTLine, text: NSString, colAt: [Int], cellsAt: [Int], origin: CGPoint, ctx: CGContext) {
         let baseline = origin.y + ascent + 1
         ctx.saveGState()
         ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
@@ -354,23 +453,31 @@ final class FrameView: NSView, NSTextInputClient {
             var glyphs = [CGGlyph](repeating: 0, count: n)
             var idx = [CFIndex](repeating: 0, count: n)
             var adv = [CGSize](repeating: .zero, count: n)
+            var natural = [CGPoint](repeating: .zero, count: n)
             CTRunGetGlyphs(run, CFRange(location: 0, length: n), &glyphs)
             CTRunGetStringIndices(run, CFRange(location: 0, length: n), &idx)
             CTRunGetAdvances(run, CFRange(location: 0, length: n), &adv)
+            CTRunGetPositions(run, CFRange(location: 0, length: n), &natural)
             var outGlyphs: [CGGlyph] = []
             var pos: [CGPoint] = []
-            for k in 0..<n {
-                let si = idx[k]
-                let col = colAt[min(si, colAt.count - 1)]
-                let nextCol = colAt[min(ns.rangeOfComposedCharacterSequence(at: si).upperBound, colAt.count - 1)]
-                let cellW = CGFloat(max(1, nextCol - col)) * charWidth
-                let cx = origin.x + CGFloat(col) * charWidth
-                let ch = ns.character(at: si)
-                if (0x2500...0x257F).contains(ch), drawBox(ch, x: cx, y: origin.y, w: cellW, color: color, ctx: ctx) { continue }
+            var k = 0
+            while k < n {
+                // 同じマスに入る字形（同じ文字の字形）をまとめる
+                let si = min(idx[k], cellsAt.count - 1)
+                var end = k + 1
+                while end < n && colAt[min(idx[end], cellsAt.count - 1)] == colAt[si] { end += 1 }
+                let cellW = CGFloat(max(1, cellsAt[si])) * charWidth
+                let cx = origin.x + CGFloat(colAt[si]) * charWidth
+                let width = (k..<end).reduce(CGFloat(0)) { $0 + adv[$1].width }
+                let ch = text.character(at: si)
+                if (0x2500...0x257F).contains(ch), drawBox(ch, x: cx, y: origin.y, w: cellW, color: color, ctx: ctx) { k = end; continue }
                 // 字形の幅がマスと違うとき（全角の字形・代わりのフォント）はマスの中央に置く
-                let dx = (cellW - adv[k].width) / 2
-                outGlyphs.append(glyphs[k])
-                pos.append(CGPoint(x: cx + max(0, dx), y: 0))
+                let dx = max(0, (cellW - width) / 2)
+                for g in k..<end {
+                    outGlyphs.append(glyphs[g])
+                    pos.append(CGPoint(x: cx + dx + natural[g].x - natural[k].x, y: natural[g].y))
+                }
+                k = end
             }
             if !outGlyphs.isEmpty {
                 // 上下反転のビュー: 基線へ移して y を反転してから描く
@@ -387,7 +494,9 @@ final class FrameView: NSView, NSTextInputClient {
             let x0 = origin.x + CGFloat(colAt[min(r.location, colAt.count - 1)]) * charWidth
             let x1 = origin.x + CGFloat(colAt[min(r.location + r.length, colAt.count - 1)]) * charWidth
             ctx.setFillColor(color.cgColor)
-            if attrs[.underlineStyle] != nil { ctx.fill(CGRect(x: x0, y: baseline + 2, width: x1 - x0, height: 1)) }
+            if let u = attrs[.underlineStyle] as? Int {
+                ctx.fill(CGRect(x: x0, y: baseline + 2, width: x1 - x0, height: u == NSUnderlineStyle.thick.rawValue ? 2 : 1))
+            }
             if attrs[.strikethroughStyle] != nil { ctx.fill(CGRect(x: x0, y: origin.y + lineHeight / 2, width: x1 - x0, height: 1)) }
         }
         ctx.restoreGState()
@@ -592,6 +701,7 @@ final class FrameView: NSView, NSTextInputClient {
     private var dragAnchor: Int?
     private var mouseButtonToTerminal: Int?
     private var wheelRemainder: CGFloat = 0
+    private var wheelRemainderX: CGFloat = 0
 
     /// 点の下の窓と、その窓の矩形（モードラインを除く本文の範囲か）
     private func windowAt(_ p: CGPoint) -> (Window, CGRect, inText: Bool)? {
@@ -606,20 +716,17 @@ final class FrameView: NSView, NSTextInputClient {
     private func hit(_ w: Window, _ r: CGRect, _ p: CGPoint) -> (pos: Int, row: Int, col: Int) {
         let b = w.buffer
         let row = max(0, Int((p.y - r.minY) / lineHeight))
-        let line = min(b.lineCount - 1, b.line(of: w.start.position) + row)
-        let ls = b.lineStart(line), text = b.lineText(line)
-        let x = max(0, p.x - r.minX - 4)
+        let x = max(0, p.x - textLeft(r, gutter: editor.lineNumberColumns(b)))
         let col = Int(x / charWidth)
+        let rows = editor.screenRows(w)
+        let sr = rows[min(row, rows.count - 1)]
+        let ls = b.lineStart(sr.line)
         if b.terminal != nil {
             // 端末はマス目: エミュレータと同じ文字幅で数える
-            return (ls + TerminalEmulator.charIndex(in: text, column: col), row, col)
+            return (ls + TerminalEmulator.charIndex(in: b.lineText(sr.line), column: col), row, col)
         }
-        let attr = NSAttributedString(string: text, attributes: [.font: font, .paragraphStyle: paragraph])
-        let ctl = CTLineCreateWithAttributedString(attr)
-        let u = CTLineGetStringIndexForPosition(ctl, CGPoint(x: x, y: 0))
-        var i = 0, acc = 0
-        for ch in text { if acc >= max(0, u) { break }; acc += ch.utf16.count; i += 1 }
-        return (ls + min(i, text.count), row, col)
+        let column = Double(x / charWidth) + Double(sr.hscroll)
+        return (ls + sr.layout.nearestIndex(row: sr.row, column: column), row, col)
     }
 
     /// 端末の中のアプリがマウスを求めているなら送る。送ったら true
@@ -709,6 +816,16 @@ final class FrameView: NSView, NSTextInputClient {
         guard let (w, r, _) = windowAt(p) else { return }
         // トラックパッドは画素、ホイールは行で来る
         let dy = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / lineHeight : event.scrollingDeltaY
+        // 横の動きが主なら横スクロール（横スクロールの表示と表の中）
+        let dx = event.hasPreciseScrollingDeltas ? event.scrollingDeltaX / charWidth : event.scrollingDeltaX
+        if abs(dx) > abs(dy) {
+            wheelRemainderX += dx
+            let m = Int(wheelRemainderX)
+            guard m != 0 else { return }
+            wheelRemainderX -= CGFloat(m)
+            if editor.scrollWindow(w, byColumns: -m) { refresh() }
+            return
+        }
         wheelRemainder += dy
         let n = Int(wheelRemainder)
         guard n != 0 else { return }
@@ -726,7 +843,7 @@ final class FrameView: NSView, NSTextInputClient {
                 refresh(); return
             }
         }
-        w.scroll(byLines: -n)
+        editor.scrollWindow(w, byRows: -n)
         refresh()
     }
 

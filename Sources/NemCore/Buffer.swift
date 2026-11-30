@@ -80,6 +80,10 @@ public final class Buffer {
     var fontStates: [UInt8] = [0]
     var fontChangedFrom: Int?
     var fontMode: String?
+    /// 表の置き方の覚え（行 → 置き方。中身かモードが変わったら捨てる）
+    var tableCache: [Int: TableLine?] = [:]
+    var tableCacheTick = -1
+    var tableCacheMode = ""
     /// 中身が変わるたびに増える（プレビューの追従などに使う）
     public private(set) var changeTick = 0
     private var markers: [WeakMarker] = []

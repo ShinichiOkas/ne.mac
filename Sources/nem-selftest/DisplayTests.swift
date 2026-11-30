@@ -1,0 +1,182 @@
+import Foundation
+import NemCore
+import NemScript
+
+// 画面の桁の計算（折り返し・横スクロール・行番号・表の桁揃え）。描画はこの結果をそのまま置く
+func displayTests() {
+    // 1. 桁の数え方と折り返し
+    do {
+        let a = LineLayout(Array("abcdefghij"), tabWidth: 8, wrapColumns: 4)
+        check(a.rowStarts == [0, 4, 8] && a.x[4] == 0 && a.x[10] == 2, "wrap ascii (\(a.rowStarts) \(a.x))")
+        check(a.row(of: 3) == 0 && a.row(of: 4) == 1 && a.row(of: 10) == 2, "row(of:)")
+        check(a.positions(inRow: 0) == 0...3 && a.positions(inRow: 2) == 8...10, "positions in row")
+        let j = LineLayout(Array("あいうえ"), tabWidth: 8, wrapColumns: 5)
+        check(j.rowStarts == [0, 2] && j.x == [0, 2, 0, 2, 4] && j.widths == [2, 2, 2, 2], "wide chars take 2 columns (\(j.rowStarts) \(j.x))")
+        check(j.index(row: 1, column: 3) == 3 && j.index(row: 0, column: 99) == 1, "index(row:column:)")
+        check(j.nearestIndex(row: 0, column: 0.4) == 0 && j.nearestIndex(row: 0, column: 1.6) == 1, "nearest index")
+        let t = LineLayout(Array("a\tb\tあ\tc"), tabWidth: 4)
+        check(t.x == [0, 1, 4, 5, 8, 10, 12, 13], "tab stops (\(t.x))")
+        check(LineLayout([], tabWidth: 8, wrapColumns: 1).rowCount == 1, "empty line has one row")
+        check(LineLayout(Array("ああ"), tabWidth: 8, wrapColumns: 1).rowStarts == [0, 1], "a char wider than the window still takes a row")
+        check(TextCells.width(of: "ｱ") == 1 && TextCells.width(of: "。") == 2 && TextCells.width(of: "⚠️") == 2 && TextCells.width(of: "é") == 1, "cell widths")
+    }
+
+    func editor(_ text: String, columns: Int = 11, lines: Int = 5) -> Editor {
+        let e = fresh()
+        e.currentBuffer.setText(text)
+        e.point = 0
+        e.selectedWindow.visibleColumns = columns
+        e.selectedWindow.visibleLines = lines
+        return e
+    }
+
+    // 2. 上下の移動は画面の行（折り返しの本文は 窓の桁 − 1 = 10）
+    do {
+        let e = editor("abcdefghijklmnopqrstuvwxy\nz\n0123456789012")
+        e.feedKeys("C-f C-f C-f C-n")
+        check(e.point == 13, "C-n moves within a wrapped line (\(e.point))")
+        e.feedKeys("C-n")
+        check(e.point == 23, "C-n to the 3rd row (\(e.point))")
+        e.feedKeys("C-n")
+        check(e.point == 27, "C-n onto a short line (\(e.point))")
+        e.feedKeys("C-n")
+        check(e.point == 31, "goal column kept (\(e.point))")
+        e.feedKeys("C-p C-p")
+        check(e.point == 23, "C-p goes back up the rows (\(e.point))")
+        e.feedKeys("C-a")
+        check(e.point == 0, "C-a is the logical line start")
+        _ = try? e.call("set-option", ["name": "line-move-visual", "value": false])
+        e.feedKeys("C-n")
+        check(e.point == 26, "line-move-visual off moves by logical line (\(e.point))")
+        let w = editor("ああああああ\nabcdefgh", columns: 20)
+        w.feedKeys("C-f C-f C-n")
+        check(w.point == 11, "goal is the display column, not the char count (\(w.point))")
+    }
+
+    // 3. 折り返した長い 1 行でも、ポイントが見える所まで先頭の表示行が進む
+    do {
+        let e = editor(String(repeating: "x", count: 200), columns: 11, lines: 5)
+        e.point = 150
+        let rows = e.ensurePointVisible(e.selectedWindow)
+        let w = e.selectedWindow
+        check(rows.count == 5 && w.start.position > 0 && w.start.position % 10 == 0, "start can be in the middle of a long line (\(w.start.position))")
+        check(rows.contains { $0.layout.row(of: 150) == $0.row }, "point is visible")
+        e.point = 0
+        e.ensurePointVisible(w)
+        check(w.start.position == 0, "scrolls back to the top")
+        e.feedKeys("C-v")
+        check(w.start.position == 30 && e.point == 30, "C-v scrolls by screen rows (\(w.start.position) \(e.point))")
+        e.feedKeys("M-v")
+        check(w.start.position == 0 && e.point == 30, "M-v scrolls back (\(w.start.position) \(e.point))")
+    }
+
+    // 4. 横スクロールの表示
+    do {
+        let e = editor(String(repeating: "a", count: 100) + "\nshort", columns: 20)
+        let b = e.currentBuffer, w = e.selectedWindow
+        e.feedKeys("C-x x t")
+        check(e.boolOption("truncate-lines", in: b) && b.localOptions["truncate-lines"] == .bool(true) && e.echo.contains("enabled"),
+              "C-x x t turns truncate-lines on for the buffer (\(e.echo))")
+        check(e.ensurePointVisible(w).count == 2 && w.hscroll == 0, "one row per line")
+        e.feedKeys("C-e")
+        var rows = e.ensurePointVisible(w)
+        check(w.hscroll > 0 && 100 - w.hscroll >= 1 && 100 - w.hscroll < 19 && rows[1].hscroll == w.hscroll, "scrolls to show the cursor (\(w.hscroll))")
+        e.feedKeys("C-a")
+        e.ensurePointVisible(w)
+        check(w.hscroll == 0, "back to the left edge")
+        e.feedKeys("C-x <")
+        rows = e.ensurePointVisible(w)
+        check(w.hscroll == 18 && rows[0].hscroll == 18, "C-x < scrolls and stays while point does not move (\(w.hscroll))")
+        e.feedKeys("C-x >")
+        e.ensurePointVisible(w)
+        check(w.hscroll == 0, "C-x > scrolls back (\(w.hscroll))")
+        e.feedKeys("C-x <")
+        e.feedKeys("C-f")
+        e.ensurePointVisible(w)
+        check(w.hscroll == 0, "moving point brings it into view again (\(w.hscroll))")
+        e.feedKeys("C-x x t")
+        check(e.ensurePointVisible(w).count > 2, "back to wrapping")
+        check(!e.scrollWindow(w, byColumns: 5) && w.hscroll == 0, "no horizontal scroll while wrapping")
+    }
+
+    // 5. 行番号
+    do {
+        let e = editor("a\nb\nc")
+        let b = e.currentBuffer
+        check(e.option("display-line-numbers", in: b) == .bool(false) && e.lineNumberColumns(b) == 0, "line numbers are off by default")
+        _ = try? e.call("display-line-numbers-mode")
+        check(e.lineNumberColumns(b) == 4 && b.localOptions["display-line-numbers"] == .bool(true), "the mode turns them on for this buffer")
+        _ = try? e.call("display-line-numbers-mode")
+        check(e.lineNumberColumns(b) == 0, "and off")
+        _ = try? e.call("set-option", ["name": "display-line-numbers", "value": true])
+        let other = e.createBuffer("n"); other.setText(String(repeating: "x\n", count: 1200))
+        check(e.lineNumberColumns(other) == 6, "the option applies to other buffers, width follows the line count")
+        check(e.lineNumberColumns(b) == 0, "a buffer toggled by the mode keeps its own value")
+        let third = e.createBuffer("m"); third.setText("x")
+        check(e.lineNumberColumns(third) == 4 && third.majorMode == "fundamental-mode", "on in fundamental-mode too")
+        check(e.lineNumberColumns(e.minibufferBuffer) == 0, "not in the minibuffer")
+    }
+
+    // 6. 表の桁揃え（markdown-mode）
+    do {
+        let e = Editor()
+        let js = Scripting(editor: e)
+        if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+        let b = e.createBuffer("t.md"); e.switchTo(b)
+        _ = try? e.call("markdown-mode")
+        let text = "intro | not a table\n\n| 名前 | mid | num |\n|---|:---:|--:|\n| りんご | a \\| b | 3 |\n| x | yy | 1000 |\n\n```\n| a | b |\n|---|---|\n```\n"
+        b.setText(text)
+        e.point = 0
+        func pipes(_ line: Int) -> [Int] {
+            let l = e.lineLayout(b, line: line, columns: 80)
+            var out: [Int] = []
+            for (i, c) in l.chars.enumerated() where c == "|" && (i == 0 || l.chars[i - 1] != "\\") { out.append(l.x[i]) }
+            return out
+        }
+        let header = pipes(2)
+        check(header.count == 4 && (3...5).allSatisfy { pipes($0) == header }, "all pipes line up (\((2...5).map(pipes)))")
+        check(e.lineLayout(b, line: 3, columns: 80).fills.count > 0 && e.lineLayout(b, line: 2, columns: 80).fills.isEmpty,
+              "the separator row is filled with dashes")
+        let r3 = e.lineLayout(b, line: 4, columns: 80), r4 = e.lineLayout(b, line: 5, columns: 80)
+        func end(_ l: LineLayout, _ s: String) -> Int {
+            let i = l.chars.lastIndex(of: s.last!)!
+            return l.x[i] + l.widths[i]
+        }
+        check(end(r3, "3") == end(r4, "0"), "right aligned column (\(end(r3, "3")) \(end(r4, "0")))")
+        check(e.lineLayout(b, line: 0, columns: 80).table == nil && e.lineLayout(b, line: 0, columns: 80).x[7] == 7, "a line with | outside a table is untouched")
+        check(e.lineLayout(b, line: 8, columns: 80).table == nil && pipes(8) == [0, 4, 8], "no tables inside code blocks (\(pipes(8)))")
+        check(b.string == text, "the text is not rewritten")
+        // 表の行は折り返さず、ポイントのある表だけを横へずらす
+        let w = e.selectedWindow
+        w.visibleColumns = 12; w.visibleLines = 30
+        e.point = b.lineEnd(4)
+        var rows = e.ensurePointVisible(w)
+        check(rows.filter { $0.layout.table != nil }.count == 4 && w.hscroll > 0, "table rows do not wrap and scroll to the cursor (\(w.hscroll))")
+        check(rows.allSatisfy { ($0.layout.table != nil) == ($0.hscroll > 0) }, "only the table with point scrolls")
+        e.point = 0
+        rows = e.ensurePointVisible(w)
+        check(w.hscroll == 0 && rows.allSatisfy { $0.hscroll == 0 }, "scroll is reset outside the table")
+        // 打つと揃え直す
+        b.insert("長い長い", at: b.lineStart(5) + 3)
+        check(pipes(2) == pipes(5) && pipes(2) != header, "realigns after an edit")
+        // 表を揃えないモードではそのまま
+        _ = try? e.call("fundamental-mode")
+        check(e.lineLayout(b, line: 2, columns: 80).table == nil, "fundamental-mode does not align")
+        // *** は太字の斜体
+        _ = try? e.call("markdown-mode")
+        b.setText("a ***both*** b")
+        e.fontify(b, through: 0)
+        let st = StyleTable.shared.style(b.styles[6])
+        check(st.bold && st.italic && b.styles[2] == b.styles[4] && b.styles[4] != b.styles[5] && b.styles[9] == b.styles[2],
+              "*** is bold italic with 3-char markers")
+    }
+
+    // 7. IME の未確定の文字は、置き方に差し込む
+    do {
+        let e = editor("abcdefgh", columns: 11)
+        e.point = 4
+        let rows = e.ensurePointVisible(e.selectedWindow, preedit: Preedit(text: "にほん", cursor: 3))
+        check(rows.count == 2 && String(rows[0].layout.chars) == "abcdにほんefgh" && e.currentBuffer.string == "abcdefgh",
+              "preedit is laid out with the line and wraps (\(rows.count))")
+    }
+}

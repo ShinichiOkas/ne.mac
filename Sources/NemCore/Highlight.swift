@@ -20,6 +20,8 @@ public struct SyntaxRules {
     public var exclusivePatterns = false
     /// コードブロック（Markdown の ``` など）: 始まり・終わりの行と、中を色付けする言語
     public var codeBlock: CodeBlockRule?
+    /// | で区切る表の桁を揃えて見せる（画面の上だけ。ファイルは書き換えない）
+    public var alignTables = false
 
     public init() {}
 
@@ -47,6 +49,7 @@ public struct SyntaxRules {
             }
         }
         if let x = o["exclusive"] as? Bool { exclusivePatterns = x }
+        if let t = o["alignTables"] as? Bool { alignTables = t }
         for p in (o["patterns"] as? [[String: Any]]) ?? [] {
             guard let m = p["match"] as? String else { throw EditorError("patterns の各項目には match が要ります") }
             let re: NSRegularExpression
@@ -104,6 +107,7 @@ public enum Faces {
                 // 文章（Markdown など）の顔。色はシステムの色（外観に合わせる）
                 "bold": { var s = CellStyle(); s.bold = true; return s }(),
                 "italic": { var s = CellStyle(); s.italic = true; return s }(),
+                "bold-italic": { var s = CellStyle(); s.bold = true; s.italic = true; return s }(),
                 "strike": { var s = CellStyle(); s.strike = true; s.fg = .named("secondary"); return s }(),
                 "markup": { var s = CellStyle(); s.fg = .named("tertiary"); return s }(),
                 "code": { var s = CellStyle(); s.fg = .named("pink"); s.bg = .named("code-bg"); return s }(),
@@ -146,7 +150,7 @@ extension Editor {
     public func setModeSyntax(_ name: String, _ rules: SyntaxRules) throws {
         guard let m = majorModes[name] else { throw EditorError("モードがありません: \(name)") }
         m.syntax = rules
-        for b in buffers { b.fontValidLines = 0; b.fontChangedFrom = nil; b.fontStates = [0] }
+        for b in buffers { b.fontValidLines = 0; b.fontChangedFrom = nil; b.fontStates = [0]; b.tableCache = [:] }
     }
 
     /// モードの色付けの規則（子から親へたどって最初のもの）

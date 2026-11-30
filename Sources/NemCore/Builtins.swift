@@ -169,11 +169,11 @@ extension Editor {
         let prefixLines: Interactive = { _, prefix, proceed in proceed(prefix.map { ["lines": .int($0)] } ?? [:]) }
         define("scroll-up-command", doc: "下へスクロールする（C-v）", params: [lines], interactive: prefixLines) { e, a in
             let w = e.selectedWindow
-            w.scroll(byLines: a["lines"]?.intValue ?? max(1, w.visibleLines - 2)); return .null
+            e.scrollWindow(w, byRows: a["lines"]?.intValue ?? max(1, w.visibleLines - 2)); return .null
         }
         define("scroll-down-command", doc: "上へスクロールする（M-v）", params: [lines], interactive: prefixLines) { e, a in
             let w = e.selectedWindow
-            w.scroll(byLines: -(a["lines"]?.intValue ?? max(1, w.visibleLines - 2))); return .null
+            e.scrollWindow(w, byRows: -(a["lines"]?.intValue ?? max(1, w.visibleLines - 2))); return .null
         }
         define("recenter-top-bottom", doc: "ポイントの行を窓の中央に") { e, _ in
             e.selectedWindow.recenterRequested = true; return .null
@@ -618,6 +618,7 @@ extension Editor {
         registerCodingCommands()
         registerCoreOptions()
         registerOptionCommands()
+        registerDisplay()
         registerHistoryCommands()
         for name in ["transpose-chars", "capitalize-word", "upcase-word", "downcase-word",
                      "redo"] {

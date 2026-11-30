@@ -2503,5 +2503,8 @@ coreFixTests()
 // docs/spec を書く中で見つかった不具合の直し（Fixes1130.swift）
 fixes1130Tests()
 
+// 画面の桁の計算（DisplayTests.swift）
+displayTests()
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
