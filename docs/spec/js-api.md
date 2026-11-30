@@ -713,9 +713,9 @@ nem.win は**この 6 つのファイルを書き換えずに読み込める**�
 
 1. §1 の実行環境（1 つの realm・classic script・後読みを含む正規表現・async/await・マイクロタスクを呼び出しごとに流す）。
 2. §3 の 37 個の関数と `nem.platform` が同じ名前・同じ引数の形・同じ誤りの出し方で在ること。`ne` が `nem` の別名であること。
-3. 同梱のファイルが参照するコマンドとその引数・戻り値の形: `list-options`（`{name, type, value, default, doc, scope, group}` の配列）・`newline`・`indent-for-tab-command`・`previous-line`・`delete-region {start, end}`・`region`（→ `null` か `{active, start, end, text}`）・`preview-buffer`、および組の `tools` の 24 個。
+3. 同梱のファイルが参照するコマンドとその引数・戻り値の形: `list-options`（`{name, type, value, default, doc, scope, group}` の配列）・`newline`・`indent-for-tab-command`・`previous-line`・`delete-region {start, end}`・`region`（→ `null` か `{active, start, end, text}`）・`preview-buffer`・`llm {provider}`（`siri` が呼ぶ）、および組の `tools` の 24 個。
 4. 同梱のファイルが参照する設定項目: `tab-width`・`indent-tabs-mode`・`grep-command`・`ai-preset`（宣言はコア）。
-5. モードの親 `prog-mode`・`text-mode`・`fundamental-mode` がコアで先に登録されていること。
+5. モードの親 `prog-mode`・`text-mode`・`fundamental-mode` と、`nem.setModeSyntax` の相手の `compilation-mode`・`grep-mode` がコアで先に登録されていること（無いと例外になり、そのファイルの残りが読まれない）。
 6. 位置は書記素クラスタ、行は 0 始まり（§3.0）。
 7. `syntax` などの正規表現の文字列を ICU の書き方で解くこと（§3.4）。
 8. パスに `/` と `~` を受けること（§3.7）。

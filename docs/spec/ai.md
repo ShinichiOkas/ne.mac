@@ -80,6 +80,7 @@ HTTP の誤り（**必須**: 文言を揃える。誤りの文言は commands.md
 
 その他の前処理（**必須**）:
 
+- **必須**: ollama と apple 以外でモデル名が空（利用者の指定が無く、`llm-default-models` にも無い）なら、HTTP を送らずに誤り `モデルが決まっていません: <提供元>（M-x llm-set-model、または設定項目 llm-default-models）`（鍵の検査の後）。`M-x ai` は提供元を問わず、モデル名が空なら始める前に同じ誤り。
 - 鍵の要る提供元（anthropic・openai・gemini・grok）で鍵が無ければ、HTTP を送らずに誤り `API キーが未設定です（M-x llm-set-api-key、または環境変数 <変数名を / でつないだもの>）`。
 - ollama でモデル名が空なら、`/api/tags` の最初のモデルを使う。一覧が空なら `Ollama にモデルがありません（ollama pull で入れる）`。（`M-x ai` ではこの補いはしない）
 

@@ -279,6 +279,7 @@ extension Assistant {
             throw EditorError("API キーが未設定です（M-x llm-set-api-key）")
         }
         let m = model ?? LLMSettings.model(for: p)
+        if m.isEmpty { throw EditorError(LLMClient.noModelMessage(p)) }
         let ps = try e.aiPreset(preset)
         let tools = ps.tools.compactMap { e.commands[$0] }.filter { $0.implemented && !RemoteServer.neverCommands.contains($0.name) }
         let system = try ps.system(e)

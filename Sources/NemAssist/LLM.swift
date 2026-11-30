@@ -109,6 +109,10 @@ public enum LLMClient {
     }()
 
     /// 1 回の問い合わせ（system と user）。完了は main スレッドで呼ぶ。
+    static func noModelMessage(_ p: LLMProvider) -> String {
+        "モデルが決まっていません: \(p.rawValue)（M-x llm-set-model、または設定項目 llm-default-models）"
+    }
+
     public static func complete(provider p: LLMProvider, model: String? = nil, system: String, prompt: String,
                                 _ done: @escaping (Result<String, Error>) -> Void) {
         let finish: (Result<String, Error>) -> Void = { r in DispatchQueue.main.async { done(r) } }
@@ -119,6 +123,10 @@ public enum LLMClient {
         let model = model ?? LLMSettings.model(for: p)
         if p.needsKey && LLMSettings.apiKey(for: p) == nil {
             finish(.failure(LLMError("API キーが未設定です（M-x llm-set-api-key、または環境変数 \(p.envKeys.joined(separator: "/"))）")))
+            return
+        }
+        if p != .ollama && model.isEmpty {   // 空のモデル名で HTTP を送らない
+            finish(.failure(LLMError(noModelMessage(p))))
             return
         }
         if p == .ollama && model.isEmpty {

@@ -198,7 +198,10 @@ do {
     check(askedProvider == nil, "llm without provider uses the selected one")
     check((try? e.call("llm", ["provider": .int(1)])) == nil, "llm provider must be a string")
     let r = Editor(); r.currentBuffer.setText("q"); r.currentBuffer.readOnly = true
-    _ = js; check((try? r.call("llm", [:])) == nil, "llm refused in read-only buffer")
+    r.assistantHandler = { _, _, _ in }
+    var refused = ""
+    do { try r.call("llm", [:]) } catch { refused = "\(error)" }
+    _ = js; check(refused.contains("Buffer is read-only"), "llm refused in read-only buffer (\(refused))")
 }
 
 // 実機の Apple Intelligence（使えない機械では飛ばす）
@@ -411,6 +414,25 @@ check(llmEditor.option("llm-instructions").stringValue?.contains("置き換え�
 do {
     let bare = Editor(); Assistant.install(on: bare)   // JS が無ければ既定のモデルは空
     check(LLMProvider.anthropic.defaultModel == "", "no default model without JS")
+    // モデルが空なら HTTP を送らずに誤り（単発も M-x ai も）
+    let hadKey = ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"]
+    setenv("ANTHROPIC_API_KEY", "nem-selftest-invalid-key", 1)
+    var r: Result<String, Error>?
+    LLMClient.complete(provider: .anthropic, model: "", system: "s", prompt: "hi") { r = $0 }
+    let until = Date().addingTimeInterval(5)
+    while r == nil && Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    if case .failure(let err)? = r { check("\(err)".hasPrefix("モデルが決まっていません: anthropic"), "empty model is refused (\(err))") }
+    else { check(false, "empty model is refused") }
+    var why = ""
+    do { try Assistant.startAgent(bare, task: "x", provider: "anthropic", model: "", transport: { _, _ in }) }
+    catch { why = "\(error)" }
+    check(why.contains("モデルが決まっていません: anthropic"), "M-x ai refuses empty model (\(why))")
+    if let k = hadKey { setenv("ANTHROPIC_API_KEY", k, 1) } else { unsetenv("ANTHROPIC_API_KEY") }
+    // 知らない提供元は本物の口で確かめる（バッファは変えない）
+    bare.currentBuffer.setText("abc"); bare.point = 0
+    bare.feedKeys("C-x h")
+    bare.run("llm", args: ["provider": .string("nope")])
+    check(bare.echo == "nope: 知らない提供元" && bare.currentBuffer.string == "abc", "unknown provider message (\(bare.echo))")
     Assistant.install(on: llmEditor)
 }
 

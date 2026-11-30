@@ -1,9 +1,11 @@
 import Foundation
 
 /// コマンドの中で起きた利用者向けの誤り（"Beginning of buffer" など）
-public struct EditorError: Error {
+public struct EditorError: Error, CustomStringConvertible {
     public let message: String
     public init(_ m: String) { message = m }
+    /// "\(error)" で利用者に見せても、型の名前を出さずに文言だけになる
+    public var description: String { message }
 }
 
 /// エディタ全体の状態（Emacs の frame ＋ グローバル状態）。表示側に依存しない。
