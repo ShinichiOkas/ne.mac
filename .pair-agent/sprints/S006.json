@@ -1,0 +1,32 @@
+{
+  "sprint_id": "S006",
+  "title": "画面: 折り返し・横スクロール・行番号・表の桁揃え（テキストエディタの範囲で）",
+  "status": "closed",
+  "size": "M（親が実装・selftest と撮影で自己検証）",
+  "started": "2026-12-01 02:09",
+  "closed": "2026-12-01",
+  "declared_end": "2026-12-01 03:30",
+  "request": "師匠「あくまでもテキストエディターの範疇をでなくていい…表の列が正しく表示されるなどターミナル上でできることぐらいはできるのが期待値…長い文字が横スクロールも折り返しもないのは明らかに不具合…横スクロール、折り返し表示モードもぜひ欲しい。左カラムに行番号表示もつけてくれ（デフォルトは OFF）」→「描画を根っこから変えない。##などの見出し記号も隠さなくていい」「行番号表示は既定のFundamental-modeレベルで入れる」→「まず仕様書を書き出してコミット…コマンドの名前はGNU Emacsに従うでよいかな」",
+  "done": [
+    "画面の桁を NemCore の 1 か所で決める（Display.swift: 折り返し・横のずれ・上下の移動・スクロール・行番号の欄、Tables.swift: 表の桁揃え）",
+    "文章のバッファも端末と同じマス目の描画にする（全角は 2 桁。drawGrid は結合文字の字形をまとめて置くように直した）",
+    "truncate-lines・toggle-truncate-lines（C-x x t）・scroll-left / scroll-right（C-x < >）・display-line-numbers・display-line-numbers-mode・line-move-visual",
+    "markdown.js: alignTables と ***太字斜体***",
+    "仕様 docs/spec/display.md と台本 22-display（nem.win 向け。61a6d6a）",
+    "以前の一時フォルダを指していた Tests/ui/markdown.js の見本をリポジトリに置いた"
+  ],
+  "verification": {
+    "selftest": "826 passed",
+    "conformance": "22 / 22",
+    "snapshots": ["Tests/ui/markdown.js", "Tests/ui/display-wrap.js（明暗）", "Tests/ui/display-table-scroll.js", "docs/survival.md", "長いミニバッファの入力", "customize", "端末（変更前と画素が一致）"],
+    "click": "撮影用のプロセスの中でマウスのイベントを送り、行番号の欄・折り返しの続き・表の空き・行末より右・横にずらした状態の当たりを確かめた",
+    "performance": "release: 1 万行の中ほどの描く準備 0.35ms（1 字打つと 13.8ms）・100 万字の 1 行 15.8ms・2000 行の表で 1 字打つと 5.9ms（直す前 48ms）。端末の速さは変更前と同じ"
+  },
+  "not_verified": ["実際の IME の変換（折り返した行の中の未確定文字と候補窓の位置。置き方は selftest のみ）", "トラックパッドの横スクロール（中で呼ぶ処理は selftest のみ）"],
+  "known_issues": [
+    "日本語の字間が以前より広い（全角を 2 桁の位置に置くため。端末と同じ）",
+    "端末の描画の罫線のうち、二重線と一重線の混ざる字（╞ ╪ ╡ など）はずれて見える（変更前から同じ）",
+    "プレビュー: 入れ子のリストの余白が不自然・脚注の定義が崩れる・[!NOTE] が整形されない（今回の範囲外・未修正）",
+    "表の桁揃えは markdown-mode だけ。セルの中の折り返しはしない（幅が足りなければ横にずらして見る）"
+  ]
+}

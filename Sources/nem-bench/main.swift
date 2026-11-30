@@ -1,5 +1,6 @@
 import Foundation
 import NemCore
+import NemScript
 
 // 端末の速さを測る（release で: swift run -c release nem-bench）。出力の多い場面: 20 万行のスクロール・全画面の描き直し
 func wait(_ until: () -> Bool, _ sec: Double = 120) {
@@ -26,3 +27,35 @@ run("全画面の描き直し 5000 回（約 14MB）", ["awk", awk]) { $0.string
 // 日本語と色（Coding agent の出力に近い）
 let awk2 = "BEGIN{for(i=1;i<=50000;i++) printf \"\\033[3%dm行 %d 日本語の出力と色\\033[0m ascii text here\\n\", i%8, i}"
 run("色つきの日本語 5 万行", ["awk", awk2]) { $0.string.contains("[Process exited") }
+
+// 画面の桁の計算（描き直しのたびに走る分）。窓は 50 行 × 120 桁
+func measure(_ label: String, _ times: Int, _ f: () -> Void) {
+    let t0 = Date()
+    for _ in 0..<times { f() }
+    print(String(format: "%@: 1 回 %.2f ms", label, Date().timeIntervalSince(t0) * 1000 / Double(times)))
+}
+
+do {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    let w = e.selectedWindow
+    w.visibleLines = 50; w.visibleColumns = 120
+    func screen(_ name: String, _ mode: String, _ text: String) -> Buffer {
+        let b = e.createBuffer(name); e.switchTo(b)
+        _ = try? e.call(mode)
+        b.setText(text)
+        e.point = b.count / 2
+        e.fontify(b, through: b.lineCount - 1)
+        return b
+    }
+    let b = screen("long.md", "markdown-mode", String(repeating: "日本語と English の混ざった少し長めの行です。折り返します。もう少し続けます。\n", count: 10_000))
+    measure("1 万行の中ほどを描く準備", 200) { e.ensurePointVisible(w) }
+    measure("1 万行の中ほどで 1 字打って描く準備", 100) { b.insert("a", at: e.point); e.ensurePointVisible(w); e.fontify(b, through: b.line(of: e.point) + 50) }
+    _ = screen("one.txt", "text-mode", String(repeating: "abcdefghij", count: 100_000))
+    measure("100 万字の 1 行を描く準備（折り返し）", 10) { e.ensurePointVisible(w) }
+    measure("100 万字の 1 行で C-n", 10) { _ = try? e.call("next-line") }
+    let t = screen("table.md", "markdown-mode", "| a | b | c |\n|---|---|---|\n" + String(repeating: "| りんご | 赤い果物 | 100 |\n", count: 2_000))
+    measure("2000 行の表を描く準備", 100) { e.ensurePointVisible(w) }
+    measure("2000 行の表で 1 字打って描く準備", 20) { t.insert("a", at: e.point); e.ensurePointVisible(w) }
+}

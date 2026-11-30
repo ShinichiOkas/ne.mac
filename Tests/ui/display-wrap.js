@@ -2,7 +2,7 @@
 nem.call("set-option", {name: "display-line-numbers", value: true});
 nem.findFile("Tests/ui/markdown-sample.md");
 nem.keys("C-x 3 C-x o");
-nem.findFile("docs/survival.md");
+nem.findFile("../../docs/survival.md");
 nem.keys("C-x x t");
 for (let i = 0; i < 4; i++) nem.keys("C-n");
 nem.keys("C-e");

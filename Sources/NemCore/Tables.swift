@@ -79,8 +79,12 @@ extension Editor {
 
         var separator: Int?
         if last > first {
-            if rules.codeBlock != nil { fontify(b, through: last) }
-            func inCode(_ l: Int) -> Bool { rules.codeBlock != nil && l < b.fontStates.count && b.fontStates[l] >= 2 }
+            // コードブロックの中かは色付けの行の状態で分かる。色を付けるのは区切りの行の候補まで（表の末尾まで付けると打つたびに重い）
+            func inCode(_ l: Int) -> Bool {
+                guard rules.codeBlock != nil else { return false }
+                fontify(b, through: l)
+                return l < b.fontStates.count && b.fontStates[l] >= 2
+            }
             separator = ((first + 1)...last).first { TableCells.isSeparator(slice($0)) && !inCode($0) }
         }
         guard let separator else { return nil }

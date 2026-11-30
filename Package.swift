@@ -23,7 +23,7 @@ let package = Package(
         // 単体テスト（CommandLineTools には XCTest/Testing が無いので自前の実行形式で回す）
         .executableTarget(name: "nem-selftest", dependencies: ["NemCore", "NemScript", "NemAssist"]),
         // 速さの計測（release で走らせる）
-        .executableTarget(name: "nem-bench", dependencies: ["NemCore"]),
+        .executableTarget(name: "nem-bench", dependencies: ["NemCore", "NemScript"]),
         // 画面なしで M-x ai を走らせる（検証・自動化）
         .executableTarget(name: "nem-agent", dependencies: ["NemCore", "NemScript", "NemAssist"]),
         // 起動中の nem を MCP のツールとして見せる（AD-3。~/.nem/nem.sock につなぐ）
