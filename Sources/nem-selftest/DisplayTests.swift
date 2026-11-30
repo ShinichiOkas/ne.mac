@@ -265,6 +265,15 @@ func previewTests() {
     let hostile = html("a[^<b>\"x]\n\n[^<b>\"x]: used\n[^\"><img/src=y>]: unused")
     check(!hostile.contains("<b>") && !hostile.contains("<img") && hostile.contains("id=\"fn-&lt;b&gt;&quot;x\"") && hostile.contains("href=\"#fn-&lt;b&gt;&quot;x\""),
           "footnote ids are escaped and references still match (\(hostile.replacingOccurrences(of: "\n", with: " ")))")
+    let cells = html("| a | b |\n|---|---|\n| `x \\| y` | p\\|q |\n| end\\| |")
+    check(cells.contains("<tr><td><code>x | y</code></td><td>p|q</td></tr>") && cells.contains("<tr><td>end|</td></tr>"), "\\| stays inside the cell (\(cells))")
+    let esc = html("\\*not italic\\* \\[no link\\](x) \\<b\\> `a\\*b` \\`no code\\`")
+    check(esc == "<p>*not italic* [no link](x) &lt;b&gt; <code>a\\*b</code> `no code`</p>", "backslash escapes (\(esc))")
+    check(html("a\\\nb").contains("a<br>"), "a backslash at the end of a line is still a line break")
+    let refs = html("[text][ref] [Ref][] [ref] ![img][ref] [no][such] [plain] [x](y)\n\n[ref]: https://example.com/ \"T\"")
+    check(refs == ##"<p><a href="https://example.com/" title="T">text</a> <a href="https://example.com/" title="T">Ref</a> <a href="https://example.com/" title="T">ref</a> <img src="https://example.com/" alt="img" title="T"> [no][such] [plain] <a href="y">x</a></p>"##,
+          "reference links (\(refs))")
+    check(!html("[a][r]\n\n[r]: x\"onmouseover=\"y").contains("\"onmouseover"), "reference urls are escaped")
     let base = URL(fileURLWithPath: "/tmp/a b/", isDirectory: true)
     func same(_ s: String) -> Bool { Editor.isSameDocumentLink(URL(string: s, relativeTo: base)!.absoluteURL, base: base) }
     check(same("#fn-a") && same("#%E6%B3%A8") && !same("other.md#x") && !same("https://example.com/#a") && !same("x.md"), "only links into the same document stay in the preview")

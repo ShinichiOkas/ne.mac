@@ -72,7 +72,11 @@
   // 行内の書式
   function mdInline(src) {
     const codes = [];
-    let s = src.replace(/(`+)([^`]+?)\1/g, function (_, __, c) { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+    // 行内のコードと \ のエスケープを、左から一度に拾って目印にする（エスケープした ` はコードを始めない。コードの中の \ はそのまま）
+    let s = src.replace(/\\([!-\/:-@\[-`{-~])|(`+)([^`]+?)\2/g, function (_, ch, __, c) {
+      if (ch !== undefined) return "\u0005" + ch.charCodeAt(0) + "\u0005";
+      codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000";
+    });
     s = mdEscape(s);
     s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, function (_, alt, url, title) {
       return '<img src="' + url + '" alt="' + alt + '"' + (title ? ' title="' + title + '"' : "") + ">";
@@ -85,23 +89,39 @@
     s = s.replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "<strong>$2</strong>");
     s = s.replace(/(^|[^*\w])(\*|_)(?=[^\s*_])(.+?)(?<=[^\s*_])\2(?![*\w])/g, "$1<em>$3</em>");
     s = s.replace(/~~(?=\S)(.+?)(?<=\S)~~/g, "<del>$1</del>");
+    // 参照の形のリンク [文][id]・[文][]・[文] は目印にする（定義があるものだけ、後でリンクにする）
+    s = s.replace(/(!?)\[([^\]\[\u0001\u0002\u0003^][^\]\[\u0001\u0002\u0003]*)\](?:\[([^\]\[\u0001\u0002\u0003]*)\])?(?!\()/g, function (_, bang, text, id) {
+      return "\u0002" + bang + "\u0003" + text + "\u0003" + (id === undefined ? "-" : "=" + id) + "\u0002";
+    });
     // 脚注の参照は目印にする（定義は後ろに書かれるので、全部を組んでから置き換える）
     s = s.replace(/\[\^([^\]\s]+)\]/g, "\u0001$1\u0001");
     s = s.replace(/(  |\\)$/gm, "<br>");
+    s = s.replace(/\u0005(\d+)\u0005/g, function (_, n) { return mdEscape(String.fromCharCode(+n)); });
     return s.replace(/\u0000(\d+)\u0000/g, function (_, i) { return "<code>" + mdEscape(codes[+i]) + "</code>"; });
   }
 
-  // 表の行を桁に割る
+  // 表の行を桁に割る。直前の \ が奇数個の | は区切りでなく、セルの中の |（コードの中でも）。画面の桁揃え（display.md §6）と同じ規則
   function mdCells(line) {
     let t = line.trim();
     if (t.startsWith("|")) t = t.slice(1);
-    if (t.endsWith("|")) t = t.slice(0, -1);
-    return t.split("|").map(function (c) { return c.trim(); });
+    const cells = [];
+    let cur = "", escaped = false, ended = false;
+    for (const ch of t) {
+      ended = ch === "|" && !escaped;
+      if (ended) { cells.push(cur); cur = ""; }
+      else if (ch === "|") cur = cur.slice(0, -1) + "|";
+      else cur += ch;
+      escaped = ch === "\\" && !escaped;
+    }
+    if (!ended) cells.push(cur);
+    return cells.map(function (c) { return c.trim(); });
   }
 
   const mdListRe = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
   const mdHrRe = /^\s*([-*_])(\s*\1){2,}\s*$/;
   const mdNoteRe = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*)$/;          // 脚注の定義
+  const mdRefRe = /^ {0,3}\[([^\]^][^\]]*)\]:[ \t]+<?([^\s>]+)>?(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/;  // 参照の形のリンクの定義
+  const mdRefKey = function (s) { return s.trim().replace(/\s+/g, " ").toLowerCase(); };
   const mdAlertRe = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i;  // GitHub の注記（引用の 1 行目）
 
   // ブロック（見出し・段落・リスト・引用・コード・表・水平線・脚注の定義）。
@@ -141,6 +161,12 @@
       }
       // 水平線
       if (mdHrRe.test(line)) { out.push("<hr>"); i++; continue; }
+      // 参照の形のリンクの定義（出さない。同じ名前は先に書いた方）
+      if ((m = mdRefRe.exec(line))) {
+        const key = mdRefKey(mdEscape(m[1]));
+        if (!notes.refs.has(key)) notes.refs.set(key, {url: m[2], title: m[3] || m[4] || m[5] || ""});
+        i++; continue;
+      }
       // 脚注の定義（字下げした続きの行も含める）。ここでは出さず、末尾にまとめる
       if ((m = mdNoteRe.exec(line))) {
         const id = mdEscape(m[1]), body = [m[2]];   // 参照の側（エスケープ済みの本文から拾う）とそろえ、属性に生の字を入れない
@@ -265,6 +291,18 @@
     return out.join("\n");
   }
 
+  // 参照の形のリンクの目印を、定義があればリンク（画像）に、無ければ元の文字にする
+  function mdReferences(html, refs) {
+    return html.replace(/\u0002(!?)\u0003([^\u0002\u0003]*)\u0003([^\u0002\u0003]*)\u0002/g, function (_, bang, text, second) {
+      const id = second.slice(1);
+      const ref = refs.get(mdRefKey(id || text));
+      if (!ref) return bang + "[" + text + "]" + (second === "-" ? "" : "[" + id + "]");
+      const title = ref.title ? ' title="' + mdEscape(ref.title) + '"' : "";
+      if (bang) return '<img src="' + mdEscape(ref.url) + '" alt="' + text + '"' + title + ">";
+      return '<a href="' + mdEscape(ref.url) + '"' + title + ">" + text + "</a>";
+    });
+  }
+
   // 脚注の参照の目印を番号つきのリンクにし（定義の無いものは元の文字）、定義を末尾にまとめる
   function mdFootnotes(body, notes) {
     const order = [], seen = new Map();
@@ -304,8 +342,10 @@
         lines = lines.slice(end + 1);
       }
     }
-    const notes = new Map();
-    return front + mdFootnotes(mdBlocks(lines, notes), notes);
+    const notes = new Map();   // 脚注の定義。refs は参照の形のリンクの定義
+    notes.refs = new Map();
+    const html = mdFootnotes(mdBlocks(lines, notes), notes);
+    return front + mdReferences(html, notes.refs);
   }
 
   // フォントは OS ごと（mac の中身は変えない）
