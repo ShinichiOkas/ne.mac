@@ -843,6 +843,7 @@ do {
     check(e.errorLineRegex == nil, "no error-line rule without bundled JS")
     let js = Scripting(editor: e)
     if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    check(e.grepLineRegex?.pattern == e.errorLineRegex?.pattern, "grep default reading is the same as before the split")
     func faces(_ mode: String, _ text: String) -> (Int, Int) -> UInt32 {
         let b = e.createBuffer("*\(mode)-colors*")
         b.setText(text)
@@ -877,6 +878,10 @@ do {
     try! e.setOption("compilation-error-regexp", .string("^at (\\S+) line (\\d+)"))
     check(e.errorLineRegex?.pattern == "^at (\\S+) line (\\d+)" && e.grepLineRegex?.pattern == "^\\./([^:]+):(\\d+):",
           "the two rules are independent")
+    // 色付けの規則の組の番号が範囲の外（負・多すぎ）でも落ちない
+    _ = js.evaluate("nem.setModeSyntax('grep-mode', {patterns: [{match: 'TODO', group: -1, face: 'error'}, {match: 'TODO', group: 9, face: 'error'}, {match: 'END', face: 'warning'}]})")
+    let gb = e.createBuffer("*group-range*"); gb.setText("TODO END\n"); try! e.setMajorMode(gb, "grep-mode"); e.fontify(gb, through: 10)
+    check(gb.styles.count > 5 && gb.styles[0] == 0 && gb.styles[5] == Faces.id("warning"), "out-of-range highlight group is ignored")
     // 組が足りない・当たらない正規表現でも落ちない
     for (pattern, hit) in [("^\\./([^:]+):(\\d+):", true), ("^\\./([^:]+):", false), ("TODO", false), ("^(x)?\\./[^:]+:(\\d+):", false)] {
         try! e.setOption("grep-result-regexp", .string(pattern))

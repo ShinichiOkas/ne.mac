@@ -210,12 +210,12 @@ Grep finished with 1 match found at 2026-11-29 10:30:00
 **結果の行の解析**（**必須**。2026-11-30 に compile 用の設定から分けた）: 同梱の `grep.js` が設定項目 `grep-result-regexp`（string・組 `grep`）で宣言し、コアは件数・戻り値・場所へ飛ぶ（`RET`・`C-c C-c`・`C-x \``・`n`／`p`）をこの値で読む。組と読み方の決まりは compile の「エラーの行の解析」と同じ（組 1 ファイル・2 行・3 桁は任意、ICU）。grep の出力とコンパイラの出力は形が別々に決まるので、受ける側も分ける。利用者は `grep-command` を出力の形の違う道具に替えたとき、これを合わせて変える。宣言の既定値:
 
 ```
-^([^\s:][^:\n]*?):(\d+)(?::(\d+))?:
+^(?:\s*-->\s*)?([^\s:][^:\n]*?):(\d+)(?::(\d+))?(?::|\s|$)
 ```
 
-行番号（または桁）の後に `:` が要る（以前は compile と同じ正規表現で、行末や空白で終わる行〈`grep -c` の `ファイル:件数` など〉も結果の行に数えていた）。
+既定の読み方は分ける前と同じ（いまの compile の既定と同じ文字列だが、別の設定である）。
 
-**色付け**（推奨。同梱の `grep.js` が `nem.setModeSyntax("grep-mode", …)` で宣言する）: 上の既定値と同じ文字列の群 1 → `error-location`・群 2 → `number`、`^Grep (started|finished).*` → `comment`（設定を差し替えても色は変わらない）。
+**色付け**（推奨。同梱の `grep.js` が `nem.setModeSyntax("grep-mode", …)` で宣言する）: `^([^\s:][^:\n]*?):(\d+):` の群 1 → `error-location`・群 2 → `number`、`^Grep (started|finished).*` → `comment`（設定を差し替えても色は変わらない）。
 
 **保存する状態**: 履歴 `grep`（history.json）。
 

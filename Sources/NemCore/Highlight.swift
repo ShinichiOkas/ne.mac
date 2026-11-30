@@ -352,7 +352,7 @@ enum Highlighter {
             for p in r.patterns {
                 let id = Faces.id(p.face)
                 p.regex.enumerateMatches(in: s, range: NSRange(location: 0, length: ns.length)) { m, _, _ in
-                    guard let m, p.group < m.numberOfRanges else { return }
+                    guard let m, p.group >= 0, p.group < m.numberOfRanges else { return }
                     let rr = m.range(at: p.group)
                     guard rr.location != NSNotFound, rr.length > 0 else { return }
                     let a = u16ToChar[rr.location], b = u16ToChar[min(u16ToChar.count - 1, rr.location + rr.length)]
