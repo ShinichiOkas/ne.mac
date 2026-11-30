@@ -5,6 +5,20 @@ import NemScript
 // 画面の桁の計算（折り返し・横スクロール・行番号・表の桁揃え）。描画はこの結果をそのまま置く
 func displayTests() {
     boxDrawingTests()
+    // 起動用のコマンドが渡すディレクトリ（--cwd）
+    do {
+        check(Editor.launchDirectory(fromArguments: ["--cwd", "/tmp/a b"]) == "/tmp/a b" && Editor.launchDirectory(fromArguments: ["--cwd"]) == nil
+              && Editor.launchDirectory(fromArguments: ["--cwd", "rel"]) == nil && Editor.launchDirectory(fromArguments: ["x"]) == nil, "--cwd is read")
+        let r = Editor.openRequests(fromArguments: ["--cwd", "/tmp/w", "+3", "x.txt"], cwd: "/tmp/w")
+        check(r == [OpenRequest(path: "/tmp/w/x.txt", line: 3)], "--cwd and its value are not files (\(r))")
+        let before = Buffer.initialDirectory, cwd = FileManager.default.currentDirectoryPath
+        Editor.applyLaunchDirectory(fromArguments: ["--cwd", "/"])
+        check(Editor().currentBuffer.defaultDirectory == "/", "an explicit / is kept")
+        Editor.applyLaunchDirectory(fromArguments: ["--cwd", "/no/such/directory"])
+        check(Buffer.initialDirectory == "/", "a missing directory is ignored")
+        Buffer.initialDirectory = before
+        _ = FileManager.default.changeCurrentDirectoryPath(cwd)
+    }
     // 0. 端末へ送るキー: 基の文字 "<" は名前キーではない（2026-12-01 に直した）
     do {
         func k(_ s: String) -> [UInt8]? { TerminalSession.bytes(forKey: s, appCursor: false) }

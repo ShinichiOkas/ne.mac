@@ -24,11 +24,30 @@ extension Editor {
         return OpenRequest(path: path, line: int("line"), column: int("column"))
     }
 
+    /// 起動用のコマンドが、打ったディレクトリを渡す引数（`--cwd <絶対パス>`）。
+    /// `open` で起こしたアプリのカレントディレクトリは "/" になるので、引数で受け取る
+    public static let launchDirectoryFlag = "--cwd"
+
+    public static func launchDirectory(fromArguments args: [String]) -> String? {
+        guard let i = args.firstIndex(of: launchDirectoryFlag), i + 1 < args.count, args[i + 1].hasPrefix("/") else { return nil }
+        return args[i + 1]
+    }
+
+    /// 起動の最初（エディタを作る前）に呼ぶ。起動の口がディレクトリを渡していれば、そこをプロセスと最初のバッファのディレクトリにする。
+    /// 渡されたものは "/" でもそのまま使う（無いディレクトリなら何もしない）
+    public static func applyLaunchDirectory(fromArguments args: [String]) {
+        guard let d = launchDirectory(fromArguments: args), FileManager.default.changeCurrentDirectoryPath(d) else { return }
+        Buffer.initialDirectory = d
+    }
+
     /// コマンドラインの引数（`+行` は次のファイルの行。Emacs と同じ）
     public static func openRequests(fromArguments args: [String], cwd: String) -> [OpenRequest] {
         var out: [OpenRequest] = []
         var line: Int?
+        var skip = false
         for a in args {
+            if skip { skip = false; continue }
+            if a == launchDirectoryFlag { skip = true; continue }
             if a.hasPrefix("+"), let n = Int(a.dropFirst()) { line = n; continue }
             if a.hasPrefix("-") { continue }   // -NSxxx などのフラグ
             let p = a.hasPrefix("/") ? a : (cwd as NSString).appendingPathComponent(a)

@@ -32,8 +32,9 @@ public final class Buffer {
     /// 相対パスの解決・C-x C-f の初期値・端末を開く場所に使う。M-x cd で変える
     public var defaultDirectory: String = Buffer.initialDirectory
 
-    /// 起動したときのディレクトリ（Finder から起動したときなど "/" ならホーム）
-    public static let initialDirectory: String = {
+    /// 起動したときのディレクトリ（Finder から起動したときなど "/" ならホーム）。
+    /// 起動の口がディレクトリを渡したら（--cwd）、起動の最初にそれで置き換える
+    public static var initialDirectory: String = {
         let cwd = FileManager.default.currentDirectoryPath
         return cwd == "/" ? FileManager.default.homeDirectoryForCurrentUser.path : cwd
     }()
