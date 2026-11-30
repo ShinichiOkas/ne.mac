@@ -1466,6 +1466,25 @@
       "returnType" : "null"
     },
     {
+      "doc" : "display-line-numbers-mode を入り切りする（arg: 1 で入れる、0 で切る、省略で反転）。左の欄に行番号を出す・消す（このバッファ。全部のバッファは設定項目 display-line-numbers）",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "display-line-numbers-mode",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "1 で入れる、0 で切る",
+          "name" : "arg",
+          "required" : false,
+          "type" : "integer"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
       "doc" : "未実装",
       "implemented" : false,
       "interactive" : false,
@@ -3493,6 +3512,50 @@
       "returnType" : "null"
     },
     {
+      "doc" : "表示を左へ送り、右の方を見る（C-x <。横スクロールの表示か表の中で）",
+      "implemented" : true,
+      "interactive" : true,
+      "keys" : [
+        "C-x <"
+      ],
+      "name" : "scroll-left",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "ずらす桁数（省略で窓の幅 − 2）",
+          "name" : "columns",
+          "required" : false,
+          "type" : "integer"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "表示を右へ送り、左の方を見る（C-x >。横スクロールの表示か表の中で）",
+      "implemented" : true,
+      "interactive" : true,
+      "keys" : [
+        "C-x >"
+      ],
+      "name" : "scroll-right",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "ずらす桁数（省略で窓の幅 − 2）",
+          "name" : "columns",
+          "required" : false,
+          "type" : "integer"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
       "doc" : "下へスクロールする（C-v）",
       "implemented" : true,
       "interactive" : true,
@@ -4140,6 +4203,22 @@
       "returnType" : "null"
     },
     {
+      "doc" : "長い行の見せ方を、折り返しと横スクロールで切り替える（このバッファ。C-x x t）",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "C-x x t"
+      ],
+      "name" : "toggle-truncate-lines",
+      "params" : [
+
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "横スクロール（truncate-lines）になったら true",
+      "returnType" : "any"
+    },
+    {
       "doc" : "未実装",
       "implemented" : false,
       "interactive" : false,
@@ -4310,6 +4389,13 @@
       "name" : "bold",
       "style" : {
         "bold" : true
+      }
+    },
+    {
+      "name" : "bold-italic",
+      "style" : {
+        "bold" : true,
+        "italic" : true
       }
     },
     {
@@ -4583,6 +4669,7 @@
     "completion-list-mode-hook",
     "customize-mode-hook",
     "dired-mode-hook",
+    "display-line-numbers-mode-hook",
     "find-file-hook",
     "fundamental-mode-hook",
     "grep-mode-hook",
@@ -4868,6 +4955,14 @@
         "key" : "C-x 5 o"
       },
       {
+        "command" : "scroll-left",
+        "key" : "C-x <"
+      },
+      {
+        "command" : "scroll-right",
+        "key" : "C-x >"
+      },
+      {
         "command" : "comment-line",
         "key" : "C-x C-;"
       },
@@ -4962,6 +5057,10 @@
       {
         "command" : "undo",
         "key" : "C-x u"
+      },
+      {
+        "command" : "toggle-truncate-lines",
+        "key" : "C-x x t"
       },
       {
         "command" : "yank",
@@ -5790,6 +5889,16 @@
     },
     {
       "derived" : true,
+      "doc" : "左の欄に行番号を出す・消す（このバッファ。全部のバッファは設定項目 display-line-numbers）",
+      "global" : false,
+      "keymap" : [
+
+      ],
+      "lighter" : "",
+      "name" : "display-line-numbers-mode"
+    },
+    {
+      "derived" : true,
       "doc" : "バッファを読み取り専用にする・戻す（C-x C-q）",
       "global" : false,
       "keymap" : [
@@ -5841,6 +5950,14 @@
       "type" : "boolean"
     },
     {
+      "default" : false,
+      "doc" : "左の欄に行番号を出す（M-x display-line-numbers-mode はいまのバッファだけを切り替える）",
+      "group" : "display",
+      "name" : "display-line-numbers",
+      "scope" : "buffer",
+      "type" : "boolean"
+    },
+    {
       "default" : 70,
       "doc" : "M-q で詰め直す幅（桁数）",
       "group" : "editing",
@@ -5885,6 +6002,14 @@
       "doc" : "字下げにタブ文字を使う（nil なら空白だけ）",
       "group" : "editing",
       "name" : "indent-tabs-mode",
+      "scope" : "buffer",
+      "type" : "boolean"
+    },
+    {
+      "default" : true,
+      "doc" : "C-n・C-p を画面の行で動かす（折り返した行の中も動く。nil なら論理行）",
+      "group" : "editing",
+      "name" : "line-move-visual",
       "scope" : "buffer",
       "type" : "boolean"
     },
@@ -5950,6 +6075,14 @@
       "name" : "tab-width",
       "scope" : "buffer",
       "type" : "integer"
+    },
+    {
+      "default" : false,
+      "doc" : "長い行を折り返さず、横にスクロールして見せる（nil なら折り返す。C-x x t で切り替え）",
+      "group" : "display",
+      "name" : "truncate-lines",
+      "scope" : "buffer",
+      "type" : "boolean"
     }
   ],
   "remote" : {

@@ -431,12 +431,24 @@ Param {
 
 （根拠: Sources/NemCore 全体の命名、Sources/nem-mcp/main.swift `mcpName`）
 
-- **必須**: Emacs に同じ働きのコマンドがあるものは、**Emacs と同じ名前**にする（`forward-char`・`kill-region`・`find-file`・`switch-to-buffer`・`query-replace`・`start-kbd-macro`・`describe-key` …）。引数の名前は Emacs の引数の意味を写すが、型と既定値は登録簿に従う。
+- **必須**: **名前は GNU Emacs に従う**（2026-12-01 師匠と確認）。GNU Emacs に同じ働きのコマンドがあるものは、**同じ名前**にする。設定項目（Emacs の変数）と顔の名前も同じ（`truncate-lines`・`display-line-numbers`・`line-move-visual`・`bold-italic`）。既定のキーも GNU Emacs のキーにする。まだ合っていない名前は §10.1。（例: `forward-char`・`kill-region`・`find-file`・`switch-to-buffer`・`query-replace`・`start-kbd-macro`・`describe-key` …）。引数の名前は Emacs の引数の意味を写すが、型と既定値は登録簿に従う。
 - **必須**: nem 独自のコマンドは、小文字の英語の語を `-` でつなぐ（`buffer-lines`・`search-lines`・`apply-patch`・`replace-text`・`call-command`・`terminal-send-key`）。機能のまとまりは頭の語をそろえる（`terminal-*`・`dired-*`・`customize-*`・`llm-*`・`markdown-*`）。
 - **必須**: モードを入り切りするコマンドはモードの名前そのもの（`c-mode`・`read-only-mode`。options-modes.md）。
 - **必須**: コマンド名に使う字は、ツールの名前にそのまま使えるよう `[a-z0-9-]` を基本にする。それ以外の字（`c++-mode` の `+`）を使った名前は、MCP では読み替える（`+` → `plus`、`[A-Za-z0-9_-]` 以外 → `_`、64 字で切る。remote-mcp.md）。新しく作る名前では `+` などを使わない（**推奨**）。
 - **必須**: 空白を含む名前は作らない（`name-last-kbd-macro` は拒む）。
 - **推奨**: 読むだけのコマンドは名詞（`point`・`region`・`buffer-info`・`window-list`）、書き換えるコマンドは動詞で始める。
+
+### 10.1 GNU Emacs の名前とまだ違うもの
+
+両版でいまはこの名前を使う（片方だけを変えない）。直すかは未決。
+
+| nem の名前 | GNU Emacs の名前 |
+|---|---|
+| `set-option` | `set-variable` |
+| `describe-option` | `describe-variable` |
+| `redo`（未実装） | `undo-redo` |
+
+この表は、気づいたものだけで、登録簿の全部を突き合わせた結果ではない。
 
 ---
 

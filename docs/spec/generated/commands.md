@@ -1,6 +1,6 @@
 <!-- 生成物: swift run nem-spec で作る。手で直さない -->
 
-# コマンドの登録簿（227 個）
+# コマンドの登録簿（231 個）
 
 列の意味は docs/spec/commands.md。remote: read＝既定で外から呼べる／write＝remote-allow-write のときだけ／never＝外からは呼べない。rec＝キーボードマクロに記録する。int＝対話で引数を集める。
 
@@ -85,6 +85,7 @@
 | `dired-sort-toggle-or-edit` | `s (dired-mode)` |  | `null`  | write | ✓ |  | 名前順と日付順（新しい順）を切り替える（s） |
 | `dired-unmark` | `u (dired-mode)` | count:integer=`1` | `null`  | write | ✓ |  | ポイントの行の印を外して次の行へ（u） |
 | `dired-up-directory` | `^ (dired-mode)` |  | `null`  | write | ✓ |  | 一つ上のディレクトリの Dired へ（^） |
+| `display-line-numbers-mode` |  | arg:integer=null | `null`  | write | ✓ |  | display-line-numbers-mode を入り切りする（arg: 1 で入れる、0 で切る、省略で反転）。左の欄に行番号を出す・消す（このバッファ。全部のバッファは設定項目 display-line-numbers） |
 | `downcase-word` | `M-l` |  | `null`  | write |  |  | （未実装）未実装 |
 | `end-kbd-macro` | `C-x )` |  | `integer` 記録したコマンドの数 | write |  |  | キーボードマクロの記録を終える（C-x )） |
 | `end-of-buffer` | `M->` `> (special-mode)` |  | `null`  | write | ✓ |  | バッファの末尾へ（元の位置にマークを置く） |
@@ -193,6 +194,8 @@
 | `save-buffers-kill-terminal` | `C-x C-c` |  | `null`  | never |  |  | 終了する（未保存があれば確かめる） |
 | `save-options` |  |  | `string` 保存したパス | write | ✓ |  | 設定（全体の値のうち既定と違うもの）を custom ファイル（~/.nem/custom.json）に保存する |
 | `scroll-down-command` | `<prior>` `M-v` `DEL (special-mode)` | lines:integer=null | `null`  | write | ✓ | ✓ | 上へスクロールする（M-v） |
+| `scroll-left` | `C-x <` | columns:integer=null | `null`  | write | ✓ | ✓ | 表示を左へ送り、右の方を見る（C-x <。横スクロールの表示か表の中で） |
+| `scroll-right` | `C-x >` | columns:integer=null | `null`  | write | ✓ | ✓ | 表示を右へ送り、左の方を見る（C-x >。横スクロールの表示か表の中で） |
 | `scroll-up-command` | `<next>` `C-v` `SPC (special-mode)` | lines:integer=null | `null`  | write | ✓ | ✓ | 下へスクロールする（C-v） |
 | `search-backward` |  | **string**:string<br>count:integer=`1` | `integer` 移った位置 | write | ✓ | ✓ | ポイントから前へ string を探し、count 個目の一致の頭へ移る |
 | `search-forward` |  | **string**:string<br>count:integer=`1` | `integer` 移った位置 | write | ✓ | ✓ | ポイントから後ろへ string を探し、count 個目の一致の後ろへ移る |
@@ -224,6 +227,7 @@
 | `terminal-send-key` |  | **key**:string | `null`  | write | ✓ |  | 端末へキーを送る（Emacs の表記: RET、C-c、<up>、M-f など） |
 | `terminal-send-string` |  | **text**:string | `null`  | write | ✓ |  | 端末へ文字列をそのまま送る（打鍵と同じ） |
 | `text-mode` |  |  | `null`  | write | ✓ |  | Text モードにする。文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる |
+| `toggle-truncate-lines` | `C-x x t` |  | `any` 横スクロール（truncate-lines）になったら true | write | ✓ |  | 長い行の見せ方を、折り返しと横スクロールで切り替える（このバッファ。C-x x t） |
 | `transpose-chars` | `C-t` |  | `null`  | write |  |  | （未実装）未実装 |
 | `undo` | `C-/` `C-_` `C-x u` | count:integer=`1` | `null`  | write | ✓ |  | count 回取り消す |
 | `universal-argument` | `C-u` |  | `null`  | write |  |  | 前置引数を始める（C-u: 4、C-u C-u: 16、C-u 数字） |

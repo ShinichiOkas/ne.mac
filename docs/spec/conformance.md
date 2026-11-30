@@ -128,6 +128,7 @@ allow は「未実装で困っている」逃げ道にしない。未実装の�
    - **隔離する**（2026-11-29）: 状態の置き場（stateDirectory）を与えない（`~/.nem` を読みも書きもしない。macros.json・history.json・custom.json・compile-commands.json に触れない）。クリップボードは OS のものでなくメモリ上のもの（空から始まる）にする。AI の鍵の環境変数 `ANTHROPIC_API_KEY`・`OPENAI_API_KEY`・`GEMINI_API_KEY`・`GOOGLE_API_KEY`・`XAI_API_KEY`・`OLLAMA_HOST` を消してから始める（利用者の環境で結果が変わらないように）。
    - 空の一時ディレクトリを作り、`setup.files` を置いてから `cd` でそこへ移る。一時ディレクトリの**最後の名前は台本の名前**（拡張子なし。例 `19-keys`）にする（Dired のバッファ名などが両版で同じになるように）。
    - いまのバッファは `*scratch*` で、中身を空、point を 0 にしておく。
+   - 窓は本文 80 桁 × 20 行（display.md §4.2）。
 2. **`setup.files`**: 値が `base64:` で始まれば、残りをバイト列として書く。ほかは UTF-8 の文字列として書く。サブディレクトリも作る。
 3. **段の種類**
    - `{"type": s}`: IME などで確定した文字列の入力（nem.mac の `insertText`）。前置キーの途中なら、1 文字はキーとして扱う。
@@ -160,7 +161,7 @@ nem.mac の実行器は `swift run nem-spec --conformance [ディレクトリ]` 
 - **文言の扱い（必須／比べない）**: 台本に入る文言——コマンドの戻り値の文字列（`ok: …` など）・`buffer-lines`／`search-lines` の書式・`describe-command` の文・`*grep*`／`*compilation*`／`*AI*` の見出しと終わりの行・エコーの文言（誤りの文言を含む）——は**必須**（一字一句そろえる）。AI や外のエージェントが読む面だからである。それ以外の doc・説明・プロンプトの言い回しは比べない（揃えるのが望ましいが、互換の条件にしない）。この規則は commands.md §0・features.md §0 と同じ。
   - 理由: AI のツールの戻り値は、エージェントにとっての画面であり、両版で同じに見えるべきだから。
 
-### いまの台本（21 本）
+### いまの台本（22 本）
 
 | 台本 | 確かめること |
 |---|---|
@@ -185,6 +186,7 @@ nem.mac の実行器は `swift run nem-spec --conformance [ディレクトリ]` 
 | 19-keys | キーの処理: ESC は Meta の前置き・前置きの途中の C-g・`M-C-` の正規化・モードの 1 文字キー（IME の経路） |
 | 20-macros-isearch | マクロ: isearch の結果は `search-forward {string, count}` で記録する・isearch の中の C-g は検索を取り消すだけで何も記録しない・向きを替えた検索は再生して同じ位置に着く 2 つの呼び出しで記録する（2026-11-30） |
 | 21-search-case | 大文字小文字: 小文字だけなら区別しない・大文字があれば区別する・エスケープの文字（`\S`・`\W`）は数えない |
+| `22-display` | 画面（display.md）: 折り返しの上下の移動・保つ桁は表示の桁・`truncate-lines`・`line-move-visual`・行番号の切り替え。表の桁揃えと印は画面だけなので台本に入らない（§3 で確かめる） |
 
 ### これから足す台本（未着手）
 

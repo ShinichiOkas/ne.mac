@@ -12,6 +12,7 @@
   const mdSyntax = {
     numbers: false,
     exclusive: true,            // 先に当たった規則を優先（コードの中の * などを太字にしない）
+    alignTables: true,          // 表の桁を揃えて見せる（ファイルは書き換えない）
     blockComment: ["<!--", "-->"],
     codeBlock: {
       begin: "^\\s*(```|~~~)\\s*([\\w+#.-]*)", end: "^\\s*(```|~~~)\\s*$", languageGroup: 2,
@@ -42,7 +43,8 @@
       {match: "^(\\s*[-*+]\\s+)(\\[[xX]\\])(\\s+)(.*)$", faces: {1: "list-marker", 2: "checkbox", 4: "checkbox-done"}},
       {match: "^(\\s*[-*+]\\s+)(\\[ \\])", faces: {1: "list-marker", 2: "checkbox"}},
       {match: "^(\\s*(?:[-*+]|\\d+[.)]))\\s", faces: {1: "list-marker"}},
-      // 強調
+      // 強調（太字の斜体 *** を先に。後だと ** に割られる）
+      {match: "(\\*\\*\\*|___)(?=[^\\s*_])(.+?)(?<=[^\\s*_])(\\1)", faces: {1: "markup", 2: "bold-italic", 3: "markup"}},
       {match: "(\\*\\*|__)(?=\\S)(.+?)(?<=\\S)(\\1)", faces: {1: "markup", 2: "bold", 3: "markup"}},
       {match: "(?<![*\\w])(\\*|_)(?=[^\\s*_])(.+?)(?<=[^\\s*_])(\\1)(?![*\\w])", faces: {1: "markup", 2: "italic", 3: "markup"}},
       {match: "(~~)(?=\\S)(.+?)(?<=\\S)(~~)", faces: {1: "markup", 2: "strike", 3: "markup"}},

@@ -338,6 +338,7 @@ JS からは導出のマイナーモード（`isEnabled`）は作れない。
 | `patterns` | 配列 | なし | 正規表現の規則（§3.3） |
 | `exclusive` | 真偽 | `false` | 正規表現の規則で、先に当たったものを優先する（§3.3） |
 | `codeBlock` | オブジェクト | なし | 他の言語を埋め込む（§3.5） |
+| `alignTables` | 真偽 | `false` | `|` で区切る表の桁を揃えて見せる（画面の上だけ。display.md §6） |
 
 誤り（定義の時点で JS の例外。描画中には出さない）: 正規表現が読めない（「正規表現が読めません: …」）、`patterns` の項目に `match` が無い、`face` も `faces` も無い、`faces` の鍵が整数でない、`blockComment` が 2 つでない、`codeBlock` に `begin`・`end` が無い・読めない。誤りのときモードは登録されない（「`<name>: <誤り>`」）。
 
@@ -403,7 +404,7 @@ codeBlock: {
 
 ### 3.6 顔と色 — 必須（名前と表し方）／固有（実際の色）
 
-- 顔（face）は「名前付きの見た目」: 前景色・背景色・太字・斜体・下線・打ち消し。**既定の顔の名前と既定の見た目は機械出力 `generated/modes.md`「既定の顔」を正とする**（`comment`・`string`・`keyword`・`type`・`constant`・`number`・`function-name`・`preprocessor`・`builtin`・`variable`・`error`・`warning`・`error-location`、文章用の `bold`・`italic`・`strike`・`markup`・`code`・`code-block`・`link`・`url`・`heading-1`〜`heading-4`・`quote`・`list-marker`・`checkbox`・`checkbox-done`・`table`・`hr`）。
+- 顔（face）は「名前付きの見た目」: 前景色・背景色・太字・斜体・下線・打ち消し。**既定の顔の名前と既定の見た目は機械出力 `generated/modes.md`「既定の顔」を正とする**（`comment`・`string`・`keyword`・`type`・`constant`・`number`・`function-name`・`preprocessor`・`builtin`・`variable`・`error`・`warning`・`error-location`、文章用の `bold`・`italic`・`bold-italic`・`strike`・`markup`・`code`・`code-block`・`link`・`url`・`heading-1`〜`heading-4`・`quote`・`list-marker`・`checkbox`・`checkbox-done`・`table`・`hr`）。
 - 登録されていない顔の名前で塗った文字は、塗っていないのと同じ（既定の見た目）。
 - 顔を変えると（`nem.setFace`・customize）、全バッファの色付けを最初からやり直す。
 

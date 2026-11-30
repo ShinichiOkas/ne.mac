@@ -75,6 +75,8 @@
 | `C-x 5 d` | `dired-other-frame` |
 | `C-x 5 f` | `find-file-other-frame` |
 | `C-x 5 o` | `other-frame` |
+| `C-x <` | `scroll-left` |
+| `C-x >` | `scroll-right` |
 | `C-x C-;` | `comment-line` |
 | `C-x C-b` | `list-buffers` |
 | `C-x C-c` | `save-buffers-kill-terminal` |
@@ -99,6 +101,7 @@
 | `C-x r s` | `copy-to-register` |
 | `C-x r x` | `copy-to-register` |
 | `C-x u` | `undo` |
+| `C-x x t` | `toggle-truncate-lines` |
 | `C-y` | `yank` |
 | `DEL` | `delete-backward-char` |
 | `M-!` | `shell-command` |

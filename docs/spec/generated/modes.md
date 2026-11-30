@@ -24,11 +24,12 @@
 | `swift-mode` | `c-mode` | Swift |  |  | ✓ |  | `\.swift$` | Swift の編集。 |
 | `text-mode` | `fundamental-mode` | Text |  |  |  |  | `\.txt$` `\.text$` | 文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる |
 
-## マイナーモード（2 個）
+## マイナーモード（3 個）
 
 | 名前 | 表示名 | 全体 | 導出 | 説明 |
 |---|---|---|---|---|
 | `auto-fill-mode` | Fill |  |  | 打ちながら fill-column の幅で行を折り返す（日本語は文字の境で） |
+| `display-line-numbers-mode` |  |  | ✓ | 左の欄に行番号を出す・消す（このバッファ。全部のバッファは設定項目 display-line-numbers） |
 | `read-only-mode` |  |  | ✓ | バッファを読み取り専用にする・戻す（C-x C-q） |
 
 ## 既定の顔（face）
@@ -36,6 +37,7 @@
 | 顔 | 見た目 |
 |---|---|
 | `bold` | `{"bold":true}` |
+| `bold-italic` | `{"bold":true,"italic":true}` |
 | `builtin` | `{"fg":{"indexed":6}}` |
 | `checkbox` | `{"bold":true,"fg":{"named":"green"}}` |
 | `checkbox-done` | `{"fg":{"named":"secondary"},"strike":true}` |
@@ -79,6 +81,7 @@
 - `completion-list-mode-hook`
 - `customize-mode-hook`
 - `dired-mode-hook`
+- `display-line-numbers-mode-hook`
 - `find-file-hook`
 - `fundamental-mode-hook`
 - `grep-mode-hook`

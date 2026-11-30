@@ -52,6 +52,7 @@ nem は「ネイティブの Emacs 系エディタ」である。macOS 版 **nem
 | [remote-mcp.md](remote-mcp.md) | 外部操作の口（AD-3）: ソケットの手順・許可・nem-mcp・ツール名の変換 |
 | [ai.md](ai.md) | LLM の提供元・API キー・M-x ai のエージェント・AI の組（preset）・AD-6 |
 | [terminal.md](terminal.md) | バッファの中の端末（AD-4）: 制御列・キー・マウス・画面の写し方 |
+| [display.md](display.md) | 画面: 桁（全角は 2）・折り返しと横スクロール・上下の移動・行番号・表の桁揃え |
 | [files-state.md](files-state.md) | `~/.nem` の中身と JSON の形・文字コードと改行・起動の口・インストール |
 | [features.md](features.md) | 機能ごとの振る舞い: Dired・compile・grep・shell-command・マクロ・検索と置換・ヘルプ・customize ほか |
 | [platform.md](platform.md) | Mac と Windows の対応表（固有のものの一覧と Windows の案）・未決の判断 |
@@ -120,3 +121,4 @@ nem.win が必ず揃えるもの。詳細は各章。
 | 2026-11-30 | 1 | AD-5 を決める前からコアに残っていたものを同梱の JS へ移した。**nem.win が追うこと**: ① JS の API を 2 つ足す `nem.setModeSyntax`・`nem.setSurvivalCard`（js-api §3.6） ② 同梱のファイルが 6 つに（`survival-card.js` を追加。`<f1> t` の中身はここ） ③ 設定項目 3 つを同梱の JS が宣言する `llm-instructions`・`llm-default-models`（ai-presets.js）・`compilation-error-regexp`（project-types.js）。コアはこの値を読み、指示・既定モデル・エラーの行の正規表現をコアに書かない ④ `compilation-mode`・`grep-mode` の色付けの規則は JS が宣言する。⑤ `compilation-mode`・`grep-mode` は同梱の JS を読む前にコアで登録しておく（js-api §7.7） ⑥ ollama と apple 以外でモデル名が空なら、HTTP を送らずに誤り。`M-x ai` は提供元を問わず始める前に同じ誤り（ai.md。文言もそこ）。足した宣言はファイルの末尾の別の即時関数なので、API が未対応の版でも前半の宣言は読める。キー割り当てと顔の既定の JS への移動は保留（platform §4） |
 | 2026-11-30 | 1 | grep の結果の行の読み方を compile 用の設定から分けた。**nem.win が追うこと**: ① 同梱の `grep.js` が設定項目 `grep-result-regexp` を宣言する。コアは `grep-mode`（とその子）のバッファをこれで、ほかを `compilation-error-regexp` で読む ② 利用者の正規表現で組が足りない・当たらないときも落ちない（組 3 は任意） 既定の読み方そのものは変えていない |
 | 2026-11-30 | 1 | **nem.win 向けに明記**: Windows には標準の grep が無い。道具（`grep-command`）と出力の読み方（`grep-result-regexp`）は 1 組で扱い、どちらも設定項目にする。既定値は OS ごとでよい（features §3 の頭） |
+| 2026-12-01 | 1 | 画面の章 display.md を新しく書いた（師匠: テキストエディタの範囲で、端末でできる程度の表示と、長い行の折り返し・横スクロール、行番号）。**nem.win が追うこと**: ① 字は桁のマス目に置く（全角 2 桁。幅の規則は display.md §1） ② 折り返し（既定）と横スクロール: 設定項目 `truncate-lines`、`toggle-truncate-lines`（`C-x x t`）、`scroll-left`（`C-x <`）・`scroll-right`（`C-x >`） ③ **`next-line`・`previous-line` の振る舞いが変わる**: 折り返しの表示では画面の行で動き（`line-move-visual`、既定 true）、保つ桁は表示の桁。`scroll-up-command` 系の `lines` も表示行 ④ 行番号: `display-line-numbers`（既定 false）・`display-line-numbers-mode`。fundamental-mode の層の基本の機能 ⑤ 表の桁揃え: 文法の宣言の鍵 `alignTables`、同梱の `markdown.js` が true にする ⑥ 顔 `bold-italic` と `markdown.js` の `***` の規則 ⑦ 画面の無い環境の窓は本文 80 桁 × 20 行。台本 22-display を足した。名前は GNU Emacs に従う（commands.md §10） |
