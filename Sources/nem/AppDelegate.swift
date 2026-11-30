@@ -288,10 +288,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         view.refresh()
+        // IME の未確定の文字（NEM_MARKED=文字）。変換中の文節は全体
+        if let m = env["NEM_MARKED"] {
+            view.setMarkedText(m, selectedRange: NSRange(location: 0, length: (m as NSString).length),
+                               replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        // NEM_APPEARANCE=dark で暗い外観
+        if env["NEM_APPEARANCE"] == "dark" { NSApp.appearance = NSAppearance(named: .darkAqua) }
         DispatchQueue.main.asyncAfter(deadline: .now() + (Double(env["NEM_WAIT"] ?? "") ?? 0.3)) { [self] in
+            let drawStart = Date()
             view.display()
             guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(2) }
             view.cacheDisplay(in: view.bounds, to: rep)
+            if env["NEM_TIMING"] != nil { print(String(format: "draw: %.1f ms（2 回分）", Date().timeIntervalSince(drawStart) * 1000)) }
+            // 撮った後でクリックする（NEM_CLICK="x,y;x,y"。ビューの座標・左上が原点）。当たった位置を出す
+            for pair in (env["NEM_CLICK"] ?? "").split(separator: ";") {
+                let xy = pair.split(separator: ",").compactMap { Double($0) }
+                guard xy.count == 2, let w = view.window,
+                      let ev = NSEvent.mouseEvent(with: .leftMouseDown, location: view.convert(NSPoint(x: xy[0], y: xy[1]), to: nil),
+                                                  modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil,
+                                                  eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+                view.mouseDown(with: ev)
+                view.display()
+                let b = editor.currentBuffer
+                let l = b.line(of: editor.point)
+                print("click \(pair) → line \(l + 1) index \(editor.point - b.lineStart(l)) char \(b.char(at: editor.point).map { String($0).debugDescription } ?? "EOF")")
+            }
             let out = URL(fileURLWithPath: env["NEM_SNAPSHOT"]!)
             try? rep.representation(using: .png, properties: [:])?.write(to: out)
             // プレビューの窓も撮る（NEM_PREVIEW_SNAPSHOT=出力.png）

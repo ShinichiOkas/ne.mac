@@ -469,7 +469,7 @@ const cSyntax = {
 
 `#include <stdio.h>` の `#include` は `preprocessor`、`/* a` から ` b */` までは `comment`、`int x = 42;` は `int` が `type`・`42` が `number`、`"q\"if"` は全部 `string`、`f(1)` の `f` は `function-name`（`return` は第 1 段で `keyword` になり、第 2 段の `function-name` に上書きされない）。
 
-`markdown-mode`（Resources/modes/markdown.js）は `numbers: false`・`exclusive: true`・`blockComment: ["<!--", "-->"]`・`codeBlock`（§3.5）と、行内コード → リンク → 見出し → 水平線 → 引用 → チェックボックス・リスト → 強調 → 表・タグ の順の `patterns`。
+`markdown-mode`（Resources/modes/markdown.js）は `numbers: false`・`exclusive: true`・`alignTables: true`（display.md §6）・`blockComment: ["<!--", "-->"]`・`codeBlock`（§3.5）と、行内コード → リンク → 見出し → 水平線 → 引用 → チェックボックス・リスト → 強調（`***` の太字の斜体〈顔 `bold-italic`〉を `**` より先に）→ 表・タグ の順の `patterns`。
 
 ### 3.9 正規表現の方言 — 必須
 

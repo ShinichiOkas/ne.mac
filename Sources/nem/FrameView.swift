@@ -135,6 +135,8 @@ final class FrameView: NSView, NSTextInputClient {
         let match: Range<Int>? = selected ? editor.searchHighlight : nil
         let hideCursor = b.terminal.map { $0.charMode && !$0.emulator.cursorVisible } ?? false
 
+        // 色は論理行ごとに 1 回だけ取り出す（長い行は表示行が何本もあるので、表示行ごとに写さない）
+        var styled: (line: Int, styles: [UInt32]?) = (-1, nil)
         for (i, sr) in rows.enumerated() {
             let line = sr.line
             let ls = b.lineStart(line), le = b.lineEnd(line)
@@ -144,7 +146,8 @@ final class FrameView: NSView, NSTextInputClient {
             }
             var d = RowDecor()
             d.terminal = b.terminal != nil
-            d.styles = b.hasStyles ? Array(b.styles[ls..<le]) : nil
+            if styled.line != line { styled = (line, b.hasStyles ? Array(b.styles[ls..<le]) : nil) }
+            d.styles = styled.styles
             for (rr, c) in [(region, regionColor), (match, matchColor)] {
                 guard let rr else { continue }
                 let lo = max(rr.lowerBound, ls), hi = min(rr.upperBound, le)

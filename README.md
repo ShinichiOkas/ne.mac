@@ -34,7 +34,7 @@ nem ~/work               # ディレクトリは Dired
 | ディレクトリ | バッファごとにカレントディレクトリ（default-directory）を持つ。M-x cd（ディレクトリだけ補完）・M-x pwd。ファイルのバッファはそのディレクトリ、新しいバッファは今のバッファのを受け継ぐ。相対パス・C-x C-f の初期値・M-x terminal の開く場所に使う。端末ではシェルの OSC 7 を追う |
 | 履歴 | ミニバッファで M-p / M-n（↑ / ↓）。コマンド・ファイル名・バッファ名・その他で別々。~/.nem/history.json に残し次の起動でも使える（savehist-mode。M-x clear-minibuffer-history で消す）。伏せ字の入力は残さない |
 | 設定 | M-x set-option（名前を補完・型で検める。C-u でこのバッファだけ）・describe-option・save-options（~/.nem/custom.json）。font-size・font-family・tab-width・indent-tabs-mode。JS から ne.defineOption / ne.setOption |
-| 画面 | 長い行は折り返す（既定）。C-x x t で横スクロールに切り替え、C-x < / C-x > で横へ送る。行番号は M-x display-line-numbers-mode（このバッファ）か設定項目 display-line-numbers（全部のバッファ。既定はオフ。⌘, の設定画面から保存できる）。C-n / C-p は画面の行で動く（line-move-visual）。全角は半角 2 つ分の桁に置き、Markdown の表はファイルを書き換えずに桁を揃えて見せる（仕様は docs/spec/display.md） |
+| 画面 | 長い行は折り返す（既定）。C-x x t で横スクロールに切り替え、C-x < / C-x > で横へ送る。行番号は M-x display-line-numbers-mode（このバッファ）か設定項目 display-line-numbers（全部のバッファ。既定はオフ。⌘, の設定画面から保存できる）。C-n / C-p は画面の行で動く（line-move-visual）。全角は半角 2 つ分の桁に置き、Markdown の表はファイルを書き換えずに桁を揃えて見せる。日本語の字間を詰めたいときは font-family を Osaka-Mono（全角が半角のちょうど 2 倍）にする（仕様は docs/spec/display.md） |
 | マウス | クリックで窓を選びカーソルを移す・ドラッグで領域・2 回押しで語・ホイールでスクロール。端末の中のアプリがマウスを求めれば（vim・htop など）アプリへ送る。端末でドラッグするとコピーの状態に入る |
 | 端末 | Shift+Enter は ESC CR（Claude Code などの入力欄で改行）。出力が多くても速い（写しは 1 コマに 1 回。速さは swift run -c release nem-bench で測れる） |
 | モードの形 | fundamental-mode → special-mode（一覧・表示: q 閉じる・g 読み直す・SPC/DEL 頁・h 説明）／ text-mode（.txt）／ prog-mode（C-x C-; / M-; でコメントの付け外し）。c 系は prog-mode の子、Dired・*compilation*・*Help* などは special-mode の子。マイナーモード: C-x C-q（read-only-mode。モードラインは %%）・M-x auto-fill-mode（打ちながら折り返す）、JS で global: true の全体のマイナーモードも |

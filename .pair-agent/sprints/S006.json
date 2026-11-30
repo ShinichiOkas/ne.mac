@@ -18,15 +18,31 @@
   "verification": {
     "selftest": "826 passed",
     "conformance": "22 / 22",
-    "snapshots": ["Tests/ui/markdown.js", "Tests/ui/display-wrap.js（明暗）", "Tests/ui/display-table-scroll.js", "docs/survival.md", "長いミニバッファの入力", "customize", "端末（変更前と画素が一致）"],
-    "click": "撮影用のプロセスの中でマウスのイベントを送り、行番号の欄・折り返しの続き・表の空き・行末より右・横にずらした状態の当たりを確かめた",
-    "performance": "release: 1 万行の中ほどの描く準備 0.35ms（1 字打つと 13.8ms）・100 万字の 1 行 15.8ms・2000 行の表で 1 字打つと 5.9ms（直す前 48ms）。端末の速さは変更前と同じ"
+    "snapshots": [
+      "Tests/ui/markdown.js",
+      "Tests/ui/display-wrap.js（明暗）",
+      "Tests/ui/display-table-scroll.js",
+      "docs/survival.md",
+      "長いミニバッファの入力",
+      "customize",
+      "端末（変更前と画素が一致）",
+      "Tests/ui の画面の台本 22 本を流し、14 本を目で確認（query-replace・c-mode・dabbrev は変更前と画素が一致）",
+      "IME の未確定の文字（NEM_MARKED・Tests/ui/ime-wrap.js）",
+      "font-family=Osaka-Mono（全角が 2.0 倍で字間が詰まり表も揃う）"
+    ],
+    "click": "NEM_CLICK（scripts/snapshot.sh）で、行番号の欄・折り返しの続き・表の空き・行末より右・横にずらした状態の当たりを確かめた",
+    "performance": "release: 描く準備は 1 万行の中ほど 0.35ms・100 万字の 1 行 15.8ms・2000 行の表で 1 字打つと 5.9ms（直す前 48ms）。1 回の描画は色付き 100 万字の 1 行 約 25ms・10 万字 約 18ms・見本 約 4ms。端末の速さと画素は変更前と同じ。1 万行で 1 字打つ 13.8ms は内訳（挿入・色付け・桁の計算）を分けて測っていない"
   },
-  "not_verified": ["実際の IME の変換（折り返した行の中の未確定文字と候補窓の位置。置き方は selftest のみ）", "トラックパッドの横スクロール（中で呼ぶ処理は selftest のみ）"],
+  "not_verified": [
+    "実際の IME の変換と候補窓の位置（未確定の文字の置き方は撮影と selftest）",
+    "トラックパッドの横スクロール（中で呼ぶ処理は selftest のみ）",
+    "端末・エージェント・LLM を呼ぶ台本（claude・gemini・ai-hanoi・siri・llm-*）は流していない"
+  ],
   "known_issues": [
     "日本語の字間が以前より広い（全角を 2 桁の位置に置くため。端末と同じ）",
     "端末の描画の罫線のうち、二重線と一重線の混ざる字（╞ ╪ ╡ など）はずれて見える（変更前から同じ）",
     "プレビュー: 入れ子のリストの余白が不自然・脚注の定義が崩れる・[!NOTE] が整形されない（今回の範囲外・未修正）",
-    "表の桁揃えは markdown-mode だけ。セルの中の折り返しはしない（幅が足りなければ横にずらして見る）"
+    "表の桁揃えは markdown-mode だけ。セルの中の折り返しはしない（幅が足りなければ横にずらして見る）",
+    "Tests/ui/mouse.js はドラッグで領域が選ばれない（座標が古いと見える。変更前も同じ結果・未修正）"
   ]
 }
