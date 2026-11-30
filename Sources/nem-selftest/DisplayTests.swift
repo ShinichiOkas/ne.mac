@@ -4,6 +4,14 @@ import NemScript
 
 // 画面の桁の計算（折り返し・横スクロール・行番号・表の桁揃え）。描画はこの結果をそのまま置く
 func displayTests() {
+    // 0. 端末へ送るキー: 基の文字 "<" は名前キーではない（2026-12-01 に直した）
+    do {
+        func k(_ s: String) -> [UInt8]? { TerminalSession.bytes(forKey: s, appCursor: false) }
+        check(k("<") == [0x3C] && k("M-<") == [0x1B, 0x3C] && k(">") == [0x3E] && k("M->") == [0x1B, 0x3E], "< and M-< are characters (\(String(describing: k("M-<"))))")
+        check(k("<up>") == Array("\u{1B}[A".utf8) && k("S-<up>") == Array("\u{1B}[1;2A".utf8) && k("<help>") == nil && k("S-<backtab>") == nil && k("M-<help>") == nil && k("C-M-<") == nil,
+              "named keys and C-<symbol> are as before")
+    }
+
     // 1. 桁の数え方と折り返し
     do {
         let a = LineLayout(Array("abcdefghij"), tabWidth: 8, wrapColumns: 4)

@@ -232,6 +232,12 @@ public final class TerminalSession {
         return nil
     }
 
+    /// 名前キーの形（<…> か S-<…>）。基の文字 "<" そのものは名前キーではない
+    private static func isNamedKey(_ k: String) -> Bool {
+        let r = k.hasPrefix("S-") ? k.dropFirst(2) : k[...]
+        return r.count > 2 && r.first == "<" && r.last == ">"
+    }
+
     /// Emacs 表記のキーを端末へ送るバイト列にする
     public static func bytes(forKey key: String, appCursor: Bool) -> [UInt8]? {
         if let x = xtermKeyBytes(key, appCursor: appCursor) { return x }
@@ -261,7 +267,7 @@ public final class TerminalSession {
         default:
             if k.hasPrefix("C-"), k.count == 3, let c = k.last, c.isASCII, c.isLetter {
                 out = [UInt8(c.lowercased().utf8.first! & 0x1F)]
-            } else if !k.hasPrefix("C-") && !k.hasPrefix("<") && !k.hasPrefix("S-<") {
+            } else if !k.hasPrefix("C-") && !isNamedKey(k) {
                 out = s(k)
             }
         }
