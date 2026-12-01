@@ -17,7 +17,7 @@ import NemCore
 ///   nem.findFile(path)                ファイルを開く
 ///   nem.defineOption({name, type, default, doc, scope: "global"|"buffer", group})  設定項目を宣言
 ///   nem.setOption(name, value, local) / nem.getOption(name)                            設定項目の値
-///   nem.defineMajorMode({name, lighter, doc, parent, extensions, filePatterns, options, keys, electric, indent(line), syntax})
+///   nem.defineMajorMode({name, lighter, doc, parent, extensions, filePatterns, options, keys, electric, electricWhen, indent(line), syntax})
 ///   nem.defineMinorMode({name, lighter, doc, keys, global, toggled(on)})   global: true で全部のバッファ
 ///   nem.addHook(hookName, id, fn(bufferName)) / nem.removeHook(hookName, id)   例: "c-mode-hook"・"find-file-hook"・"after-save-hook"
 ///   nem.lineText(n) / nem.lineCount() / nem.currentLine() / nem.lineStart(n)    行の読み取り（字下げ・Markdown のコマンドなど）
@@ -293,6 +293,14 @@ public final class Scripting {
             for (k, v) in (o["options"] as? [String: Any]) ?? [:] { m.optionDefaults[k] = Value(any: v) ?? .null }
             for (k, c) in keys { m.keymap.bind(k, c) }
             if let el = o["electric"] as? String { m.electricChars = Set(el) }
+            if let when = o["electricWhen"] as? [String: Any] {
+                for (k, v) in when {
+                    guard k.count == 1, let c = k.first, let p = v as? String, let r = try? NSRegularExpression(pattern: p) else {
+                        throwJS("\(name): electricWhen は {1 文字: 正規表現}（\(k)）"); return
+                    }
+                    m.electricWhen[c] = r
+                }
+            }
             let indent = spec.objectForKeyedSubscript("indent")
             if let indent, indent.isObject, !indent.isUndefined {
                 m.indent = { [unowned self] _, _, line in

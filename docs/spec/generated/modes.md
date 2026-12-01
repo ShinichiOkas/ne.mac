@@ -7,7 +7,7 @@
 | 名前 | 親 | 表示名 | 読取専用 | 字下げ | 色付け | プレビュー | ファイル名 | 説明 |
 |---|---|---|---|---|---|---|---|---|
 | `buffer-menu-mode` | `special-mode` | Buffer Menu |  |  |  |  |  | C-x C-b のバッファの一覧。RET・f でその行のバッファへ、g 作り直す、q 閉じる |
-| `c++-mode` | `c-mode` | C++ |  |  | ✓ |  | `\.cc$` `\.cpp$` `\.cxx$` `\.hpp$` `\.hh$` | C++ の編集。 |
+| `c++-mode` | `c-mode` | C++ |  | ✓ | ✓ |  | `\.cc$` `\.cpp$` `\.cxx$` `\.hpp$` `\.hh$` | C++ の編集。 |
 | `c-mode` | `prog-mode` | C |  | ✓ | ✓ |  | `\.c$` `\.h$` | C 言語の編集。TAB・RET で字下げ、} で字下げし直す。 |
 | `compilation-mode` | `special-mode` | Compilation |  |  | ✓ |  |  | M-x compile の出力。RET・C-c C-c でエラーの場所へ、g で再実行、C-c C-k で止める |
 | `completion-list-mode` | `special-mode` | Completion List |  |  |  |  |  | *Completions* |
@@ -16,12 +16,12 @@
 | `fundamental-mode` |  | Fundamental |  |  |  |  |  | 特別な扱いの無いモード |
 | `grep-mode` | `compilation-mode` | Grep |  |  | ✓ |  |  | M-x grep の結果。RET・C-c C-c で場所へ、n / p で次・前の結果、g でもう一度 |
 | `help-mode` | `special-mode` | Help |  |  |  |  |  | *Help*・*Apropos* など |
-| `java-mode` | `c-mode` | Java |  |  | ✓ |  | `\.java$` | Java の編集。 |
-| `js-mode` | `c-mode` | JavaScript |  |  | ✓ |  | `\.js$` `\.mjs$` `\.cjs$` `\.ts$` `\.tsx$` `\.jsx$` | JavaScript・TypeScript の編集。 |
+| `java-mode` | `c-mode` | Java |  | ✓ | ✓ |  | `\.java$` | Java の編集。 |
+| `js-mode` | `c-mode` | JavaScript |  | ✓ | ✓ |  | `\.js$` `\.mjs$` `\.cjs$` `\.ts$` `\.tsx$` `\.jsx$` | JavaScript・TypeScript の編集。 |
 | `markdown-mode` | `text-mode` | Markdown |  |  | ✓ | ✓ | `\.md$` `\.markdown$` `\.mdown$` `\.mkd$` `\.mdx$` | Markdown の編集。見出し・強調・コード（言語ごとに色付け）・リンク・リスト・表を見た目で出す。C-c C-c p でプレビュー |
 | `prog-mode` | `fundamental-mode` | Prog |  |  |  |  |  | プログラムの編集の親。TAB・RET で字下げ、C-x C-; / M-; で行コメントを付け外し |
 | `special-mode` | `fundamental-mode` | Special | ✓ |  |  |  |  | 読み取り専用の一覧・表示の親。q 閉じる・g 読み直す・SPC / DEL 頁を送る・戻す・< > 先頭・末尾・h モードの説明 |
-| `swift-mode` | `c-mode` | Swift |  |  | ✓ |  | `\.swift$` | Swift の編集。 |
+| `swift-mode` | `c-mode` | Swift |  | ✓ | ✓ |  | `\.swift$` | Swift の編集。 |
 | `text-mode` | `fundamental-mode` | Text |  |  |  |  | `\.txt$` `\.text$` | 文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる |
 
 ## マイナーモード（3 個）

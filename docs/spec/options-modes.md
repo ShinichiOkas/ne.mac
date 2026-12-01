@@ -184,6 +184,7 @@ fundamental-mode（根）
 | `options`（バッファごとの既定値） | 根 → 子の順に入れ、子が親を上書き |
 | 字下げの関数（`indent`） | 子 → 親で最初にあるもの |
 | electric の文字 | 列のどれかに含まれていれば効く（和集合） |
+| `electricWhen` | 列のどれかで、打った文字の正規表現に行が合えば効く |
 | 色付けの規則（`syntax`） | 子 → 親で最初にあるもの（**合成はしない**。子が持てば親のものは使わない） |
 | プレビュー（`preview`） | 子 → 親で最初にあるもの |
 | 読み取り専用 | 列のどれかが読み取り専用（`special-mode`）なら、モードに入ったときにバッファを読み取り専用にする |
@@ -309,7 +310,7 @@ JS からは導出のマイナーモード（`isEnabled`）は作れない。
 
 - `TAB`（`indent-for-tab-command`）: 列に字下げの関数があれば、その行の桁を尋ねて字下げし直す。関数が無い、または数を返さなければ**タブ文字を挿入**する。
 - `RET`（`newline`）: 改行を入れた後、列に字下げの関数があれば新しい行を字下げする。
-- electric の文字（`}` など）を 1 文字打ったら、その行を字下げし直す。
+- electric の文字（`}` など）を 1 文字打ったら、その行を字下げし直す。`electricWhen` の文字は、打った後の**行がその正規表現に合うときだけ**字下げし直す（C 系の `{`・`:`・`*`。2026-12-02）。どちらもふつうの 1 文字の入力（`self-insert-command`）のままなので、前置引数・取り消し・キーボードマクロは変わらない。
 - 関数の誤りはエコー「`indent: <誤り>`」にして、コマンドは続ける。
 - 行の頭の空白を書き換える規則: `indent-tabs-mode` が真なら `桁 ÷ tab-width` 個のタブ＋余りの空白、偽なら空白だけ。同じなら書き換えない。ポイントが字下げの中（空白の上）にあれば字下げの直後へ、字下げより後ろにあれば同じ文字の上に保つ。
 - 桁と行番号: JS の `indent(line)` の `line` は **0 始まりの行番号**。返すのは桁（整数。負なら 0）。
@@ -496,6 +497,7 @@ const cSyntax = {
 | `options` | オブジェクト | `{}` | 設定項目 → このモードのバッファごとの既定値（§2.3） |
 | `keys` | オブジェクト | `{}` | キー列 → コマンド名（`docs/spec/keys.md` §1） |
 | `electric` | 文字列 | `""` | 打つと字下げし直す文字の集まり（`"}"`） |
+| `electricWhen` | オブジェクト | `{}` | 1 文字 → 正規表現（ICU。JSON の文字列）。打った後の行が合うときだけ字下げし直す。鍵が 1 文字でない・正規表現が読めないときは例外「`<name>: electricWhen は {1 文字: 正規表現}（<鍵>）`」 |
 | `indent` | 関数 `(line) → 整数 \| null` | なし | 0 始まりの行番号を受け、字下げの桁を返す。数でなければ「字下げしない」（`TAB` はタブ文字を挿入） |
 | `syntax` | オブジェクト | なし | 色付けの規則（§3.1） |
 | `preview` | 関数 `(text, directory) → 文字列` | なし | バッファの全文とバッファのディレクトリを受け、プレビューの HTML を返す。文字列でなければ誤り「`<name>: preview は文字列（HTML）を返す`」 |
@@ -510,7 +512,7 @@ const cSyntax = {
 nem.defineOption({name: "c-basic-offset", type: "integer", default: 4, scope: "buffer", group: "c",
                   doc: "C 系のモードの字下げの幅（桁数）"});
 
-function cIndent(line) {                  // 前の空でない行の字下げ ＋ 開いた括弧の分、閉じ括弧で始まる行は戻す
+function cIndent(line, lang = cLang) {    // 文の形から桁を決める（下の「C 系の字下げの規則」）
   const off = nem.getOption("c-basic-offset");
   let p = line - 1;
   while (p >= 0 && nem.lineText(p).trim() === "") p--;
@@ -524,6 +526,7 @@ nem.defineMajorMode({
   options: {"tab-width": 4, "indent-tabs-mode": false},
   keys: {"C-c C-b": "c-insert-block"},
   electric: "}",
+  electricWhen: {"*": "^\\s*\\*$", "{": "^\\s*\\{$", ":": "^\\s*(case\\b.*|default\\s*|(public|private|protected)(\\s+slots)?\\s*|signals\\s*):$"},
   indent: cIndent,
   syntax: cSyntax,
 });
@@ -534,7 +537,18 @@ nem.defineMajorMode({name: "js-mode", lighter: "JavaScript", parent: "c-mode",
   syntax: {lineComment: "//", blockComment: ["/*", "*/"], strings: "\"'`", escape: "\\", wordChars: "$", /* … */}});
 ```
 
-`js-mode` のバッファでの `c-basic-offset` は 2（親 `c-mode` には無く、子が入れる）、`tab-width` は 4（親の `options`）。
+`js-mode` のバッファでの `c-basic-offset` は 2（親 `c-mode` には無く、子が入れる）、`tab-width` は 4（親の `options`）。子は `indent: line => cIndent(line, <言語>)` で自分の言語の違いを渡す（C: プリプロセッサと goto のラベル／C++: さらに `public:` などと生文字列／Java: `"""`／JavaScript: テンプレート文字列と正規表現／Swift: `"""`・`#"…"#`・`\( )`）。
+
+**C 系の字下げの規則**（2026-12-02 に書き直した。**必須**: 同梱の `c-family.js` がそのまま持つので、nem.win は §4.1 の API を同じに持てば同じ結果になる。台本 `conformance/23-indent.json`）。`off` は `c-basic-offset`:
+- 前の行の桁をまねず、文の形から決める。バッファの先頭から読み、コメントと文字列の中の括弧は数えない。
+- ブロックの中の文は、同じブロックの直前の文の行にそろえる。最初の文は「`{` の見出しの行 + off」。見出しが複数行（引数の並び・条件）なら、始まりの行が基準。閉じる `}` は見出しの行にそろえる。一番外は 0 桁。
+- `(` `[` の中: 開きの後ろに字があれば、その字の桁にそろえる（全角は 2 桁）。行末で開いていれば、開いた行 + off。
+- 波括弧の無い `if`・`for`・`while`・`else`・`do` の次の行は + off。その次は元のブロックの桁。行頭の `else` は対の `if` にそろえる。
+- 続きの行: 前の行末が演算子か `=`、または行頭が `.`・`&&`・`||`・`?`・`:`・`+ ` などなら + off（同じ式の 2 行目からはそろえる）。**`;` が無いことは続きの合図にしない**。
+- `switch` の中の `case`・`default` は `switch` の桁、中の文はそれ + off。`enum` の `case`・オブジェクトの `default:` という鍵は、ふつうの行。
+- C++ の `public:`・`private:`・`protected:` はクラスの見出しの桁。`:` で始まる並びの 2 つ目からは 1 つ目の桁。`extern "C" {` の中は字下げしない。
+- ブロックコメントの中: `*` で始まる行は開きの `*` の下（`*` を打った時点でそろう）。ほかの字のある行は動かさない。行をまたぐ文字列の中と `#define` の続きの行も動かさない。`#` で始まる行（C・C++）は 0 桁。
+- 持たないもの（現状）: 手でそろえた桁（`:` の位置をそろえた三項演算子など）の再現、`for await` の波括弧の無い本体。
 
 ### 4.3 例: Markdown（Resources/modes/markdown.js）
 

@@ -59,3 +59,22 @@ do {
     measure("2000 行の表を描く準備", 100) { e.ensurePointVisible(w) }
     measure("2000 行の表で 1 字打って描く準備", 20) { t.insert("a", at: e.point); e.ensurePointVisible(w) }
 }
+
+// C の字下げ（cIndent はバッファの先頭から読み直す。RET・TAB のときだけ走る）
+do {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let old = ProcessInfo.processInfo.environment["NEM_BENCH_JS"] { _ = e.loadFileHandler?(old) }
+    for functions in [100, 1_000] {
+        let b = e.createBuffer("indent\(functions).c")
+        e.switchTo(b)
+        // 行の内容がどれも違うようにする（cIndent は同じ内容の行の字句を覚えて使い回すため）
+        b.setText((0..<functions).map { n in
+            "static int f\(n)(int a\(n), char *s) {\n    if (a\(n) > 0 &&\n        s[\(n)] == '{') {\n        printf(\"%d\\n\", a\(n));  /* ( \(n) */\n    }\n    switch (a\(n)) {\n    case \(n):\n        return \(n);\n    }\n}\n" }.joined())
+        _ = try? e.call("c-mode")
+        e.point = b.lineStart(b.lineCount - 4)
+        measure("C \(b.lineCount - 1) 行の末尾で最初の TAB（字下げ）", 1) { _ = try? e.call("indent-for-tab-command") }
+        measure("C \(b.lineCount - 1) 行の末尾で 2 回目からの TAB（字下げ）", 10) { _ = try? e.call("indent-for-tab-command") }
+    }
+}

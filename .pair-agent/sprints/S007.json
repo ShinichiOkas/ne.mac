@@ -1,0 +1,28 @@
+{
+  "sprint_id": "S007",
+  "title": "C 系のモードの字下げの不具合を直す",
+  "status": "closed",
+  "size": "XS",
+  "started": "2026-12-01T23:44",
+  "closed": "2026-12-02",
+  "declared_end": "00:35",
+  "request": "OK,字下げの不具合を直して",
+  "done": [
+    "c-family.js の字下げを、前の行をまねる形から文の形で決める形へ書き直した（引数を分けた後の行・コメントの中の {・波括弧の無い if・続きの行・switch の case・C++ の並び）",
+    "defineMajorMode に electricWhen を足し、{ : * は行の形が決まるときだけ字下げし直す（入力は self-insert-command のまま）",
+    "仕様（options-modes.md・js-api.md・conformance.md・変更の記録）と台本 23-indent を足した"
+  ],
+  "verification": [
+    "selftest と適合の台本 23 本",
+    "実コード（nem の Swift・JS 4061 行、SDK の curl のヘッダ 731 行）で修正前後のずれを同じ道具で比べた",
+    "デバッグ版の画面で打つ流れを撮った（撮影で * の桁の不具合を見つけて直した）",
+    "速さ（release）: 1000 行の末尾で 3ms 前後、10000 行で最初 約 50ms・以後 約 27ms（修正前 0.1ms）"
+  ],
+  "not_verified": [
+    "nem.win での動き"
+  ],
+  "known_issues": [
+    "prog-mode の説明文が実際と違う（今回の依頼は字下げだけなので未変更）",
+    "手でそろえた桁と、* の無いコメントの本文を消した桁は再現しない"
+  ]
+}

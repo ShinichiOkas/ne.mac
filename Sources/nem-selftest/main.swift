@@ -2505,6 +2505,7 @@ fixes1130Tests()
 
 // 画面の桁の計算（DisplayTests.swift）
 displayTests()
+indentTests()
 
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

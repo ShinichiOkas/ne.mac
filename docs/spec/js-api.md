@@ -365,6 +365,7 @@ nem.defineOption({name: "c-basic-offset", type: "integer", default: 4, scope: "b
 | `options` | object | モードに入ったときのバッファごとの値（`{"tab-width": 4}`）。宣言されていない項目の名前は無視する |
 | `keys` | object | モードのキー表（`{"C-c C-b": "c-insert-block"}`）。値はコマンド名の文字列 |
 | `electric` | string | 打つと行を字下げし直す文字の集まり（`"}"`） |
+| `electricWhen` | object | 1 文字 → 正規表現（ICU）。打った後の行が合うときだけ字下げし直す（2026-12-02。options-modes.md §2.9・§4.1） |
 | `indent` | function(line) → number | 行 `line`（0 始まり）の字下げの**桁**を返す。TAB・RET・electric のときだけ呼ぶ。数以外を返せば字下げを変えない。空白の書き換え（`tab-width`・`indent-tabs-mode` に従う）は nem がする |
 | `syntax` | object | 色付けの規則（下記）。読めない正規表現などは例外 `"<name>: <文言>"`（そのときモードは登録しない） |
 | `preview` | function(text, directory) → string | プレビュー（`M-x preview-buffer`）の HTML を返す。`text` はバッファの全文、`directory` はバッファのディレクトリ。文字列以外を返せば誤り `"<name>: preview は文字列（HTML）を返す"` |
@@ -677,10 +678,10 @@ nem.win は**この 6 つのファイルを書き換えずに読み込める**�
 
 ### 7.2 `c-family.js`
 - 設定項目 `c-basic-offset`（integer・既定 4・buffer・組 `c`）
-- グローバルに出すもの（`globalThis` に代入）: `cIndent`・`withKeywords`・`cSyntax`（init.js で C 系のモードを作るため）。`cIndentOf`・`cCode` は即時関数の中だけ（2026-11-29 から）
+- グローバルに出すもの（`globalThis` に代入）: `cIndent`・`withKeywords`・`cSyntax`（init.js で C 系のモードを作るため）。ほかの `c*` は即時関数の中だけ（2026-11-29 から）。`cIndent(line, lang?)` は言語の違いを省けば C（字下げの規則は options-modes.md §4.2）
 - コマンド `c-insert-block`（`{`・改行 2 つ・`}` を入れて字下げ）
-- メジャーモード: `c-mode`（親 `prog-mode`・`.c` `.h`・`tab-width` 4・`indent-tabs-mode` false・`C-c C-b`・electric `}`・字下げ `cIndent`）、`c++-mode`・`java-mode`・`js-mode`（`c-basic-offset` 2）・`swift-mode`（いずれも親 `c-mode`。拡張子と語は `generated/modes.md`）
-- 使う API: `defineOption`・`getOption`（`tab-width`・`c-basic-offset`）・`lineText`・`defineCommand`・`insert`・`call`（`newline`・`indent-for-tab-command`・`previous-line`）・`defineMajorMode`
+- メジャーモード: `c-mode`（親 `prog-mode`・`.c` `.h`・`tab-width` 4・`indent-tabs-mode` false・`C-c C-b`・electric `}`・`electricWhen` の `{`・`:`・`*`・字下げ `cIndent`）、`c++-mode`・`java-mode`・`js-mode`（`c-basic-offset` 2）・`swift-mode`（いずれも親 `c-mode`。拡張子と語は `generated/modes.md`）
+- 使う API: `defineOption`・`getOption`（`tab-width`・`c-basic-offset`・`indent-tabs-mode`）・`bufferString`（字下げは全文を 1 回で受ける）・`defineCommand`・`insert`・`call`（`newline`・`indent-for-tab-command`・`previous-line`）・`defineMajorMode`
 
 ### 7.3 `grep.js`
 - 即時関数の中だけで動く。`list-options` で `grep-command` の宣言を読み、`nem.platform` ごとの場所（mac: `/opt/homebrew/bin/rg`・`/usr/local/bin/rg`・`~/.cargo/bin/rg`、win: `C:/ProgramData/chocolatey/bin/rg.exe`）を `nem.fileExists` で順に探し、見つかれば同じ型・doc・組で `grep-command` を**宣言し直して既定値を** `"<rg> -n --no-heading --color=never -e"` にする（2026-11-29 に直した）。

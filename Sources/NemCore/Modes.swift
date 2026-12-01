@@ -16,6 +16,8 @@ public final class MajorMode {
     public var indent: ((Editor, Buffer, Int) throws -> Int?)?
     /// 打つと行を字下げし直す文字（"}" など）
     public var electricChars: Set<Character> = []
+    /// 打った後の行が正規表現に合うときだけ字下げし直す文字（C 系の "{" と ":"）
+    public var electricWhen: [Character: NSRegularExpression] = [:]
     /// 色付けの規則（段 3）
     public var syntax: SyntaxRules?
     /// このモードに入るとバッファを読み取り専用にする（special-mode とその子）
@@ -271,6 +273,16 @@ extension Editor {
         guard let col = try indentTarget(b, line: line) else { return false }
         indentLine(b, line: line, to: max(0, col))
         return true
+    }
+
+    /// 文字 c を打った後に、行を字下げし直すか（モードの electric と electricWhen。親のモードの分も）
+    func isElectric(_ c: Character, in b: Buffer) -> Bool {
+        let line = b.lineText(b.line(of: point))
+        return modeChain(b.majorMode).contains { m in
+            if m.electricChars.contains(c) { return true }
+            guard let p = m.electricWhen[c] else { return false }
+            return p.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
+        }
     }
 
     /// モードの字下げを持つか

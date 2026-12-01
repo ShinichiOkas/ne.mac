@@ -5342,7 +5342,7 @@
         "\\.hpp$",
         "\\.hh$"
       ],
-      "indent" : false,
+      "indent" : true,
       "keymap" : [
 
       ],
@@ -5653,7 +5653,7 @@
       "filePatterns" : [
         "\\.java$"
       ],
-      "indent" : false,
+      "indent" : true,
       "keymap" : [
 
       ],
@@ -5680,7 +5680,7 @@
         "\\.tsx$",
         "\\.jsx$"
       ],
-      "indent" : false,
+      "indent" : true,
       "keymap" : [
 
       ],
@@ -5838,7 +5838,7 @@
       "filePatterns" : [
         "\\.swift$"
       ],
-      "indent" : false,
+      "indent" : true,
       "keymap" : [
 
       ],

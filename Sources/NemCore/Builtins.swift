@@ -195,7 +195,7 @@ extension Editor {
             e.insertAtPoint(String(repeating: t, count: try nonNegative(a)))
             e.autoFillIfNeeded()
             // モードの electric な文字（"}" など）は行を字下げし直す
-            if t.count == 1, let c = t.first, e.majorMode(of: e.currentBuffer).map({ e.modeChain($0.name).contains { $0.electricChars.contains(c) } }) ?? false {
+            if t.count == 1, let c = t.first, e.isElectric(c, in: e.currentBuffer) {
                 do { try e.indentCurrentLine() } catch { e.message("indent: \((error as? EditorError)?.message ?? "\(error)")") }
             }
             return .null
