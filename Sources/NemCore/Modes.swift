@@ -277,10 +277,12 @@ extension Editor {
 
     /// 文字 c を打った後に、行を字下げし直すか（モードの electric と electricWhen。親のモードの分も）
     func isElectric(_ c: Character, in b: Buffer) -> Bool {
-        let line = b.lineText(b.line(of: point))
+        var text: String?   // 行は、c の正規表現を持つモードがあるときだけ取り出す（打つたびに写さない）
         return modeChain(b.majorMode).contains { m in
             if m.electricChars.contains(c) { return true }
             guard let p = m.electricWhen[c] else { return false }
+            let line = text ?? b.lineText(b.line(of: point))
+            text = line
             return p.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
         }
     }

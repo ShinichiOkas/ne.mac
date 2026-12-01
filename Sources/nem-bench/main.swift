@@ -76,5 +76,10 @@ do {
         e.point = b.lineStart(b.lineCount - 4)
         measure("C \(b.lineCount - 1) 行の末尾で最初の TAB（字下げ）", 1) { _ = try? e.call("indent-for-tab-command") }
         measure("C \(b.lineCount - 1) 行の末尾で 2 回目からの TAB（字下げ）", 10) { _ = try? e.call("indent-for-tab-command") }
+        measure("C \(b.lineCount - 1) 行の末尾で 1 字打ってから TAB（字下げ）", 10) { b.insert(" ", at: b.lineEnd(b.lineCount - 4)); _ = try? e.call("indent-for-tab-command") }
+        measure("C \(b.lineCount - 1) 行の先頭の近くを直してから末尾で TAB（字下げ）", 10) {
+            b.insert(" ", at: b.lineEnd(1)); e.point = b.lineStart(b.lineCount - 4); _ = try? e.call("indent-for-tab-command") }
+        e.point = b.lineStart(8)
+        measure("C \(b.lineCount - 1) 行の先頭の近くで TAB（字下げ）", 10) { _ = try? e.call("indent-for-tab-command") }
     }
 }

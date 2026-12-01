@@ -28,6 +28,13 @@ func indentTests() {
         check(b.string == want, "indent \(mode): \(name) (twice)")
     }
 
+    /// 1 文字ずつ打ち、行の間は RET
+    func type(_ lines: [String]) {
+        for (n, l) in lines.enumerated() {
+            for c in l { e.insertText(String(c)) }
+            if n < lines.count - 1 { e.feedKeys("RET") }
+        }
+    }
     // 2026-12-01 に直した 5 件
     reindents("c-mode", "arguments on several lines", """
     void f(void) {
@@ -252,13 +259,20 @@ func indentTests() {
     }
     """)
 
-    // 打つ流れ（RET と打った文字）。":" と "{" は形が決まる行だけ字下げし直す
-    func type(_ lines: [String]) {
-        for (n, l) in lines.enumerated() {
-            for c in l { e.insertText(String(c)) }
-            if n < lines.count - 1 { e.feedKeys("RET") }
-        }
+    reindents("c-mode", "form feed lines", "int a;\n\u{0C}\nvoid f(void) {\n    g();\u{0B}\n}")
+    do {
+        // 括弧の中で手で付けた入れ子（JSX など）は、前の行の桁のまま
+        let b = fresh("js-mode", "return (\n  <div>\n    <span>a</span>")
+        e.point = b.count; e.feedKeys("RET")
+        check(b.lineText(3) == "    ", "indent: RET keeps hand-made nesting in parens (\(b.lineText(3).debugDescription))")
+        let c = fresh("js-mode", "function f() {\n  return (\n    <input\n      type=\"x\"\n")
+        e.point = c.count; type(["/>"]); e.feedKeys("TAB")
+        check(c.lineText(4) == "      />", "indent: '/>' is not a continuation (\(c.lineText(4).debugDescription))")
+        // 閉じていない引用符（JSX の文の中の ' ）で、後ろの行がずれない
+        reindents("js-mode", "an apostrophe in text", "function f() {\n  const x = <p>it's {\n    a}</p>\n  g()\n}")
     }
+
+    // 打つ流れ（RET と打った文字）。":" と "{" は形が決まる行だけ字下げし直す
     do {
         let b = fresh("c-mode")
         type(["void f(int x) {", "switch (x) {", "case 1:", "g();", "break;", "default:", "break;", "}",

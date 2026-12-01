@@ -47,7 +47,7 @@
   // 行の頭の空白の桁
   function cIndentOf(s, tw) { return cColumn(s, s.length - s.replace(/^[ \t]+/, "").length, tw); }
 
-  // 1 行の中で閉じる文字列の終わりの次の位置（閉じていなければ行末）。Swift の \( ) の中の括弧と文字列は数えない
+  // 1 行の中で閉じる文字列の終わりの次の位置。閉じていなければ -1（行末が \ なら次の行へ続くので行末）。Swift の \( ) の中の括弧と文字列は数えない
   function cSkipString(s, from, quote, lang) {
     let p = from;
     while (p < s.length) {
@@ -56,7 +56,7 @@
           let depth = 1;
           p += 2;
           while (p < s.length && depth > 0) {
-            if (s[p] === "\"") { p = cSkipString(s, p + 1, "\"", lang); continue; }
+            if (s[p] === "\"") { const e = cSkipString(s, p + 1, "\"", lang); p = e < 0 ? s.length : e; continue; }
             if (s[p] === "(") depth++; else if (s[p] === ")") depth--;
             p++;
           }
@@ -66,7 +66,7 @@
       if (s[p] === quote) return p + 1;
       p++;
     }
-    return s.length;
+    return s.endsWith("\\") ? s.length : -1;
   }
 
   // 1 行を字句に分ける。st は行をまたぐ状態: comment（/* の中）・quote（閉じていない文字列の終わりの印）・
@@ -94,7 +94,7 @@
         p = e + st.quote.length; st.quote = null; continue;
       }
       const c = s[p];
-      if (c === " " || c === "\t" || c === "\r") { p++; continue; }
+      if (c === " " || c === "\t" || c === "\r" || c === "\f" || c === "\v") { p++; continue; }
       if (c === "/" && s[p + 1] === "/") break;
       if (c === "/" && s[p + 1] === "*") { st.comment = {line, at: p}; p += 2; continue; }
       if (lang.template && c === "`") { emit("\"", p); st.quote = "`"; p++; continue; }
@@ -120,16 +120,21 @@
         const r = m.exec(s);
         if (r) { emit("\"", p); st.quote = ")" + r[1] + "\""; p += r[0].length; continue; }
       }
-      if (c === "\"" || c === "'") { emit("\"", p); p = cSkipString(s, p + 1, c, lang); continue; }
+      if (c === "\"" || c === "'") {
+        const e = cSkipString(s, p + 1, c, lang);
+        if (e < 0) { emit("'", p); p++; } else { emit("\"", p); p = e; }   // JSX の文の ' などは 1 字の記号
+        continue;
+      }
       if (lang.regex && c === "/" && cBeforeRegex.has(st.last)) {
         cRegex.lastIndex = p;
         const r = cRegex.exec(s);
         if (r) { emit("\"", p); p += r[0].length; continue; }
       }
       cToken.lastIndex = p;
-      const t = cToken.exec(s)[0];
-      emit(t, p);
-      p += t.length;
+      const m = cToken.exec(s);
+      if (!m) { p++; continue; }
+      emit(m[0], p);
+      p += m[0].length;
     }
     return out;
   }
@@ -167,12 +172,17 @@
     const startsBlock = block.ch === "{" && block.line === prev.line;
     const follows = !labelColon && !startsBlock && !cLineEnds.has(prev.last);
     if ((first === "." || first === "?.") && follows) return "dot";
-    if (cLeading.has(first) && follows && !((first === "+" || first === "-") && !/^[+-]\s/.test(trimmed))) return "leading";
+    if (cLeading.has(first) && follows && !((first === "+" || first === "-" || first === "/") && !/^[+\-\/]\s/.test(trimmed))) return "leading";
     if (cTrailing.has(prev.last) && !labelColon && !(prev.last === "?" && !prev.spaced)) return "trailing";
     return null;
   }
 
   const cAccessLabel = /^(public|private|protected|signals)\b[\w\s]*:(?!:)/;
+
+  // 打つたびに先頭から読み直さないように、cStep 行ごとに読んだ状態を覚え、変わった行の手前から読み直す
+  const cStep = 200;
+  const cScans = new WeakMap();   // 言語 → {lines, text, heads, kinds, above, points}
+  const cCopyFrame = f => Object.assign({}, f, {ifs: f.ifs && f.ifs.slice()});
 
   // 行 line の字下げの桁。lang を省けば C
   function cIndent(line, lang = cLang) {
@@ -186,7 +196,9 @@
     const isBlock = f => f.ch === "{" || f.ch === "";
     const find = ch => { for (let k = stack.length - 1; k > 0; k--) if (stack[k].ch === ch) return k; return -1; };
     const st = {comment: null, quote: null, templates: [], last: ""};
-    const text = [], heads = [], kinds = [], above = [];   // above: 1 つ前のコードの行
+    let scan = cScans.get(lang);
+    if (!scan) cScans.set(lang, scan = {lines: [], text: [], heads: [], kinds: [], above: [], points: []});
+    const {text, heads, kinds, above, points} = scan;   // above: 1 つ前のコードの行
     const ind = l => cIndentOf(text[l], tw);
     const column = (l, at) => cColumn(text[l], at, tw);
     // 行 l で終わる式が始まった行（続きの行なら前へたどる）
@@ -201,10 +213,32 @@
 
     // ---- 目的の行の手前まで読む ----
     const all = nem.bufferString().split("\n");   // 1 行ずつ尋ねるより速い
-    for (let i = 0; i < line; i++) {
+    let same = 0;                                 // 前に読んだときから変わっていない先頭の行数
+    const known = Math.min(scan.lines.length, all.length);
+    while (same < known && scan.lines[same] === all[same]) same++;
+    scan.lines = all;
+    while (points.length > 0 && points[points.length - 1].at > same) points.pop();
+    let from = 0;
+    for (let k = points.length - 1; k >= 0; k--) {
+      const p = points[k];
+      if (p.at > line) continue;
+      from = p.at;
+      stack.length = 0;
+      for (const f of p.stack) stack.push(cCopyFrame(f));
+      st.comment = p.comment; st.quote = p.quote; st.templates = p.templates.slice(); st.last = p.last;
+      prev = p.prev; directive = p.directive; closedDo = p.closedDo; before = p.before; before2 = p.before2;
+      break;
+    }
+    for (let i = from; i < line; i++) {
+      if (i % cStep === 0 && i > (points.length > 0 ? points[points.length - 1].at : 0)) {
+        points.push({at: i, stack: stack.map(cCopyFrame), comment: st.comment, quote: st.quote, templates: st.templates.slice(),
+                     last: st.last, prev, directive, closedDo, before, before2});
+      }
       const s = all[i] || "";
       text[i] = s;
       heads[i] = i;
+      kinds[i] = undefined;
+      above[i] = undefined;
       // プリプロセッサの行（と \ で続く行）は、コメントの始まりだけ見て、文の形には数えない
       if (directive || (lang.preprocessor && !st.comment && !st.quote && s.indexOf("#") >= 0 && /^\s*#/.test(s))) {
         const last = st.last;
@@ -228,7 +262,7 @@
         const body = prev !== null && prev.control >= 0;
         if (caseLabel || access) { start.label = i; start.sib = -1; }
         else if (!midway && !otherLabel && !continued && !body && !cNotSibling.has(first)) start.sib = i;
-      }
+      } else if (!midway && first !== ")" && first !== "]" && first !== "}" && !(prev && cTrailing.has(prev.last))) start.sib = i;
       // C++ の ":" で始まる並び（初期化の並び・基底クラス）は、2 つ目からを 1 つ目の桁にそろえる
       if (lang.access && continued === "leading" && first === ":" && prev.first !== "?" && tokens.length > 1) { start.list = tokens[1].at; start.listLine = i; }
       let controlEnd = -1, controlLine = -1;
@@ -309,7 +343,8 @@
       if (k > 0) return stack[k].align >= 0 ? column(stack[k].line, stack[k].col) : ind(stack[k].line);
     }
     const f = top();
-    if (!isBlock(f)) return f.align >= 0 ? column(f.line, f.align) : ind(f.line) + off;
+    // 括弧の中: 開きの後ろの字にそろえる。行末で開いていれば、直前の要素の行にそろえ、最初の行は開いた行 + off
+    if (!isBlock(f)) return f.align >= 0 ? column(f.line, f.align) : f.sib >= 0 ? ind(f.sib) : ind(f.line) + off;
 
     // ブロックの中の、ふつうの文の桁
     const inBlock = () => f.ch === "" ? 0 : f.sib >= 0 ? ind(f.sib) : f.label >= 0 ? ind(f.label) + off
