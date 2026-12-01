@@ -174,7 +174,7 @@
 | `previous-error` | `M-g M-p` `M-g p` | count:integer=`1` | `null`  | write | ✓ |  | 前のエラーの場所へ（M-g p） |
 | `previous-history-element` | `<up> (minibuffer)` `M-p (minibuffer)` |  | `null`  | write |  |  | ミニバッファに履歴の一つ前の入力を出す（M-p・↑） |
 | `previous-line` | `<up>` `C-p` | count:integer=`1` | `null`  | write | ✓ |  | count 行上へ（桁を保つ） |
-| `prog-mode` |  |  | `null`  | write | ✓ |  | Prog モードにする。プログラムの編集の親。TAB・RET で字下げ、C-x C-; / M-; で行コメントを付け外し |
+| `prog-mode` |  |  | `null`  | write | ✓ |  | Prog モードにする。プログラム系のモードの親。prog-mode-hook は子のモードでも走る |
 | `project-info` |  |  | `object\|null` {root, type, command} か null | read |  |  | 今のディレクトリのプロジェクト（根・種類・既定のコマンド）を返す |
 | `pwd` |  |  | `string` ディレクトリ | read |  |  | いまのバッファのカレントディレクトリを示す |
 | `query-replace` | `M-%` | **from**:string<br>**to**:string<br>answers:string=null | `integer` 置き換えた数 | write |  | ✓ | 一致を一つずつ確かめながら置き換える（M-%。領域があれば領域の中だけ） |

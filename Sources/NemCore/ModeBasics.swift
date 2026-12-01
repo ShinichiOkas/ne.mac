@@ -4,7 +4,7 @@ import Foundation
 //   fundamental-mode（根）
 //   ├── special-mode（読み取り専用の一覧・表示。q・g・SPC・DEL・< >・h）── dired・compilation・customize・help・completion-list
 //   ├── text-mode（文章）
-//   └── prog-mode（プログラム。字下げ・コメントの付け外し）── c-mode ── c++・java・js・swift（JS）
+//   └── prog-mode（プログラム系の親。prog-mode-hook を子でも走らせる）── c-mode ── c++・java・js・swift（JS）
 // 仕組みなので Swift に置く（AD-5）。JS のモードは parent に名前を書くだけ。
 // マイナーモードの実例: read-only-mode（C-x C-q）・auto-fill-mode。
 
@@ -24,7 +24,7 @@ extension Editor {
         try? defineMajorMode(MajorMode(name: "text-mode", lighter: "Text", doc: "文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる"),
                              filePatterns: ["\\.txt$", "\\.text$"])
         try? defineMajorMode(MajorMode(name: "prog-mode", lighter: "Prog",
-                                       doc: "プログラムの編集の親。TAB・RET で字下げ、C-x C-; / M-; で行コメントを付け外し"))
+                                       doc: "プログラム系のモードの親。prog-mode-hook は子のモードでも走る"))
 
         // マイナーモード: 読み取り専用（バッファの読み取り専用そのものを入り切りする）
         let ro = MinorMode(name: "read-only-mode", lighter: "", doc: "バッファを読み取り専用にする・戻す（C-x C-q）")

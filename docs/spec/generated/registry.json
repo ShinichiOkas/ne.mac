@@ -3111,7 +3111,7 @@
       "returnType" : "null"
     },
     {
-      "doc" : "Prog モードにする。プログラムの編集の親。TAB・RET で字下げ、C-x C-; \/ M-; で行コメントを付け外し",
+      "doc" : "Prog モードにする。プログラム系のモードの親。prog-mode-hook は子のモードでも走る",
       "implemented" : true,
       "interactive" : false,
       "name" : "prog-mode",
@@ -5760,7 +5760,7 @@
       "syntax" : true
     },
     {
-      "doc" : "プログラムの編集の親。TAB・RET で字下げ、C-x C-; \/ M-; で行コメントを付け外し",
+      "doc" : "プログラム系のモードの親。prog-mode-hook は子のモードでも走る",
       "electricChars" : [
 
       ],

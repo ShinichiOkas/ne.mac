@@ -19,7 +19,7 @@
 | `java-mode` | `c-mode` | Java |  | ✓ | ✓ |  | `\.java$` | Java の編集。 |
 | `js-mode` | `c-mode` | JavaScript |  | ✓ | ✓ |  | `\.js$` `\.mjs$` `\.cjs$` `\.ts$` `\.tsx$` `\.jsx$` | JavaScript・TypeScript の編集。 |
 | `markdown-mode` | `text-mode` | Markdown |  |  | ✓ | ✓ | `\.md$` `\.markdown$` `\.mdown$` `\.mkd$` `\.mdx$` | Markdown の編集。見出し・強調・コード（言語ごとに色付け）・リンク・リスト・表を見た目で出す。C-c C-c p でプレビュー |
-| `prog-mode` | `fundamental-mode` | Prog |  |  |  |  |  | プログラムの編集の親。TAB・RET で字下げ、C-x C-; / M-; で行コメントを付け外し |
+| `prog-mode` | `fundamental-mode` | Prog |  |  |  |  |  | プログラム系のモードの親。prog-mode-hook は子のモードでも走る |
 | `special-mode` | `fundamental-mode` | Special | ✓ |  |  |  |  | 読み取り専用の一覧・表示の親。q 閉じる・g 読み直す・SPC / DEL 頁を送る・戻す・< > 先頭・末尾・h モードの説明 |
 | `swift-mode` | `c-mode` | Swift |  | ✓ | ✓ |  | `\.swift$` | Swift の編集。 |
 | `text-mode` | `fundamental-mode` | Text |  |  |  |  | `\.txt$` `\.text$` | 文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる |
