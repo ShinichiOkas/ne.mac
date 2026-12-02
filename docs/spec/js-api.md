@@ -175,7 +175,7 @@ nem のコマンドの引数・戻り値・設定の値は **JSON と同じ 6 �
 
 #### `nem.message(text: string): void`
 エコー領域に `text` を出す（前の文言を置き換える）。誤り: なし。中身はコマンド `message {text}`（非対話。ad1-commands §8.1）。
-`*Messages*` に残す仕組みは無い（現状）。
+文言は `message` の履歴として `*Messages*` に残る（concepts §10。2026-12-03 に決定。S-88）。
 
 #### `nem.insert(text: string): void`
 **打った文字と同じ経路**で `text` を挿入する（**必須**: 次の性質を揃える）。中身は `self-insert-command {text}` を**対話の経路**で走らせる:

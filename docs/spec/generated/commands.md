@@ -1,6 +1,6 @@
 <!-- 生成物: 各実装の登録簿を出す道具で作る。手で直さない -->
 
-# コマンドの登録簿（329 個）
+# コマンドの登録簿（330 個）
 
 列の意味は docs/spec/commands.md。remote: read＝既定で外から呼べる／write＝remote-allow-write のときだけ／never＝外からは呼べない。rec＝キーボードマクロに記録する。int＝対話で引数を集める。
 
@@ -211,6 +211,7 @@
 | `minibuffer-completion-help` | `? (minibuffer-completion)` |  | `null`  | write |  |  | ミニバッファの入力に合う候補の一覧を *Completions* に出す（?） |
 | `minibuffer-history` |  | name:string=`"minibuffer"` | `array` [入力]（古い順） | read |  |  | ミニバッファの履歴を返す（name: command・file・buffer・minibuffer など） |
 | `mode-info` |  |  | `object` {major, lighter, minor: [名前]} | read |  |  | いまのバッファのモードを返す |
+| `mouse-drag-and-drop-region` |  | window:integer=null<br>**position**:integer | `integer\|null` 動かした後の領域の頭の位置（動かさなかったとき null） | write |  |  | 選んだ範囲（領域）の文字を位置 position へ動かす（マウスの範囲の引きずり。設定項目 mouse-drag-and-drop-region が真のとき、範囲の中を押して引いて離すと <drag-mouse-1> の mouse-set-region がこれを呼ぶ。Emacs の mouse-drag-and-drop-region）。範囲が無い・position が範囲の中なら何もしない |
 | `mouse-drag-region` | `<double-down-mouse-1>` `<down-mouse-1>` `<triple-down-mouse-1>` | window:integer=null<br>**position**:integer<br>click-count:integer=`1` | `integer\|null` 移った位置（ミニバッファが開いていないのにミニバッファの窓を指したときは null） | write |  |  | マウスで押した（<down-mouse-1>）: 窓を選び、ポイントを押した位置に置き、マークを外す。click-count が 2 なら押した所の語（forward-word と同じ語の定義）、3 なら行（改行を含む）を領域にする。ミニバッファの入力を押したら、そこにポイントを置いてミニバッファを選ぶ。事象の窓・位置・押した回数は呼び出しの文脈から引数に解決して呼ぶ（記録しない。外の口からは window・position を明示して呼べる） |
 | `mouse-select-window` | `<down-mouse-2>` `<down-mouse-3>` `<mode-line> <double-down-mouse-1>` `<mode-line> <down-mouse-1>` `<mode-line> <down-mouse-2>` `<mode-line> <down-mouse-3>` | window:integer=null | `null`  | write |  |  | マウスで窓を選ぶだけ（モードラインの押下・左でないボタンの押下）。ミニバッファが開いていればそこから出る。ミニバッファの窓（window が 0）は何もしない（記録しない） |
 | `mouse-set-point` | `<mouse-1>` | window:integer=null<br>**position**:integer | `integer\|null` 移った位置（何もしなかったときは null） | write |  |  | マウスのクリック（動かずに離した <mouse-1>）: 窓を選び、ポイントをその位置に置く。ミニバッファの入力ならそこへ置く。ミニバッファを選んでいる間にほかの窓の位置を指しても何もしない（記録しない） |
@@ -284,7 +285,7 @@
 | `set-buffer-modified-p` |  | **flag**:boolean | `boolean`  | write |  |  | いまのバッファの変更の印を flag にする（true で変更あり・false で変更なし）。戻り値は flag。Emacs の set-buffer-modified-p |
 | `set-buffer-text` |  | **name**:string<br>**text**:string | `null`  | write |  |  | 名前 name のバッファの中身を text で丸ごと置き換える（無ければ作る。いまのバッファ・窓・ポイントの選択は変えない。読み取り専用でも書く。書いた後の変更の印は、ファイルを訪れているバッファは変更あり・ファイルの無い特殊なバッファは変更なし）。nem.setBufferText の本体 |
 | `set-mark` |  | **position**:integer | `null`  | write | ✓ |  | 位置 position にマークを置き、領域を有効にする |
-| `set-mark-command` | `C-@` `C-SPC` |  | `null`  | write | ✓ |  | ポイントにマークを置き、領域を有効にする |
+| `set-mark-command` | `C-@` `C-SPC` | arg:integer=null | `null`  | write | ✓ |  | ポイントにマークを置き、領域を有効にする（前に置いたマークは mark ring に積む）。前置引数（C-u）があれば、マークを置かずにマークへ戻り mark ring を 1 つ戻す（pop-to-mark-command） |
 | `set-option` |  | **name**:string<br>**value**:any<br>local:boolean=`false` | `null`  | write | ✓ | ✓ | 設定項目 name に value を設定する（local: いまのバッファにだけ） |
 | `share-region` |  |  | `null`  | write |  |  | 選んでいる窓の領域（C-SPC で選んだ範囲）を OS の共有の画面へ送る（メニューの共有）。範囲が無ければ「共有する範囲がありません」と出す |
 | `shell` |  |  | `string` バッファ名 | write | ✓ |  | バッファの中でシェルを開く（M-x terminal と同じ。行単位の shell-mode は保留） |

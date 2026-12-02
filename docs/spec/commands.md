@@ -340,7 +340,7 @@ Param {
 - **必須**: 前置引数は引数として記録する: `C-u 3 C-f` → `forward-char {"count": 3}`。
 - **必須**: **既定値と等しい引数は記録しない**（読みやすく、AI のツールコールと同じ形に）。`C-f` は `forward-char {}`（`{"count": 1}` ではない）。既定値が null の引数は、渡さなければもともと無い。
 - **必須**: 続けて打った文字は 1 つにまとめる: 直前の記録も `self-insert-command` で、どちらも `count` が 1（省略）なら、`text` をつないだ 1 つの呼び出しにする。`a` `b` → `self-insert-command {"text": "ab"}`。`C-u 3 a` のように count のあるものはまとめない。
-- **必須**: 記録は本体の実行の**前**に行う。したがって本体が誤りを出したコマンド（`C-f` を末尾で押したなど）も記録に残り、記録は続く。読み取り専用・未実装で拒まれたコマンドは記録しない（記録の前に拒む）。
+- **必須**: 記録は本体の実行の**前**に行う。ただし、対話（キー・M-x）で走らせたコマンドが**誤りで終わったら**、そのコマンドを記録から取り除き、**記録も終える**（定義中のマクロは、そこまでの記録で定義済みになり、最後のマクロになる。モードラインの ` Def` は消える。エコーの誤りの文はそのまま）。Emacs の `command-error-default-function` が呼ぶ `discard-input` が、定義中なら `cancel-kbd-macro-events`（最後のコマンドを捨てる）に続けて `end_kbd_macro`（定義を終える）を呼ぶのと同じ（src/keyboard.c・src/macros.c）。たとえば `C-x (` `a` `C-f`（末尾）の後、マクロは `a` だけで、記録は止まっている。ミニバッファの `C-g`（中断。誤りではない）では定義を終えない。読み取り専用・未実装で拒まれたコマンドも誤りなので同じ（そのコマンドは記録に無く、記録は終わる）。誤りで終わらないコマンドの記録は今までどおり。2026-12-03 に決定（W-16・S-90 の 5。nem.win が先に実装）。
 - **必須**: 記録しないもの（`recordable: false`）の主なもの:
   - マクロのコマンドそのもの（`start-kbd-macro`・`end-kbd-macro`・`call-last-kbd-macro`・`kmacro-*`・`name-last-kbd-macro` ほか）
   - 前置引数（`universal-argument`・`universal-argument-more`・`digit-argument`・`negative-argument`）・`keyboard-quit`
@@ -412,7 +412,7 @@ Param {
   - `count` が 1 以上なら、誤りが出たらそこで止め、誤りを返す。
   - マクロが空なら誤り `No kbd macro has been defined`。記録中に呼ぶと誤り `Can't execute anonymous macro while defining one`。
   - 終えたら `(Type e to repeat macro)` を出し、**直後に `e` を打つと同じマクロをもう一度流す**。待ちの間の `e` は `call-last-kbd-macro` を run するが、記録しない（`recordable: false`）。ほかのキーは待ちを解くだけで飲み込まず、そのキーとして普通に処理・記録する。待ちとエコーは**対話で呼んだとき**（キー・M-x。本体から見て「対話で呼ばれた」）だけ立てる。外の口・JS・call（`kmacro-end-or-call-macro` の中を含む）から呼んだときは立てないので、利用者が次に打つ `e` は普通の文字になる（2026-11-30 に直した。以前は本体が常に立て、通信路から呼んだ後に利用者の `e` でマクロが流れた）。
-- **必須**: 再生の中の呼び出しは call なので、前置引数・ミニバッファを使わず、記録もしない。また「直前のコマンド」を変えない（いちばん外側は `call-last-kbd-macro`）。そのため、再生の中では連続 kill の結合・`yank-pop`・上下移動の桁の保持が、対話で打ったときと違う結果になりうる（既知の問題。未決）。
+- **必須**: 再生の中の呼び出しは call なので、前置引数・ミニバッファを使わず、記録もしない。ただし「直前のコマンド」（`last-command`）は**1 つ 1 つの呼び出しが変える**（Emacs の `execute-kbd-macro` はマクロの 1 つ 1 つを `command_loop_1` で走らせる。src/macros.c）。したがって再生の中でも、連続 kill の結合・`yank-pop`・連続入力の取り消しの束・上下移動の桁の保持が、対話で打ったときと同じに働く。再生を終えたあとの直前のコマンドは `call-last-kbd-macro`（いちばん外側）。2026-12-03 に決定（W-16・S-90 の 6。nem.win が先に実装）。
 - **必須**: 再生の中の各呼び出しの前に取り消しの区切りが入る（呼び出しごとに 1 回）。
 
 ### 9.6 名前を付けたマクロ（保存）
@@ -509,9 +509,10 @@ Param {
 **window-list** → array。いまのフレームの窓を窓の順で。`C-x 2` の後:
 
 ```json
-[{"index": 0, "buffer": "*scratch*", "point": 11, "selected": true},
- {"index": 1, "buffer": "*scratch*", "point": 11, "selected": false}]
+[{"index": 0, "buffer": "*scratch*", "point": 11, "selected": true, "hscroll": 0},
+ {"index": 1, "buffer": "*scratch*", "point": 11, "selected": false, "hscroll": 0}]
 ```
+`hscroll` は窓の横のずれ（桁の数。display.md §3 の `H`。折り返しの表示では常に 0）。Emacs の `window-hscroll`（src/window.c）に当たる。2026-12-03 に足した（S-63 の 4。台本 22 で `scroll-left` の結果と自動の寄せを比べる）。
 
 **frame-list** → array。作った順。
 
@@ -636,6 +637,7 @@ Param {
 
 | コマンド | 戻り値 | 要点 |
 |---|---|---|
+| `mouse-drag-and-drop-region {window?, position}` | integer: 動かした後の領域の頭の位置・null | 設定項目 `mouse-drag-and-drop-region`（既定 `nil`。Emacs と同名）が真のとき、選んだ範囲（領域）の文字を位置 `position` へ**動かす**（挿入してから元を消す。範囲は動かした文字に移り、有効のまま）。範囲が無い・`position` が範囲の中（頭を含み末尾を含まない）なら何もしない（null）。範囲の中を左ボタンで押して引いて離すと `<drag-mouse-1>` の `mouse-set-region` が呼ぶ（押したとき `mouse-drag-region` は範囲を消さずに覚え、動いている間の `<drag-motion-mouse-1>` は何もしない。動かずに離せば `mouse-set-point` が範囲を外してポイントを置く）。この設定項目が偽（既定）のときは、範囲の中から引いても範囲を**選び直す**だけ。別のプログラムへ文字を引き出す動きは別の設定項目 `mouse-drag-and-drop-region-cross-program`（既定 `nil`）で、真のときだけ（`mouse-drag-and-drop-region` も真のとき）。`rec: false`。2026-12-03 に決定（S-33） |
 | `mouse-drag-region {window?, position, click-count?}` | integer: 移った位置・null | 押した: 窓を選び（ミニバッファが開いていればそこから出る）、ポイントを置き、マークを外す。`click-count` 2 は押した所の語、3 は行（改行を含む）を領域にする（語は `forward-word` と同じ定義）。`window` が 0 ならミニバッファの入力にポイントを置いてミニバッファを選ぶ |
 | `mouse-set-point {window?, position}` | integer: 移った位置・null | 動かずに離した: 窓を選び、ポイントをその位置へ。ミニバッファを選んでいる間にほかの窓を指しても何もしない（null） |
 | `mouse-set-region {window?, start, position}` | integer: 移った位置・null | ドラッグ（途中の更新も離したときも同じ）: マークを `start` に置いて有効にし、ポイントを `position` へ。選んでいる窓の中だけ。`start` と `position` が同じなら何もしない（null） |
