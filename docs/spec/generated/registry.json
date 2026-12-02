@@ -2270,7 +2270,7 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "",
+      "returns" : "強調した正規表現",
       "returnType" : "string"
     },
     {
@@ -2298,7 +2298,7 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "",
+      "returns" : "強調した正規表現",
       "returnType" : "string"
     },
     {
@@ -4303,7 +4303,7 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "",
+      "returns" : "一致の数",
       "returnType" : "integer"
     },
     {
@@ -5617,7 +5617,7 @@
       ],
       "recordable" : false,
       "remote" : "write",
-      "returns" : "",
+      "returns" : "設定した flag",
       "returnType" : "boolean"
     },
     {
@@ -6464,7 +6464,7 @@
       ],
       "recordable" : true,
       "remote" : "write",
-      "returns" : "",
+      "returns" : "外した数",
       "returnType" : "integer"
     },
     {

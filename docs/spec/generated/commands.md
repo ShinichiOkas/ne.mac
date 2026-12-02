@@ -124,8 +124,8 @@
 | `help-mode` |  |  | `null`  | write | ✓ |  | Help モードにする。*Help*・*Apropos* など |
 | `help-quit` | `q (isearch-help)` |  | `null`  | write |  |  | ヘルプの画面（isearch-help-for-help）の間だけ。画面を閉じて検索に戻る（isearch-help-map の q） |
 | `help-with-tutorial` | `<f1> t` |  | `null`  | write |  |  | nem の基本の操作の一覧（Survival Card と同じ粒度・<f1> t。本格的なチュートリアルは後で） |
-| `highlight-lines-matching-regexp` | `M-s h l` | **regexp:string**<br>face:string=null | `string`  | write | ✓ |  | 正規表現に合う行を丸ごと顔（既定 hi-yellow）で強調したままにする（バッファごと。unhighlight-regexp で外す）。戻り値は正規表現 |
-| `highlight-regexp` | `M-s h r` | **regexp:string**<br>face:string=null | `string`  | write | ✓ |  | 正規表現に合う所を顔（既定 hi-yellow）で強調したままにする（バッファごと。unhighlight-regexp で外す）。戻り値は正規表現 |
+| `highlight-lines-matching-regexp` | `M-s h l` | **regexp:string**<br>face:string=null | `string` 強調した正規表現 | write | ✓ |  | 正規表現に合う行を丸ごと顔（既定 hi-yellow）で強調したままにする（バッファごと。unhighlight-regexp で外す）。戻り値は正規表現 |
+| `highlight-regexp` | `M-s h r` | **regexp:string**<br>face:string=null | `string` 強調した正規表現 | write | ✓ |  | 正規表現に合う所を顔（既定 hi-yellow）で強調したままにする（バッファごと。unhighlight-regexp で外す）。戻り値は正規表現 |
 | `indent-for-tab-command` | `C-i` `TAB` |  | `null`  | write | ✓ |  | モードの規則で行を字下げする（モードに字下げが無ければタブを挿入する） |
 | `insert` |  | **text**:string | `integer` 挿入した後の位置 | write | ✓ | ✓ | ポイントに text を挿入し、ポイントをその後ろへ |
 | `insert-register` | `C-x r g` `C-x r i` | **register**:string | `null`  | write | ✓ | ✓ | レジスタの文字列をポイントに入れる（C-x r i） |
@@ -228,7 +228,7 @@
 | `next-error` | `C-x `` `M-g M-n` `M-g n` | count:integer=`1` | `null`  | write | ✓ |  | 次のエラーの場所へ（C-x `・M-g n） |
 | `next-history-element` | `<down> (minibuffer)` `M-n (minibuffer)` |  | `null`  | write |  |  | ミニバッファに履歴の一つ後の入力を出す（M-n・↓） |
 | `next-line` | `<down>` `C-n` | count:integer=`1` | `null`  | write | ✓ |  | count 行下へ（桁を保つ） |
-| `occur` | `M-s o` | **regexp:string**<br>nlines:integer=null | `integer`  | write | ✓ |  | 正規表現に合う行を *Occur* に一覧する（行番号つき。RET・C-c C-c でその場所へ）。nlines で前後の行も添える。合う行が無ければ何も作らない。戻り値は一致の数 |
+| `occur` | `M-s o` | **regexp:string**<br>nlines:integer=null | `integer` 一致の数 | write | ✓ |  | 正規表現に合う行を *Occur* に一覧する（行番号つき。RET・C-c C-c でその場所へ）。nlines で前後の行も添える。合う行が無ければ何も作らない。戻り値は一致の数 |
 | `occur-mode` |  |  | `null`  | write | ✓ |  | Occur モードにする。occur の結果。RET・C-c C-c でその行の一致の場所へ |
 | `occur-mode-goto-occurrence` | `C-c C-c (occur-mode)` `RET (occur-mode)` |  | `null`  | write | ✓ |  | *Occur* の、カーソルの行の一致の場所へ移る（別の窓に元のバッファを出す）（occur-mode の RET・C-c C-c） |
 | `open-line` | `C-o` | count:integer=`1` | `null`  | write | ✓ |  | ポイントの後ろに改行を count 個入れる（ポイントは動かない） |
@@ -297,7 +297,7 @@
 | `search-lines` |  | **regexp**:string<br>limit:integer=`100`<br>buffer:string=null | `string` 「行番号\| 本文」の行 | read |  |  | 正規表現（ICU）に合う行を行番号つきで返す（大きなファイルの中で場所を探す。Emacs の occur） |
 | `self-insert-command` |  | **text**:string<br>count:integer=`1` | `null`  | write | ✓ |  | 打った文字 text を count 回挿入する |
 | `set-buffer-file-coding-system` | `C-x RET f` | coding:string=null<br>eol:string=null | `null`  | write | ✓ | ✓ | 保存するときの文字コード・改行を変える（C-x RET f。例: cp932-dos・utf-8-with-signature-unix で BOM 付き） |
-| `set-buffer-modified-p` |  | **flag**:boolean | `boolean`  | write |  |  | いまのバッファの変更の印を flag にする（true で変更あり・false で変更なし）。戻り値は flag。Emacs の set-buffer-modified-p |
+| `set-buffer-modified-p` |  | **flag**:boolean | `boolean` 設定した flag | write |  |  | いまのバッファの変更の印を flag にする（true で変更あり・false で変更なし）。戻り値は flag。Emacs の set-buffer-modified-p |
 | `set-buffer-text` |  | **name**:string<br>**text**:string | `null`  | write |  |  | 名前 name のバッファの中身を text で丸ごと置き換える（無ければ作る。いまのバッファ・窓・ポイントの選択は変えない。読み取り専用でも書く。書いた後の変更の印は、ファイルを訪れているバッファは変更あり・ファイルの無い特殊なバッファは変更なし）。nem.setBufferText の本体 |
 | `set-mark` |  | **position**:integer | `null`  | write | ✓ |  | 位置 position にマークを置き、領域を有効にする |
 | `set-mark-command` | `C-@` `C-SPC` | arg:integer=null | `null`  | write | ✓ |  | ポイントにマークを置き、領域を有効にする（前に置いたマークは mark ring に積む）。前置引数（C-u）があれば、マークを置かずにマークへ戻り mark ring を 1 つ戻す（pop-to-mark-command） |
@@ -338,7 +338,7 @@
 | `toggle-truncate-lines` | `C-x x t` |  | `any` 横スクロール（truncate-lines）になったら true | write | ✓ |  | 長い行の見せ方を、折り返しと横スクロールで切り替える（このバッファ。C-x x t） |
 | `transpose-chars` | `C-t` |  | `null`  | write |  |  | （未実装）未実装 |
 | `undo` | `C-/` `C-_` `C-x u` | count:integer=`1` | `null`  | write | ✓ |  | count 回取り消す |
-| `unhighlight-regexp` | `M-s h u` | regexp:string=null | `integer`  | write | ✓ |  | highlight-regexp・highlight-lines-matching-regexp の強調を外す（regexp を省くと全部）。戻り値は外した数 |
+| `unhighlight-regexp` | `M-s h u` | regexp:string=null | `integer` 外した数 | write | ✓ |  | highlight-regexp・highlight-lines-matching-regexp の強調を外す（regexp を省くと全部）。戻り値は外した数 |
 | `universal-argument` | `C-u` |  | `null`  | write |  |  | 前置引数を始める（C-u: 4、C-u C-u: 16、C-u 数字） |
 | `universal-argument-more` | `C-u (universal-argument)` |  | `null`  | write |  |  | 前置引数の入力の途中だけ。C-u を続けて打った（数字・- が無ければ 4 倍。あれば数字の入力を終える）（universal-argument-map の C-u） |
 | `upcase-word` | `M-u` |  | `null`  | write |  |  | （未実装）未実装 |
