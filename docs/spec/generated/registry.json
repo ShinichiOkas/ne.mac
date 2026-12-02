@@ -6166,6 +6166,32 @@
         "command" : "terminal-char-mode",
         "key" : "C-c C-k"
       }
+    ],
+    "terminal-char" : [
+      {
+        "command" : null,
+        "key" : "<f10>"
+      },
+      {
+        "command" : null,
+        "key" : "C-c"
+      },
+      {
+        "command" : null,
+        "key" : "C-x"
+      },
+      {
+        "command" : "terminal-paste",
+        "key" : "C-y"
+      },
+      {
+        "command" : null,
+        "key" : "M-x"
+      },
+      {
+        "command" : "terminal-paste",
+        "key" : "S-<insert>"
+      }
     ]
   },
   "majorModes" : [

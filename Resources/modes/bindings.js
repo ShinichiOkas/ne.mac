@@ -177,6 +177,19 @@
     "C-c C-k": "terminal-char-mode"
   }});
 
+  // terminal-char（6 件。端末のバッファが char モードのときだけ、terminal の前に引くキーマップ。ad1-commands §8・段 4。Emacs の
+  // term-raw-map・vterm-mode-map に当たる）。どのキーをエディタが取り、どのキーを端末へ渡すかを書く。null は「エディタが取る」印
+  // （この map では割り当てを持たず下位のキーマップへ譲る。vterm-keymap-exceptions に当たる）。ここに無いキーは端末へ送る
+  // （文字・SPC は terminal-send-string・ほかは terminal-send-key。C-g も ESC も C-v も端末へ）。
+  nem.defineKeymap("terminal-char", {keys: {
+    "<f10>": null,
+    "C-c": null,
+    "C-x": null,
+    "C-y": "terminal-paste",
+    "M-x": null,
+    "S-<insert>": "terminal-paste"
+  }});
+
   // isearch（13 件。検索中だけ効くキー状態のキーマップ。ad1-commands §6.2。Emacs の isearch-mode-map）
   // 文字キー・SPC は割り当てに並べず、状態の文字のコマンド isearch-printing-char へ暗黙に引く（§5.1）。割り当ての無いキーは検索を終えて
   // 普通に処理する（前置引数のキーだけは検索を終えない）。
