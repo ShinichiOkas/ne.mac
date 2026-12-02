@@ -30,7 +30,7 @@ func bundledTetrisTests() {
 // （nem.win の tests/generate/fake/check_requests.py と同じ確かめ）。JS から見える応答は台本 25-js-generate が見る。
 func generateTests() {
     let savedKey = LLMSettings.keyOverride, savedTransport = Generate.transport, savedDefaults = LLMSettings.defaults
-    let suite = "nem-selftest-generate-\(getpid())"
+    let suite = "nem-selftest-generate"
     LLMSettings.defaults = UserDefaults(suiteName: suite)!
     defer {
         LLMSettings.keyOverride = savedKey; Generate.transport = savedTransport; LLMSettings.defaults = savedDefaults

@@ -249,7 +249,7 @@ extension Editor {
                                  group: "package"))
         // 名前の確認と問いはコア、表示は同梱の packages.js の package-describe（AD-5。JS のコマンドは引数 name を受けられない）
         define("describe-package", doc: "パッケージの名前・版・由来・状態・理由・要求などを *Help* に出す。同名が 2 つ（built-in と user）あれば両方",
-               params: [Param("name", .string, "パッケージの名前（list-packages の名前の列）")], recordable: false,
+               params: [Param("name", .string, "パッケージの名前（list-packages の名前の列）")],
                interactive: ask("name", { _ in "Describe package: " }, completion: { e in
                    var names: [String] = []
                    for p in e.packages where !names.contains(p.name) { names.append(p.name) }

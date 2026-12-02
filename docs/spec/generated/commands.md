@@ -71,7 +71,7 @@
 | `describe-key-briefly` | `<f1> c` |  | `null`  | write |  |  | キー列に割り当てられたコマンドの名前をエコー領域に出す（<f1> c） |
 | `describe-mode` | `<f1> m` `h (special-mode)` |  | `null`  | write |  |  | いまのバッファのモードの説明とキーを *Help* に出す |
 | `describe-option` | `<f1> o` `<f1> v` | **name**:string | `null`  | write |  | ✓ | 設定項目の説明を *Help* に出す |
-| `describe-package` | `<f1> P` | **name**:string | `null`  | write |  | ✓ | パッケージの名前・版・由来・状態・理由・要求などを *Help* に出す。同名が 2 つ（built-in と user）あれば両方 |
+| `describe-package` | `<f1> P` | **name**:string | `null`  | write | ✓ | ✓ | パッケージの名前・版・由来・状態・理由・要求などを *Help* に出す。同名が 2 つ（built-in と user）あれば両方 |
 | `digit-argument` | `M-0` `M-1` `M-2` `M-3` `M-4` `M-5` `M-6` `M-7` `M-8` `M-9` |  | `null`  | write |  |  | 前置引数の数字（M-0〜M-9） |
 | `dired` | `C-x d` | **directory**:string | `string` バッファ名 | write | ✓ | ✓ | ディレクトリのファイルの一覧を開く（C-x d） |
 | `dired-do-copy` | `C (dired-mode)` | **to**:string | `null`  | write | ✓ | ✓ | ポイントの行のファイルを写す（C。行き先がディレクトリならその中へ） |

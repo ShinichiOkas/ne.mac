@@ -163,6 +163,63 @@ func packagesTests() {
         check(js2.evaluate("ORDER.join(',')") == "a,init", "package-load-list names a")
         check(js2.evaluate("nem.packages().filter(function(p){return p.name==='b'})[0].reason") == "package-load-list に無い", "not-in-list reason")
     }
+    // nem.win の scripts/packages-test.ps1 と同じ見本・同じ期待（default・quick・loadlist・describe）
+    do {
+        let s = root.appendingPathComponent("win/scripts")
+        try? fm.createDirectory(at: s.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        put(s.appendingPathComponent("a.js"), "// a --- 正しいヘッダの見本\n// Version: 1.2\n// Package-Requires: nem 0.1, generate 1\n// Keywords: sample, test\n// URL: https://example.invalid/a\n// Author: tester\nglobalThis.ORDER = (globalThis.ORDER || []).concat(['a']);\n")
+        put(s.appendingPathComponent("b.js"), "globalThis.ORDER = (globalThis.ORDER || []).concat(['b']);\n")
+        put(s.appendingPathComponent("c.js"), "// c --- 存在しない機能を要求する\n// Package-Requires: nosuch 1, nem 9\nglobalThis.C_RAN = true;\n")
+        put(s.appendingPathComponent("d.js"), "// d --- 壊れた Package-Requires\n// Package-Requires: (emacs \"27\")\nglobalThis.D_RAN = true;\n")
+        put(s.appendingPathComponent("e.js"), "this is a syntax error (\n")
+        put(s.appendingPathComponent("f.js"), "// f --- 壊れた Version（版は不明で読む）\n// Version: 1.x\nglobalThis.ORDER = (globalThis.ORDER || []).concat(['f']);\n")
+        put(s.appendingPathComponent("g.js"), "// g --- generate の大版が違う\n// Package-Requires: generate 2\nglobalThis.G_RAN = true;\n")
+        put(s.appendingPathComponent("h.js"), "// h --- 小版が足りない\n// Package-Requires: generate 1.9\nglobalThis.H_RAN = true;\n")
+        for n in [".#x.js", "#y.js", "z.js~", "w.txt", "sub/s.js"] { put(s.appendingPathComponent(n), "globalThis.TEMP_RAN = true;\n") }
+        if let d = Scripting.bundledModesDirectory { try? fm.copyItem(at: d.appendingPathComponent("doctor.js"), to: s.appendingPathComponent("doctor.js")) }
+        let ini = root.appendingPathComponent("win/init.js")
+        put(ini, "globalThis.ORDER = (globalThis.ORDER || []).concat(['init']);\n")
+        let report = "[globalThis.ORDER ? globalThis.ORDER.join(',') : 'none', 'C=' + globalThis.C_RAN, 'D=' + globalThis.D_RAN, 'G=' + globalThis.G_RAN, 'H=' + globalThis.H_RAN, 'TEMP=' + globalThis.TEMP_RAN].join(' ') + '\\n' + nem.packages().map(function (p) { return p.origin + ':' + p.name + ' ' + p.status + ' ' + p.version + ' [' + (p.reason || '') + ']'; }).join('\\n')"
+        var keep: [Scripting] = []
+        func boot(quick: Bool = false, loadList: [String]? = nil) -> (Editor, String) {
+            let e = Editor(); let js = Scripting(editor: e); Assistant.install(on: e)
+            if let l = loadList { try? e.setOption("package-load-list", .list(l.map { .string($0) })) }
+            js.loadStartup(modes: Scripting.bundledModesDirectory, userScripts: s, initFile: ini, quick: quick)
+            keep.append(js)
+            return (e, js.evaluate(report))
+        }
+        let (e, out) = boot()
+        let iErr = e.echo.range(of: "JS の読み込みで誤り: e.js:"), iSkip = e.echo.range(of: "パッケージを読み込まなかった: ")
+        check(iErr != nil && iSkip != nil && iErr!.lowerBound < iSkip!.lowerBound, "win default.startup-skipped-after-error (\(e.echo))")
+        for x in ["c（nosuch 1 が要る・この nem には無い／nem 9 が要る・この nem は 0.1）", "d（Package-Requires の形が読めない: (emacs \"27\")）",
+                  "g（generate 2 が要る・この nem は 1.0（大版が違う））", "h（generate 1.9 が要る・この nem は 1.0）"] {
+            check(e.echo.contains(x), "win default.startup-skipped \(x)")
+        }
+        check(out.contains("a,b,f,init C=undefined D=undefined G=undefined H=undefined TEMP=undefined"), "win default.order (\(out.prefix(80)))")
+        for row in ["user:a loaded 1.2 []", "user:b loaded null []", "user:f loaded null []", "user:e error null [SyntaxError", "user:c skipped null [nosuch 1 が要る",
+                    "user:d skipped null [Package-Requires の形が読めない", "built-in:packages loaded 1.0 []", "built-in:doctor loaded null []", "user:doctor loaded null []"] {
+            check(out.contains(row), "win default.row \(row)")
+        }
+        check(!out.contains("user:#y") && !out.contains("user:s ") && !out.contains("user:w ") && !out.contains("user:z") && !out.contains(":.#x"), "win default.no-temp-files")
+        check(out.range(of: "built-in:packages")!.lowerBound < out.range(of: "user:a ")!.lowerBound, "win default.built-in-before-user")
+        let (qe, qout) = boot(quick: true)
+        check(qout.hasPrefix("none ") && qout.contains("user:a disabled null [-q で起動しているので読まない]") && qout.contains("user:e disabled null [-q で起動しているので読まない]"), "win quick.user-disabled")
+        check(!qe.echo.contains("パッケージを読み込まなかった") && !qe.echo.contains("JS の読み込みで誤り"), "win quick.no-skip-notice (\(qe.echo))")
+        let (_, l1) = boot(loadList: ["all", "!b", "!doctor"])
+        check(l1.contains("user:b disabled null [package-load-list で除外されている]") && l1.contains("user:doctor disabled null [package-load-list で除外されている]")
+              && l1.contains("user:a loaded 1.2") && l1.contains("a,f,init ") && l1.contains("built-in:doctor loaded"), "win loadlist.excluded")
+        let (le, l2) = boot(loadList: ["a"])
+        check(l2.contains("user:a loaded") && l2.contains("user:b disabled null [package-load-list に無い]") && l2.contains("a,init ")
+              && !le.echo.contains("パッケージを読み込まなかった: b"), "win loadlist.only-a")
+        for (n, want) in [("a", ["パッケージ a（user・loaded）", "版: 1.2", "説明: 正しいヘッダの見本", "✓ nem 0.1", "✓ generate 1", "Keywords: sample, test", "URL: https://example.invalid/a", "Author: tester"]),
+                          ("c", ["パッケージ c（user・skipped）", "✗ nosuch 1", "✗ nem 9", "理由: nosuch 1 が要る"]),
+                          ("doctor", ["パッケージ doctor（built-in・loaded）", "パッケージ doctor（user・loaded）"])] {
+            _ = try? e.call("describe-package", ["name": .string(n)])
+            let h = e.buffer(named: "*Help*")?.string ?? ""
+            for x in want { check(h.contains(x), "win describe.\(x)") }
+        }
+    }
+
     // user-scripts-directory の解き方
     let nemDir = URL(fileURLWithPath: "/tmp/h/.nem")
     check(P.resolveScriptsDirectory("~/.nem/scripts", nemDirectory: nemDir).path == "/tmp/h/.nem/scripts"

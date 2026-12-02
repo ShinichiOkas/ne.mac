@@ -1203,7 +1203,7 @@
           "type" : "string"
         }
       ],
-      "recordable" : false,
+      "recordable" : true,
       "remote" : "write",
       "returns" : "",
       "returnType" : "null"

@@ -17,7 +17,7 @@ func runConformance(_ args: [String]) -> Int32 {
     for k in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "XAI_API_KEY", "OLLAMA_HOST"] { unsetenv(k) }
     // 隔離: LLM の設定（提供元・モデル・ollama の接続先）は空の置き場から、鍵はキーチェーンを見ず setup.llmKeys だけ。
     // nem.generate の通信は偽の提供元（setup.llm の返事。無ければ 500）へ。外へは何も送らない
-    let llmSuite = "nem-conformance-\(getpid())"
+    let llmSuite = "nem-conformance"   // 名前を固定（走るたびに ~/Library/Preferences にファイルを増やさない）
     LLMSettings.defaults = UserDefaults(suiteName: llmSuite)!
     defer { UserDefaults.standard.removePersistentDomain(forName: llmSuite) }
     var failed = 0, passed = 0
