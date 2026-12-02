@@ -47,7 +47,7 @@
 
 > 今はキーバインドが一部コアにハードコードされている部分もあるはずだ。そこも修正対象
 
-設計思想（`CLAUDE.md`「設計思想」の原文）: 「Emacs colneを作っているわけじゃないんだぞ？…コア部分というものを定義して、そこまでをネイティブ言語で実装することにした…コアとJSの界面は定義したな？…JSで作られたものはwin, mac で完全互換…キーバインドはコマンドに割り当てられるものと決めた。コマンドはJSからも呼ばれるし、JSで作ったものもコマンドになりうる。…コマンドの実装がコアか、JSか、で別れる構造…設計思想に反するものは逸脱として取り扱うべきで、追従してはならない」。
+設計思想（`CLAUDE.md`「設計思想」の原文）: 「Emacs colneを作っているわけじゃないんだぞ？…コア部分というものを定義して、そこまでをネイティブ言語で実装することにした…コアとJSの界面は定義したな？…JSで作られたものはどの実装でも完全互換…キーバインドはコマンドに割り当てられるものと決めた。コマンドはJSからも呼ばれるし、JSで作ったものもコマンドになりうる。…コマンドの実装がコアか、JSか、で別れる構造…設計思想に反するものは逸脱として取り扱うべきで、追従してはならない」。
 
 AD-1: 「**機能はまずコマンドとして登録する。キー・メニュー・JS・OS のスクリプトの口・URL・LLM ツールは、登録簿のコマンドを名前で呼ぶだけ。口ごとに別の実装を持たない**」。AD-2: 「ツール ＝ コマンド。…プリミティブも含め、すべてのコマンドをツールとして定義する」「キーボードマクロは…コマンド名＋解決済みの引数の列」。利用者の方針: **操作はすべてコマンド（ツール）で、キーは割り当てにすぎない**。
 
@@ -147,7 +147,7 @@ AD-1: 「**機能はまずコマンドとして登録する。キー・メニュ
 - **キー状態のコマンド**: 登録簿に載る普通のコマンド。`keys` の欄は `C-s (isearch)` のように状態名を括弧で付ける（ミニバッファの `RET (minibuffer)` と同じ）。`remote: write`・`rec: false`（§5.3）・`int: false`・引数と戻り値と doc を持つ。**状態が無いときに呼ぶと誤り**（`isearch is not active`。§6.3）。
 - **キーを直接受ける入口（キーを横取りして条件分岐で処理する仕組み）は新しく作らない**（R2）。既存の isearch・query-replace・y/n・マクロの `e` の読み取りは、**状態のオブジェクト（キーマップの名前・状態の持ち物・コマンドの本体が使う関数）**に作り替える。
 - **キー状態のコマンドの置き場**: 状態の持ち主（検索の実装など）が、コマンドを登録簿に登録し、本体は「いまの状態を取り出して操作する」関数。取り出し（`keyState<T>()`）が返すのは、**スタックの最上位にある、その型の状態だけ**（状態が終わったあと〔`exit-and-process` で終えた直後・`isearch-exit` のあと〕は無い。無ければ誤り）。「検索から外に出た状態」は含めない（§6.3 の「検索中でなければ誤り」と同じ定義）。状態を終えるのは、そのキーのコマンドが終わって**から**状態を外す（コマンドの中では状態が有効）。
-- **前置引数**: 状態 `universal-argument`（キーマップ: `C-u`→`universal-argument-more`・`0`〜`9`→`digit-argument`・`-`→`negative-argument`〔**条件つき**: 前置引数がまだ整数でないときだけ。下記〕）。**`universal-argument`・`negative-argument`・`digit-argument` は `handleKey` を呼ばず、前置引数の状態を直接変える**（R3）。`M-0`〜`M-9`・`M--`・`C-0`〜`C-9`・`C--` は global の割り当てから `digit-argument`・`negative-argument` を呼ぶ（今の `Keymap.cpp:255` の割り当てがそのまま効くようになる。`handleKey` の前半の直接処理を消す）。
+- **前置引数**: 状態 `universal-argument`（キーマップ: `C-u`→`universal-argument-more`・`0`〜`9`→`digit-argument`・`-`→`negative-argument`〔**条件つき**: 前置引数がまだ整数でないときだけ。下記〕）。**`universal-argument`・`negative-argument`・`digit-argument` は `handleKey` を呼ばず、前置引数の状態を直接変える**（R3）。`M-0`〜`M-9`・`M--`・`C-0`〜`C-9`・`C--` は global の割り当てから `digit-argument`・`negative-argument` を呼ぶ（今のコアの割り当てがそのまま効くようになる。`handleKey` の前半の直接処理を消す）。
   - **`-` の条件**（`simple.el:5516-5522`・`5530`: `(menu-item "" negative-argument :filter (lambda (cmd) (if (integerp prefix-arg) nil cmd)))`。数字が既にあれば `-` は普通のキー〔`C-u 3 -` は `---`〕）: **キーマップの行に任意の `when`（閉じた語彙。この文書で定めるのは `prefix-not-integer` の 1 つ）を足す**（`keymaps` の `{key, command, when?}`。`format` は `nem-registry/1` のまま、`when` は省略可）。`when` が偽の行は割り当てが無い物として扱い、未割り当ての規則（`exit-and-process`）に落ちる。コマンドの中で判定する案は採らない（`negative-argument` を `M--` で数字の後に呼ぶと符号を反転する〔`simple.el:5586-5594`〕のでコマンドの意味と食い違い、`where-is`・`describe-bindings` が条件を見せられない）
   - **`digit-argument` の引数**: 登録簿に `digit`（integer 0〜9。省略可）を足す。キーから呼ばれたときは**呼んだキー（`last-command-event` に当たる物）の数字**（Emacs は `last-command-event` から読む。`simple.el:5596-5612`）。省略されて呼んだキーも数字でなければ誤り（`digit-argument needs a digit`）。`call-command`・MCP・AI のツールからは `digit-argument {digit: 5}` と明示できる。前置引数そのものはマクロに記録しない（`rec: false`。AD-2 の 5「前置引数は引数の一部」: 続くコマンドの `count` に解決済みの値として入る）ので、再生は `digit` に依らない
 - **kmacro の `e`**: `call-last-kbd-macro` を対話で呼んだとき、**1 回限りの状態 `kmacro-repeat`**（キーマップ `e`→`call-last-kbd-macro`。Emacs の `kmacro-call-macro` が繰り返しのたびに `set-transient-map` を積み直すのと同じ。ほかのキーが来たら捨てて普通に処理する）を積む。`e` に当たるキーは、**繰り返しのキー（`C-x e` で最後に打ったキー）**に合わせて作る（Emacs は `repeat-key` = 最後に入力されたキー）。

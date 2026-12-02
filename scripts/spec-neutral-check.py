@@ -19,12 +19,12 @@ if hasattr(sys.stdout, "reconfigure"):
 root = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 RULES = [
-    ("OS 名・実装名", r"Windows|macOS|\bMacs?\b|\bWin\b|\bnem\.(?:mac|win)\b|MacMCP|\bApple\b|\bmacOS\b|\bLinux\b"),
+    ("OS 名・実装名", r"\b(?:win|mac)\b[,、)）]|Windows|macOS|\bMacs?\b|\bWin\b|\bnem\.(?:mac|win)\b|MacMCP|\bApple\b|\bmacOS\b|\bLinux\b"),
     ("OS の API・技術", r"Win32|WinUI|Swift|AppKit|Cocoa|CoreText|DirectWrite|Direct2D|ConPTY|WebView2|JavaScriptCore|WebKit|\bV8\b|\bTSF\b|(?<![A-Za-z])NS[A-Z][A-Za-z]+|\bCF[A-Z][A-Za-z]+|UserDefaults|AppleScript|App Intents|FoundationModels|\bopenpty\b|\bforkpty\b|PowerShell|\bpwsh\b|\bzsh\b|findstr|CreatePseudoConsole|MultiByteToWideChar|CF_UNICODETEXT|StrCmpLogicalW|UISettings|HKCU|HKLM"),
     ("OS の機能名", r"Keychain|キーチェーン|資格情報マネージャー|Spotlight|Siri|Finder|エクスプローラー|\bDock\b|ジャンプリスト|VoiceOver|Credential"),
     ("Windows の決定番号", r"\bW-\d+"),
     ("OS 流の表記", r"%[A-Za-z_]+%|(?<![\w/])~/|(?<![\w~])~(?=[`\s/)。、])|\b[A-Za-z]:\\|(?<![\\\w])\\\\[A-Za-z][\w.-]*\\[A-Za-z]|⌘|\bCmd\b|\bUNC\b|ドライブ|\\\\\.\\pipe|名前付きパイプ|Unix ソケット|\$SHELL|/bin/(?:zsh|sh|bash)|/Users/|\.exe\b|\.plist\b|\.sdef\b|\.appex\b|\.app\b|\.bat\b|\.ps1\b|\.sh\b"),
-    ("実装のソースへの参照", r"Sources/|\.swift\b|nem-selftest|nem-spec|swift run|根拠[:：]"),
+    ("実装のソースへの参照", r"\b\w+\.(?:cpp|hpp|mm|swift|py|ps1):\d+|Sources/|\.swift\b|nem-selftest|nem-spec|swift run|根拠[:：]"),
 ]
 # 仕様の語として許す語（最小）
 ALLOW = [

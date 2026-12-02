@@ -544,7 +544,7 @@ Param {
 - **必須**: `call-command {name, args}` は、名前のコマンドを `args`（既定 `{}`）で **call** し、その戻り値を返す。ツールの一覧に出していないコマンドを AI・MCP から呼ぶための口。
   - 自分自身は呼べない（誤り `call-command は入れ子にできません`）。
   - 無い名前は誤り `<name> は定義されていません（M-x apropos-command で探す）`。未実装は `未実装: <name>`。
-  - 記録しない。外の口（通信路）は `call-command` 自身の許可（`write`）に加え、**中の `name` のコマンドにも同じ許可を当てる**。`never` のもの・`remote-allow-write` が nil のときの `write` のものは誤り `<name> は外からは呼べません`（2026-11-29 に直した。remote-mcp.md §2.4）。`M-x ai` のツールとして呼んだときも、中の名前が never なら誤り（ツールの結果 `ERROR: <name> は AI のツールからは呼べません`）。2026-11-30 に直した（W-17 の前半。ai.md §5.4）。
+  - 記録しない。外の口（通信路）は `call-command` 自身の許可（`write`）に加え、**中の `name` のコマンドにも同じ許可を当てる**。`never` のもの・`remote-allow-write` が nil のときの `write` のものは誤り `<name> は外からは呼べません`（2026-11-29 に直した。remote-mcp.md §2.4）。`M-x ai` のツールとして呼んだときも、中の名前が never なら誤り（ツールの結果 `ERROR: <name> は AI のツールからは呼べません`）。2026-11-30 に直した（その前半。ai.md §5.4）。
 
   ```json
   {"name": "call-command", "args": {"name": "goto-line", "args": {"line": 10}}}
