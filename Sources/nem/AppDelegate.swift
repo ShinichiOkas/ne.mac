@@ -260,6 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         // フレームが複数なら、そのフレームだけを閉じる（窓は frameDeleted で閉じる）
         if editor.frames.count > 1, let f = frame(of: sender) {
+            editor.endKeyInteractions()
             try? editor.deleteFrame(f)
             refreshAll()
             return false

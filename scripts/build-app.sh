@@ -20,8 +20,10 @@ VERSION=$(tr -d '[:space:]' < version.txt)
 COMMIT=unknown
 if HEAD=$(git rev-parse --short HEAD 2>/dev/null) && [[ "$HEAD" == [0-9a-f]* ]]; then
   COMMIT=$HEAD
-  # 新しいファイルも未コミットの変更に数える
-  [[ -n "$(git --no-optional-locks status --porcelain 2>/dev/null)" ]] && COMMIT="$HEAD-dirty"
+  # ビルドに入るもの（新しいファイルも）だけを未コミットの変更に数える（.codex/ など作業の置き場は数えない）
+  if [[ -n "$(git --no-optional-locks status --porcelain -- Sources Resources Package.swift version.txt scripts 2>/dev/null)" ]]; then
+    COMMIT="$HEAD-dirty"
+  fi
 fi
 BUILT=$(date "+%Y-%m-%d %H:%M:%S")
 PL="$APP/Contents/Info.plist"
