@@ -3216,8 +3216,7 @@
         "C-] (y-or-n-p)",
         "C-g",
         "C-g (minibuffer)",
-        "C-g (y-or-n-p)",
-        "ESC (y-or-n-p)"
+        "C-g (y-or-n-p)"
       ],
       "name" : "keyboard-quit",
       "params" : [
@@ -8252,10 +8251,6 @@
       {
         "command" : "y-or-n-p-insert-n",
         "key" : "DEL"
-      },
-      {
-        "command" : "keyboard-quit",
-        "key" : "ESC"
       },
       {
         "command" : "y-or-n-p-insert-y",
