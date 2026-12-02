@@ -340,8 +340,10 @@
 
   // y-or-n-p（1 打で答える質問の途中だけ。ad1-commands §7.2。割り当ての無いキーは y-or-n-p-insert-other＝「Please answer y or n.」）
   nem.defineKeymap("y-or-n-p", {keys: {
+    "C-]": "keyboard-quit",
     "C-g": "keyboard-quit",
     "DEL": "y-or-n-p-insert-n",
+    "ESC": "keyboard-quit",
     "SPC": "y-or-n-p-insert-y",
     "n": "y-or-n-p-insert-n",
     "y": "y-or-n-p-insert-y"
