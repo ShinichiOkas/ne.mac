@@ -7,8 +7,8 @@ ne の「基本の Emacs 操作」は、GNU Emacs Survival Card v31（GNU の re
 **原則（2026-11-29 師匠・原文）**: 「Emacsの流儀で古すぎて今の流儀に合わないことは無理せず保留する。ispellなども今の流儀に合わないでしょう。他にもあれば問いにしてください判断します」→ 古い流儀の項目は ⏸ にし、該当しそうなものは師匠に問いとして出して判断を取る
 
 **カードと違える点（2026-11-29 師匠の決定「1.そのまま。2.基本からはずす 3. OK」）**
-1. **C-h は後ろの 1 文字を消すまま**（macOS の慣習）。ヘルプの前置きは `<f1>`（Emacs でも `<f1>` は C-h と同じヘルプの前置き）。カードの `C-h t` などは `<f1> t` で打つ
-2. **Mail（rmail）は基本から外す**（mbox を読む作りは今の mac では実用的でない。Mail.app との連携は OS 連携の側で考える）
+1. **C-h は後ろの 1 文字を消すまま**（OS の入力の慣習。具体は osdepend）。ヘルプの前置きは `<f1>`（Emacs でも `<f1>` は C-h と同じヘルプの前置き）。カードの `C-h t` などは `<f1> t` で打つ
+2. **Mail（rmail）は基本から外す**（mbox を読む作りは今の環境では実用的でない。メールの連携は OS 連携の側で考える）
 3. ~~正規表現は打つところで Emacs 流を受けて直す~~ → **改め（同日・問い 1 に「推奨案に同意」）: 正規表現は今の書き方（ICU・PCRE 系: `( )`・`|`・`\b`）に統一する。Emacs 流の変換は保留**
 
 **問いへの判断（2026-11-29 師匠・原文「5, UTF-8とCP932は対応しておく,同様に改行コードもLFとCRLFに対応しておく。そのほかは推奨案に同意」）**
@@ -18,9 +18,9 @@ ne の「基本の Emacs 操作」は、GNU Emacs Survival Card v31（GNU の re
 | Rectangles | ⏸ 保留（後で今風の矩形・複数カーソルとして考える） |
 | Registers | 作る |
 | 文字コード | **UTF-8 と CP932 に対応。改行は LF と CRLF に対応**。ほかの文字コード・language-environment は保留 |
-| 入力方式（C-\ など） | ⏸ 保留（macOS の IME に任せる） |
+| 入力方式（C-\ など） | ⏸ 保留（IME に任せる） |
 | Info（C-h i） | ⏸ 保留 |
-| C-z | ⏸ 保留（⌘M） |
+| C-z | ⏸ 保留（最小化は OS の操作に任せる） |
 | query-replace の C-r（再帰編集） | ⏸ 保留 |
 | Dired の `~` | ⏸ 保留（バックアップファイルを作らない） |
 | M-q | 作る |
@@ -39,13 +39,13 @@ ne の「基本の Emacs 操作」は、GNU Emacs Survival Card v31（GNU の re
 |  | M-C-s・M-C-r（正規表現の isearch。書き方は ICU） | ✅ |
 | Tags | M-.・M-,・M-x tags-query-replace | ⏸ 保留（後で LSP） |
 | Compiling | M-x compile・C-c C-c・C-x `（今風に: 既定のコマンドはプロジェクトの種類から。make -k ではない。師匠 2026-11-29） | ✅ |
-| Dired | C-x d・d・u・x・C・g・f・s（ほかに RET・n・p・^・q。x は今風にゴミ箱へ移す） | ✅ |
+| Dired | C-x d・d・u・x・C・g・f・s（ほかに RET・n・p・^・q。x は今風にごみ箱相当へ移す） | ✅ |
 |  | `~`（バックアップに印） | ⏸ 保留 |
 | Mail | M-x rmail・q・h・d・x・C-x m・C-c C-c・C-c C-f C-c | ⛔ 基本から外す |
 | Miscellaneous | M-q・M-x revert-buffer | ✅ |
 |  | M-/（dabbrev。近い順: 前 → 後ろ → ほかのバッファ） | ✅ |
 |  | C-h i（Info） | ⏸ 保留 |
-|  | C-z（最小化） | ⏸ 保留（⌘M） |
+|  | C-z（最小化） | ⏸ 保留（最小化は OS の操作に任せる） |
 | Query Replace | M-%・M-C-%、応答 SPC , DEL ! ^ RET | ✅（置換の書き方は ICU の $1） |
 |  | 応答 C-r（再帰編集） | ⏸ 保留 |
 | Regular Expressions | Emacs の正規表現の書き方（`\( \)`・`\|`・`\<`・`\>`・`\w` など） | ⏸ 保留（今の書き方 ICU に統一） |
@@ -58,7 +58,7 @@ ne の「基本の Emacs 操作」は、GNU Emacs Survival Card v31（GNU の re
 |  | 文字コード UTF-8・CP932、改行 LF・CRLF（C-x RET f・C-x RET r） | ✅ |
 |  | ほかの文字コード・find-file-literally・set-language-environment | ⏸ 保留 |
 | Keyboard Macros | C-x (・C-x )・C-x e（e で繰り返し）・C-u C-x (・name-last-kbd-macro。F3 / F4 も | ✅（コマンドと引数の列で記録・AD-2） |
-| Simple Customization | M-x customize（設定項目と顔。⌘, の「設定…」からも） | ✅ |
+| Simple Customization | M-x customize（設定項目と顔。メニューの「設定…」からも） | ✅ |
 | Getting Help | M-x の TAB・SPC 補完 | ✅ |
 |  | `<f1>` k・c・w・x・o・a・m・b・`<f1>`（C-h の代わり。C-h は DEL のまま） | ✅ |
 |  | `<f1>` t: nem の基本の操作の一覧（*nem Survival Card*。キーは実際の割り当てから）。本格的なチュートリアルは機能が落ち着いてから（師匠 2026-11-29） | ✅（簡易） |
