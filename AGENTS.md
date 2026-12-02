@@ -5,7 +5,7 @@ macOS 専用・ネイティブの Emacs 系エディタ。方針（2026-11-28 �
 - **Swift + AppKit**（描画は CoreText で自前。SwiftUI は使わない）
 - **拡張言語は JavaScript（JavaScriptCore）**。Elisp との互換は狙わない
 - **コアと JS の境界は AD-5**（2026-11-29 師匠・confirmed。2026-11-28 の「コア機能はすべて Swift、JS は利用者の拡張用」を改めた）: 一打ごと・描画ごとに走るもの、処理の本体、OS・秘密・プロセスに触れるものは Swift。宣言（設定値・文法・キー割り当て・テーマ）と、たまにしか走らない変化の多い処理（言語モード・インデント・LLM のプロンプトとモデルの使い分け）は JS
-- **macOS ネイティブとして、OS とアプリの連携機能（Spotlight・Siri など）にはすべて対応する**（2026-11-28 師匠の宣言・confirmed。一覧と状態は `docs/os-integration.md`）
+- **macOS ネイティブとして、OS とアプリの連携機能（Spotlight・Siri など）にはすべて対応する**（2026-11-28 師匠の宣言・confirmed。一覧と状態は `docs/osdepend/os-integration.md`）
 - **LLM API にはネイティブ対応する**: Ollama・Anthropic・OpenAI・Gemini・Grok（＋端末内の Apple Intelligence）。外部 SDK は使わず URLSession で直接呼ぶ。API キーはキーチェーン（2026-11-28 師匠の宣言・confirmed）
 - 軽快・軽量・快速が第一。依存を増やさない（SwiftPM の外部パッケージは入れない）
 
