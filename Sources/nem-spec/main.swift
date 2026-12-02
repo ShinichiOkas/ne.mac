@@ -134,7 +134,7 @@ func valueText(_ v: Any?) -> String {
     }
     return "`\(v)`"
 }
-let header = "<!-- 生成物: swift run nem-spec で作る。手で直さない -->\n\n"
+let header = "<!-- 生成物: 各実装の登録簿を出す道具で作る。手で直さない -->\n\n"
 
 // commands.md
 var md = header + "# コマンドの登録簿（\(commands.count) 個）\n\n"

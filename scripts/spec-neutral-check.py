@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """共通仕様が OS ニュートラルかを検査する。
 
-対象: docs/spec/*.md（generated/・conformance/ は機械の出力と台本なので対象外）・
-      docs/architecture.md・docs/design-principles.md・docs/survival.md
+対象: docs/spec/*.md・docs/architecture.md・docs/design-principles.md・docs/survival.md
+      docs/spec/generated/*.md と registry.json の説明文（doc・returns・lighter）・
+      docs/spec/conformance/*.json の `_why`（台本の説明）
+      除外（理由つき）: registry.json の `implementation`（registry.json を出した実装の名前。conformance.md の
+      形で「実装の名前」と決めてある識別子で、仕様の本文ではない）・conformance の `setup`/`steps` の値
+      （台本のデータ。OS の差を確かめる内容そのもの）
 検出するもの: OS 名・OS の API・製品名（実装名）・OS 流の表記・実装のソースへの参照。
 OS ごとの具体は各実装の docs/osdepend/ に書く（この検査の対象外）。
 使い方: python3 scripts/spec-neutral-check.py [リポジトリの根]   （違反があれば終了コード 1）
 nem.win など別のリポジトリからは、共通仕様のある根（external/nem.mac）を引数に渡す。
 """
 import glob
+import json
 import os
 import re
 import sys
@@ -40,19 +45,66 @@ for name in ("architecture.md", "design-principles.md", "survival.md"):
     if os.path.exists(p):
         files.append(p)
 
+# generated/*.md は registry.json から出る表（説明文を含む）。registry.json と conformance は JSON の該当の値だけを検査する
+files += sorted(glob.glob(os.path.join(root, "docs", "spec", "generated", "*.md")))
+
 bad = 0
+
+
+# generated/ の表だけで許す語: 言語モード `swift-mode` の名前（Swift は編集する言語の名前。実装の技術ではない）と、
+# 設定項目の既定値の文字列 "~/.nem/scripts"（値そのもの。説明文には書かない）・言語モードのファイル名の規則 `\.swift$`（データ）
+GEN_ALLOW = [r"\bSwift\b", r'"~/\.nem/scripts"', r"`\\\.swift\$`"]
+
+
+def check_text(rel, no, line, text=None):
+    """1 行（または JSON の 1 つの文字列）を検査する。違反を数えて表示する。"""
+    global bad
+    probe = text if text is not None else line
+    for a in ALLOW + (GEN_ALLOW if "/generated/" in rel else []):
+        probe = re.sub(a, "", probe)
+    for label, pat in RULES:
+        m = re.search(pat, probe)
+        if m:
+            bad += 1
+            print(f"{rel}:{no}: [{label}] {m.group(0)}  | {(text if text is not None else line).strip()[:100]}")
+            return
+
+
+def walk(rel, node, path, skip_keys, only_keys):
+    """JSON の文字列の値を検査する。only_keys があればその鍵の値だけ。"""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k in skip_keys:
+                continue
+            walk(rel, v, f"{path}.{k}", skip_keys, only_keys)
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            walk(rel, v, f"{path}[{i}]", skip_keys, only_keys)
+    elif isinstance(node, str):
+        key = path.rsplit(".", 1)[-1].split("[")[0]
+        if only_keys is None or key in only_keys:
+            check_text(rel, path, "", node)
+
+
+json_checked = 0
+reg = os.path.join(root, "docs", "spec", "generated", "registry.json")
+if os.path.exists(reg):
+    with open(reg, encoding="utf-8") as f:
+        walk("docs/spec/generated/registry.json", json.load(f), "$", {"implementation"}, {"doc", "returns", "lighter"})
+    json_checked += 1
+for path in sorted(glob.glob(os.path.join(root, "docs", "spec", "conformance", "*.json"))):
+    rel = os.path.relpath(path, root).replace(os.sep, "/")
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    if isinstance(data, dict) and isinstance(data.get("_why"), str):
+        check_text(rel, "_why", "", data["_why"])
+    json_checked += 1
+files_count = len(files) + json_checked
+
 for path in files:
     rel = os.path.relpath(path, root).replace(os.sep, "/")
     with open(path, encoding="utf-8") as f:
         for no, line in enumerate(f, 1):
-            probe = line
-            for a in ALLOW:
-                probe = re.sub(a, "", probe)
-            for label, pat in RULES:
-                m = re.search(pat, probe)
-                if m:
-                    bad += 1
-                    print(f"{rel}:{no}: [{label}] {m.group(0)}  | {line.strip()[:100]}")
-                    break
-print(f"spec-neutral-check: {len(files)} files, {bad} violations")
+            check_text(rel, no, line)
+print(f"spec-neutral-check: {files_count} files, {bad} violations")
 sys.exit(1 if bad else 0)

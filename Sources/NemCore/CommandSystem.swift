@@ -251,7 +251,7 @@ extension Editor {
             return try e.call(n, args)
         }
         define("load-file", doc: "JavaScript のファイルを nem に読み込む（拡張。誤りがあれば投げる）",
-               params: [Param("path", .string, "ファイルのパス（~ 可・相対ならいまのディレクトリから）")], returns: "ok",
+               params: [Param("path", .string, "ファイルのパス（ホームの省略記法可・相対ならいまのディレクトリから）")], returns: "ok",
                interactive: { e, _, proceed in
                    e.readString("Load file: ", initial: (e.workingBuffer.defaultDirectory as NSString).abbreviatingWithTildeInPath + "/",
                                 completion: .files(relativeTo: e.workingBuffer.defaultDirectory)) { proceed(["path": .string($0)]) }

@@ -177,6 +177,6 @@ extension Editor {
         try? defineOption(Option("remote-allow-write", .bool, default: .bool(false),
                                  doc: "外（nem-mcp・Claude Code など）から、バッファを書き換えるコマンドも呼べるようにする（nil なら読むだけ）", group: "remote"))
         try? defineOption(Option("remote-enabled", .bool, default: .bool(true),
-                                 doc: "起動時に ~/.nem/nem.sock を開いて外からのコマンドを受ける（変えたら nem を起動し直す）", group: "remote"))
+                                 doc: "起動時に状態の置き場の nem.sock を開いて外からのコマンドを受ける（変えたら nem を起動し直す）", group: "remote"))
     }
 }

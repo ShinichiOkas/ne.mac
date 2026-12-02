@@ -393,7 +393,7 @@ extension Editor {
         define("current-message", doc: "エコー領域の文言を返す", returns: "文言", recordable: false) { e, _ in .string(e.echo) }
 
         // MARK: ファイル
-        let path = Param("path", .string, "ファイルのパス（~ 可）")
+        let path = Param("path", .string, "ファイルのパス（ホームの省略記法可）")
         define("find-file", doc: "ファイルを開いて表示する（無ければ新しいバッファ）", params: [path], returns: "バッファ名",
                interactive: ask("path", { _ in "Find file: " }, initial: { $0.defaultDirectory() }, completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })) { e, a in
             // ディレクトリなら Dired で開く
@@ -443,7 +443,7 @@ extension Editor {
 
         // MARK: ディレクトリ
         define("cd", doc: "いまのバッファのカレントディレクトリ（default-directory）を directory にする",
-               params: [Param("directory", .string, "ディレクトリ（~ 可・相対ならいまのディレクトリから）")],
+               params: [Param("directory", .string, "ディレクトリ（ホームの省略記法可・相対ならいまのディレクトリから）")],
                returns: "新しいディレクトリ",
                interactive: ask("directory", { _ in "Change default directory: " }, initial: { $0.defaultDirectory() },
                                 completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory, directoriesOnly: true) })) { e, a in

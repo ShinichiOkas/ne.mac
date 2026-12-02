@@ -44,7 +44,7 @@ extension Editor {
 
     func registerHistoryCommands() {
         try? defineOption(Option("savehist-mode", .bool, default: .bool(true),
-                                 doc: "ミニバッファの履歴（M-x・ファイル名・grep・AI の依頼など）を ~/.nem/history.json に残し、次に起動したときも M-p で使えるようにする",
+                                 doc: "ミニバッファの履歴（M-x・ファイル名・grep・AI の依頼など）を状態の置き場の history.json に残し、次に起動したときも M-p で使えるようにする",
                                  group: "editing"))
         define("clear-minibuffer-history", doc: "ミニバッファの履歴を消す（name を省くと全部。保存した履歴からも）",
                params: [Param("name", .string, "履歴の名前（command・file・buffer・shell-command・grep・ai など）", default: .null)],

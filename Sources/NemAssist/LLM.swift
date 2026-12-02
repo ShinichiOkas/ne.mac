@@ -374,7 +374,7 @@ extension Assistant {
             setModel(e, LLMSettings.provider, a.string("model").trimmingCharacters(in: .whitespaces))
             return .string(label(LLMSettings.provider))
         }
-        editor.defineCommand("llm-set-api-key", doc: "API キーをキーチェーンに保存する（提供元は TAB で補完）") { e in
+        editor.defineCommand("llm-set-api-key", doc: "API キーを OS の秘密情報の保管庫に保存する（提供元は TAB で補完）") { e in
             readProvider(e, "API key for") { p in
                 guard p.needsKey else { e.message("\(p.rawValue) に API キーは要りません"); return }
                 e.readString("API key for \(p.rawValue)（空で削除）: ", secret: true) { k in

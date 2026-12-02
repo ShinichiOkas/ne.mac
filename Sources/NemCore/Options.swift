@@ -169,7 +169,7 @@ extension Editor {
         // nem.generate（js-api §3.11）。宣言はコア（同梱の JS が撃つ瞬間にも在るように）
         try? defineOption(Option("js-generate", .bool, default: .bool(true),
                                  doc: "JS の nem.generate（LLM を 1 回呼ぶ）を許す。nil なら棄却する。送るたびにエコーと *Generate* に出る", group: "ai"))
-        define("save-options", doc: "設定（全体の値のうち既定と違うもの）を custom ファイル（~/.nem/custom.json）に保存する",
+        define("save-options", doc: "設定（全体の値のうち既定と違うもの）を custom ファイル（状態の置き場の custom.json）に保存する",
                returns: "保存したパス") { e, _ in
             guard let url = e.customFile else { throw EditorError("custom ファイルの場所が決まっていません") }
             try e.saveCustomOptions(to: url)

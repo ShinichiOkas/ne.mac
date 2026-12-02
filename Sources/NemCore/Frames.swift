@@ -55,7 +55,7 @@ extension Editor {
     }
 
     func registerFrameCommands() {
-        define("make-frame", doc: "新しいフレーム（macOS の窓）を作り、いまのバッファを出す（C-x 5 2）", returns: "フレームの数") { e, _ in
+        define("make-frame", doc: "新しいフレーム（OS の窓）を作り、いまのバッファを出す（C-x 5 2）", returns: "フレームの数") { e, _ in
             e.makeFrame(); return .int(e.frames.count)
         }
         define("delete-frame", doc: "いまのフレームを閉じる（C-x 5 0）") { e, _ in
@@ -72,7 +72,7 @@ extension Editor {
             e.frameRaised?(e.currentFrame)
             return .null
         }
-        let path = Param("path", .string, "ファイルのパス（~ 可）")
+        let path = Param("path", .string, "ファイルのパス（ホームの省略記法可）")
         define("find-file-other-frame", doc: "ファイルを新しいフレームで開く（C-x 5 f）", params: [path], returns: "バッファ名",
                interactive: ask("path", { _ in "Find file in other frame: " }, initial: { $0.defaultDirectory() },
                                 completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })) { e, a in

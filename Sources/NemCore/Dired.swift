@@ -164,7 +164,7 @@ extension Editor {
         }
         try? defineMajorMode(mode)
 
-        define("dired", doc: "ディレクトリのファイルの一覧を開く（C-x d）", params: [Param("directory", .string, "ディレクトリ（~ 可）")],
+        define("dired", doc: "ディレクトリのファイルの一覧を開く（C-x d）", params: [Param("directory", .string, "ディレクトリ（ホームの省略記法可）")],
                returns: "バッファ名",
                interactive: ask("directory", { _ in "Dired (directory): " }, initial: { $0.defaultDirectory() },
                                 completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory, directoriesOnly: true) })) { e, a in

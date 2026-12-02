@@ -91,5 +91,5 @@
 (function () {
   nem.defineCommand("siri", function () {
     return nem.call("llm", { provider: "apple" });
-  }, "領域を端末内の AI（Apple Intelligence）に渡し、応答で置き換える。llm {provider: \"apple\"} と同じ");
+  }, "領域を端末内の AI（OS が持つ組み込みの AI）に渡し、応答で置き換える。llm {provider: \"apple\"} と同じ");
 })();

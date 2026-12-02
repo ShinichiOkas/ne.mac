@@ -230,7 +230,7 @@ extension Editor {
         }
         try? defineMajorMode(mode)
 
-        define("customize", doc: "設定項目と顔（色）を *Customize* に並べて変える・保存する（M-x customize・⌘,）",
+        define("customize", doc: "設定項目と顔（色）を *Customize* に並べて変える・保存する（M-x customize）",
                recordable: false) { e, _ in e.openCustomize(group: nil, only: nil); return .null }
         define("customize-group", doc: "グループの設定項目だけを並べる", params: [Param("group", .string, "グループ（display・editing・c・faces など）")],
                recordable: false,
@@ -296,7 +296,7 @@ extension Editor {
             e.refreshCustomizeBuffers()
             e.message("既定に戻しました（C-c C-c で保存）"); return .null
         }
-        define("customize-save", doc: "変えた値を custom ファイル（~/.nem/custom.json）に保存する（C-c C-c）", recordable: false) { e, _ in
+        define("customize-save", doc: "変えた値を custom ファイル（状態の置き場の custom.json）に保存する（C-c C-c）", recordable: false) { e, _ in
             _ = try e.call("save-options")
             e.refreshCustomizeBuffers(); return .null
         }

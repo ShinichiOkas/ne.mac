@@ -109,7 +109,7 @@ public enum NemVersion {
 extension Editor {
     func registerVersion() {
         _ = NemVersion.running  // 起動の始めに読んでおく
-        define("version", doc: "動いている nem の版（版の番号・ビルドした commit と日時・nem.app の場所）と、起動の後に同じ場所の nem.app が置き換えられていないかを出す。置かれている版より後に作られた版があるかは分からない",
+        define("version", doc: "動いている nem の版（版の番号・ビルドした commit と日時・実行ファイルの場所）と、起動の後に同じ場所の実行ファイルが置き換えられていないかを出す。置かれている版より後に作られた版があるかは分からない",
                returns: "エコーに出す文と同じ文字列") { e, _ in
             let text = NemVersion.currentText()
             if e.calledInteractively { e.message(text) }
