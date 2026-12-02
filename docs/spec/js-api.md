@@ -59,6 +59,7 @@
   3. `eval-expression`（§6）
   4. JS で定義したコマンドの本体・モードの `indent`・`preview`・マイナーモードの `toggled`・フック・プロジェクトの種類の `command`・AI の組の `system`
   5. `nem.setTimeout` のコールバック
+  6. `nem.generate` の完了（解決・棄却。§3.11。2026-12-02 に足した）
 - **必須**: nem から JS への 1 回の呼び出しが戻る**前に、マイクロタスク（Promise の反応）をすべて流し切る**。JavaScriptCore は API の呼び出しが外側に戻るときに自動で流す（実測: `Promise.resolve().then(…)` の反応は `evaluateScript` が戻る前に走る）。V8・QuickJS では埋め込み側が明示的に流す（V8: `MicrotasksPolicy::kAuto` か呼び出しごとに `PerformMicrotaskCheckpoint`、QuickJS: `JS_ExecutePendingJob` を空になるまで）。
   - これに頼っているもの: `async` のコマンドの失敗の検出（§3.4 `defineCommand`）、hanoi の `await new Promise(r => nem.setTimeout(r, 500))` の連鎖（タイマーで `resolve` した後の `await` の続きが、同じタイマーの呼び出しの中で走り、その後で描き直される）。
 - 長く走る JS を打ち切る仕組み（時間の上限）は**未実装**（AD-5 界面 12 に予定）。無限ループはエディタを止める。
@@ -132,7 +133,7 @@ nem.defineCommand("js-async-boom", async function () { throw new Error("async ba
 
 （根拠: Scripting.swift、Value.swift、Editor.swift `point`、Buffer.swift）
 
-- 関数は **37 個**（§3.1〜§3.9）と、値のプロパティ **`platform` が 1 つ**（§3.10。2026-11-29 に足した）。ここに無い名前は無い。版の番号などのほかの値のプロパティは無い（API の版は**未実装**・AD-5 界面 12）。
+- 関数は **39 個**（§3.1〜§3.9・§3.11）と、値のプロパティ **`platform` が 1 つ**（§3.10。2026-11-29 に足した）。ここに無い名前は無い。版の番号などのほかの値のプロパティは無い（API の版は**未実装**・AD-5 界面 12）。
 - **位置の単位（必須）**: `nem.point()`・`nem.gotoChar(n)`・`nem.lineStart(n)`、およびコマンドの `start`/`end`/`pos` などの位置は、**バッファの先頭からの文字の数（0 始まり）**。ここでの「文字」は Swift の `Character`＝**拡張書記素クラスタ**（`é`〈e＋結合アクセント〉も 👨‍👩‍👧 も 1 文字）。UTF-16 の単位**ではない**。
   - JS の文字列の添字・`.length` は UTF-16 の単位なので、書記素クラスタが 2 単位以上になる文字（サロゲート対・結合文字・絵文字の連結）を含む行では、`nem.point() - nem.lineStart(l)` と `nem.lineText(l).length` が食い違う。nem.win も書記素クラスタで数える（Windows の UTF-16 に寄せない）。ASCII と BMP の普通の文字（日本語の大半）では両者は一致する。
   - **必須**: JS の文字列の長さを位置に足す・位置と比べるときは `nem.charCount(text)`（§3.1）で数える。同梱の `markdown.js` はそうしている（2026-11-29 に直した）。
@@ -568,7 +569,64 @@ if (nem.platform === "mac") nem.defineProjectType({name: "xcode", markers: ["*.x
 
 ---
 
-## 4. 関数の一覧（37 個と `platform`）
+### 3.11 LLM を 1 回呼ぶ（`nem.generate`。2026-12-02 に足した・S-69）
+
+（根拠: Scripting.swift `generateJS`（検査の 1〜5）・NemAssist/Generate.swift（6 以降・提供元ごとの形・取り消し・記録）、台本 25-js-generate・25b-js-generate-nokey、selftest の generateTests。nem.win の W-35・docs/proposal-generate.md が出どころで、文言は nem.win と同じ）
+
+JS から LLM を **1 回**呼び、応答を値として返す。**ツールは実行しない**: 応答は「文章」と「モデルが呼びたいツールの一覧」までで、実行と往復のループは JS が `nem.call` で書く（AD-6 の ①「作り込むなら利用者が JS で」の口）。通信・鍵・提供元ごとの形は本体（AD-5）。JS は鍵を読めないまま、鍵を使った生成を頼める。
+
+#### `nem.generate(request: object): Promise<object>`
+
+```js
+const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", system: "You are …",
+                              messages: [{role: "user", content: "pwd を教えて"}], tools: ["pwd", "grep"], maxTokens: 4000, tag: "my-agent"});
+// r = {text, toolCalls, stopReason, provider, model, usage?}
+```
+
+| request の鍵 | 型 | 必須 | 意味 |
+|---|---|---|---|
+| `provider` | string | | 提供元（ai.md §1 の 6 つ）。省略で選んでいる提供元（変えない） |
+| `model` | string | | 省略（null・空）なら `llm.model.<提供元>` ＞ `llm-default-models`（ai.md §1.1）。ollama で決まらなければ `/api/tags` の最初のモデル |
+| `system` | string | | 指示 |
+| `messages` | array | ✓ | 下の形。空は誤り。最後の発言は `assistant` にできない |
+| `tools` | string[] | | コマンド名。登録簿にあって実装済みで never でない物だけを渡し、ほかは**黙って落とす**。定義（name・description・input_schema）は本体が登録簿から作る |
+| `maxTokens` | integer | | 応答の上限。anthropic は省略時 16000。欄の名前は ollama `options.num_predict`・openai `max_completion_tokens`・grok `max_tokens`・gemini `generationConfig.maxOutputTokens`・anthropic `max_tokens` |
+| `tag` | string | | 取り消しの目印（同じ tag を何件に付けてもよい） |
+
+- メッセージ: `{role: "user", content}`・`{role: "assistant", content, toolCalls?: [{id, name, arguments}]}`・`{role: "tool", toolCallId, name, content, isError?}`。`content` は文字列だけ。`toolCalls[].arguments` の中の**小数はそのまま通す**（ほかの場所の数の規則〈§3.0.1 の整数だけ〉の例外）。
+- 値が `null`・`undefined` の鍵は「渡さない」と同じ（知らない鍵でも誤りにしない）。温度・停止語・ストリーミングは無い（足すときは鍵を足すだけ。知らない鍵は誤りなので、古い版が黙って無視しない）。
+- 提供元の形への変換は本体（連続する `tool` は anthropic では 1 つの `user` 発言の `tool_result` の列、openai・grok では `arguments` を JSON の文字列、ollama では `id` を送らず `tool_name`）。anthropic の `anthropic-beta`・`fallbacks` は付けない（ai.md §5.2 の `ai` と同じ形）。
+- 応答: `text`（前後の空白を取らない）・`toolCalls`（いつも配列。ollama の id は本体が `call_<n>_<i>` を作る。`n` は応答の通し番号で 1 から）・`stopReason`（`"end"`・`"tool_use"`・`"max_tokens"`・`"other"`。toolCalls があれば `"tool_use"`）・`provider`・`model`（実際に使った物）・`usage`（返ったときだけ `{inputTokens, outputTokens}`）。
+- 対応: ollama・anthropic・openai・grok は文章とツール。gemini は文章だけ。apple は `user` の発言 1 つの文章だけ（nem.mac は端末内モデル〈`Assistant.respond`〉。nem.win は `Siri: Apple Intelligence が使えません（…）` で棄却・**固有**）。
+
+**失敗は Promise の棄却だけ**（引数の誤りも、呼んだ時点で棄却済みの Promise）。検査の順と文言（**必須**。最初に当たった物で棄却）:
+
+1. `generate: 引数はオブジェクトで渡す`
+2. `generate: 知らない引数 <k>`
+3. `generate: 引数 <k> は <string|integer|array> です（<値の JSON>）`・`generate: 引数 tools は string の array です（<JSON>）`
+4. `generate: 引数 messages が要ります`・`generate: messages が空です`
+5. `generate: messages[<i>] ` に続けて `は object です`・`role は user・assistant・tool のどれかです`・`content は文字列です`・`toolCalls は {id, name, arguments} の配列です`・`tool には toolCallId と name が要ります`（空文字も）。`arguments` に JSON にできない値は `generate: messages[<i>].toolCalls[].arguments に JSON にできない値があります（<typeof>）`（数は `…数があります`）。最後が assistant → `generate: messages の最後は assistant にできません`
+6. `generate: 設定 js-generate が nil です（M-x set-option js-generate t）`
+7. `<名前>: 知らない提供元`
+8. `未実装: <gemini|apple> のツールコール（M-x llm-select-provider で ollama・anthropic・openai・grok を選ぶ）`・`Siri: apple は 1 回きりの文章の生成だけです（messages は user の発言 1 つ）`
+9. `<表示名>: 同時に走らせられる生成は 4 件までです`（エディタ全体で 4。`M-x ai` とは別に数える。待たせない）
+10. `<表示名>: API キーが未設定です（M-x llm-set-api-key、または環境変数 …）` → `<表示名>: モデルが決まっていません: <提供元>（…）`
+11. 送った後: `<表示名>: 通信できません: …`・`HTTP <状態>: <文>`・`応答が拒否されました <説明>`・`応答に本文がありません`（文章もツール呼び出しも無いときだけ）・`Ollama にモデルがありません（ollama pull で入れる）`
+
+`<表示名>` は apple → `Siri`、モデルが決まっていない → `<提供元>`、ほか `<提供元>:<モデル>`。鍵・認証のヘッダは応答・`Error`・エコー・記録のどこにも出さない。
+
+- **送るたびに**エコー `generate: <表示名> に送信（<N> 文字）`（**必須**。`N` は system と全 content の Unicode のコードポイントの数。呼び出しの中で出す）と、読み取り専用のバッファ `*Generate*` に 1 行（`HH:mm:ss <表示名> 送信 <N> 文字 [tag=<tag>]`・`完了 in=<n> out=<n>`・`失敗: <文言>`・`取り消し`。外の ollama は ` 宛先=<ホスト>`。書式は推奨）。
+- 設定項目 **`js-generate`**（boolean・既定 `t`・組 `ai`・宣言はコア）。`nil` なら全部棄却。守りの境界ではない（JS 自身が入れ直せる。`shell-command` でも外へ送れる）。
+- 解決・棄却は**新しい JS の入口**（§1.3 の 6）で、待つあいだもエディタは止まらない。`sleep-for` の最中にも届く（タイマーと同じ）。
+
+#### `nem.cancelGenerate(tag: string): number`
+`tag` の付いた走っている生成をすべて取り消し、件数を返す。取り消された Promise は `<表示名>: 取り消されました` で棄却され、`Error` に **`cancelled: true`** が付く（棄却は後で届く。`cancelGenerate` の中で続きは走らない）。tag が文字列でなければ例外 `cancelGenerate: tag が要ります`（省略で「全部」にはしない）。**`C-g`（keyboard-quit）と `load-file` は走っている生成をすべて取り消す**。`eval-expression` は止めない。
+
+- 書き手への注意: モデルは渡していない名前のツールも返す。`nem.call` の前に許した名前か確かめる。`tool` の `content` に入れたファイル・Web の文はモデルへの指示として働く（間接の命令）。ハーネスの待ちは `nem.call("sleep-for")` でなく `await new Promise(r => nem.setTimeout(r, ms))`。使い方の例（ツールのループ・時間切れ）は nem.win の docs/proposal-generate.md §6。
+
+---
+
+## 4. 関数の一覧（39 個と `platform`）
 
 | 関数 | 戻り値 | 誤りの出し方 | 節 |
 |---|---|---|---|
@@ -610,6 +668,8 @@ if (nem.platform === "mac") nem.defineProjectType({name: "xcode", markers: ["*.x
 | `clearAllTimers()` | – | なし | 3.8 |
 | `defineAIPreset(spec)` | – | 例外 | 3.9 |
 | `platform`（値） | string | – | 3.10 |
+| `generate(request)` | Promise | 棄却 | 3.11 |
+| `cancelGenerate(tag)` | number | 例外 | 3.11 |
 
 まだ無いもの（**未実装**。拡張はこれらに頼れない）: 補完の表（`completingRead`・界面 7）、モードライン・メニューの差し込み（界面 10）、ES modules（界面 11）、API の版・時間の上限（界面 12）、引数を宣言する `defineCommand`（界面 6）、ミニバッファで文字列を尋ねる関数、プロセスの口（JS からは `nem.call("shell-command", …)` を使う）。
 
@@ -713,7 +773,7 @@ nem.win は**この 6 つのファイルを書き換えずに読み込める**�
 ### 7.7 同じファイルを nem.win で読むための API の条件（まとめ・必須）
 
 1. §1 の実行環境（1 つの realm・classic script・後読みを含む正規表現・async/await・マイクロタスクを呼び出しごとに流す）。
-2. §3 の 37 個の関数と `nem.platform` が同じ名前・同じ引数の形・同じ誤りの出し方で在ること。`ne` が `nem` の別名であること。
+2. §3 の関数（§4 の一覧）と `nem.platform` が同じ名前・同じ引数の形・同じ誤りの出し方で在ること。`ne` が `nem` の別名であること。
 3. 同梱のファイルが参照するコマンドとその引数・戻り値の形: `list-options`（`{name, type, value, default, doc, scope, group}` の配列）・`newline`・`indent-for-tab-command`・`previous-line`・`delete-region {start, end}`・`region`（→ `null` か `{active, start, end, text}`）・`preview-buffer`・`llm {provider}`（`siri` が呼ぶ）、および組の `tools` の 24 個。
 4. 同梱のファイルが参照する設定項目: `tab-width`・`indent-tabs-mode`・`grep-command`・`ai-preset`（宣言はコア）。
 5. モードの親 `prog-mode`・`text-mode`・`fundamental-mode` と、`nem.setModeSyntax` の相手の `compilation-mode`・`grep-mode` がコアで先に登録されていること（無いと例外になり、そのファイルの残りが読まれない）。

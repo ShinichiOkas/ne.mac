@@ -130,10 +130,13 @@ allow は「未実装で困っている」逃げ道にしない。未実装の�
    - いまのバッファは `*scratch*` で、中身を空、point を 0 にしておく。
    - 窓は本文 80 桁 × 20 行（display.md §4.2）。
 2. **`setup.files`**: 値が `base64:` で始まれば、残りをバイト列として書く。ほかは UTF-8 の文字列として書く。サブディレクトリも作る。
+   - **`setup.llm`**（2026-12-02・S-69）: 偽の提供元の返事 `{"/<ホスト><パス>": [返事, …]}`（例 `/localhost/api/chat`・`/api.anthropic.com/v1/messages`）。返事は `{"body": {…提供元の形…}, "status": 200, "delay": 秒, "hold": true}`（`hold` は返さない）。パスごとに順に使い、尽きたら HTTP 500。`/api/tags`（GET）は返事が無ければ `fake-model` 1 つ。実行器は `nem.generate` の送り口をこれに差し替え、**本物の通信をしない**（`setup.llm` が無い台本でも差し替えて、返事は 500 にする）。nem.mac は `FakeLLM`（NemAssist/Generate.swift）、nem.win は `fake_provider.py` と同じ規則。
+   - **`setup.llmKeys`**（同）: `{"anthropic": "test-key", …}`。実行器はキーチェーン・環境変数を見ず、ここにある鍵だけを「設定済み」とみなす（無い台本では鍵は 1 つも無い）。LLM の設定（`llm.provider`・`llm.model.*`・`llm.ollama.host`）も利用者のものを読まず、空から始める（提供元の既定は apple・ollama の接続先は `http://localhost:11434`）。
 3. **段の種類**
    - `{"type": s}`: IME などで確定した文字列の入力（nem.mac の `insertText`）。前置キーの途中なら、1 文字はキーとして扱う。
    - `{"keys": "C-x C-f"}`: キー列を 1 つずつ流す（`feedKeys`）。キーの書き方は keys.md。
    - `{"call": name, "args": {...}}`: 構造化して呼ぶ（`call`。対話しない）。
+   - `{"sleep": ミリ秒}`: 主ループを回して待つ（タイマー・`nem.generate` の完了が届く。2026-12-02）。
    - `{"readFile": path}`: 一時ディレクトリからの相対パスのファイルを読み、中身を base64 にして `expect` と比べる。
    - `{"remote": {…}}`: 外部操作の口の 1 行（remote-mcp.md の要求のオブジェクト。例 `{"id": 1, "command": "point"}`）を、ソケットを通さずに口の処理（nem.mac は `RemoteServer.handle`）へ直接渡す。`expect` は**応答のオブジェクトを丸ごと**（`id`・`ok`・`result`・`error` など）比べる。許可（`remote-allow-write`）は台本の中で `set-option` で変える。
 4. **判定**

@@ -248,8 +248,10 @@ extension Assistant {
             return .bool(true)
         }
         // C-g でも止める
-        editor.keyboardQuitHandler = {
+        // nem.generate の走っているものも全部取り消す（生成の最中でないときは何も止まらない）
+        editor.keyboardQuitHandler = { [weak editor] in
             if let ag = agent, !ag.finished { ag.stop() }
+            _ = editor?.generateCancel?(nil)
         }
         editor.define("ai-stop", doc: "走っている M-x ai を止める", recordable: false) { e, _ in
             guard let ag = agent, !ag.finished else { throw EditorError("走っている AI はありません") }

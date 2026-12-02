@@ -61,6 +61,7 @@ public final class Scripting {
             guard let src = try? String(contentsOfFile: path, encoding: .utf8) else { return "読めません: \(path)" }
             // 読み込み直すときは、それまでのタイマー（古いアニメーションなど）を止める
             self.clearAllTimers()
+            _ = self.editor.generateCancel?(nil)   // 走っている nem.generate も止める（読み直した定義に古い往復が混ざらない）
             self.lastException = nil
             self.context.evaluateScript(src, withSourceURL: URL(fileURLWithPath: path))
             if let exc = self.lastException {
@@ -477,6 +478,20 @@ public final class Scripting {
             }
         } as @convention(block) (String, JSValue, JSValue) -> Void)
 
+        // nem.generate・nem.cancelGenerate（js-api §3.11）。検査の 1〜5 は JS の値を見る包み（Scripting.generateJS）で済ませ、
+        // 6 以降と送信は本体（editor.generateStart。NemAssist が与える）。request と応答は JSON の文字列で運ぶ（arguments の小数をそのまま通すため）。
+        // 完了は本体が main で cb(ok, JSON の文字列) を呼ぶ。終わったら描き直す
+        let genNative: @convention(block) (String, JSValue) -> Void = { json, cb in
+            guard let start = e.generateStart else { throwJS("未実装: generate"); return }
+            do {
+                try start(json) { ok, payload in
+                    _ = cb.call(withArguments: [ok, payload])
+                }
+            } catch let err as EditorError { throwJS(err.message) } catch { throwJS("\(error)") }
+        }
+        let cancelNative: @convention(block) (String) -> Int = { tag in e.generateCancel?(tag) ?? 0 }
+        context.evaluateScript(Scripting.generateJS)?.call(withArguments: [nem, genNative, cancelNative])
+
         // OS の名前（値のプロパティ。書き換えられない）
         nem.defineProperty("platform", descriptor: [JSPropertyDescriptorValueKey: platform,
                                                     JSPropertyDescriptorWritableKey: false,
@@ -488,4 +503,88 @@ public final class Scripting {
         // console.log はエコー領域へ（Node の癖で書かれても困らないように）
         context.evaluateScript("var console = {log: function(){ nem.message(Array.prototype.join.call(arguments, ' ')); }, error: function(){ nem.message(Array.prototype.join.call(arguments, ' ')); }};")
     }
+
+    /// nem.generate の包み（nem.win の js/worker.js の genPrepare と同じ検査・同じ文言）。(nem, native, nativeCancel) を受ける関数
+    static let generateJS = #"""
+    (function (nem, native, nativeCancel) {
+      var isArr = Array.isArray, toStr = Object.prototype.toString, keysOf = Object.keys;
+      var GEN_KEYS = ["provider", "model", "system", "messages", "tools", "maxTokens", "tag"];
+      function gerr(m) { return new Error("generate: " + m); }
+      function jshow(v) { try { var s = JSON.stringify(v); return s === undefined ? String(v) : s; } catch (e) { return String(v); } }
+      function isPlainObj(v) { return v !== null && typeof v === "object" && !isArr(v) && toStr.call(v) !== "[object Date]"; }
+      function genJson(v, path) {   // toolCalls[].arguments の中身: JSON にできる値だけ（小数はそのまま）
+        if (v === null || typeof v === "string" || typeof v === "boolean") return v;
+        if (typeof v === "number") { if (!isFinite(v)) throw gerr(path + " に JSON にできない数があります"); return v; }
+        if (isArr(v)) return v.map(function (x, i) { return x === undefined ? null : genJson(x, path + "[" + i + "]"); });
+        if (isPlainObj(v)) {
+          var o = {};
+          keysOf(v).forEach(function (k) { if (v[k] !== undefined) o[k] = genJson(v[k], path + "." + k); });
+          return o;
+        }
+        throw gerr(path + " に JSON にできない値があります（" + typeof v + "）");
+      }
+      function genPrepare(req) {
+        if (!isPlainObj(req)) throw gerr("引数はオブジェクトで渡す");
+        var ks = keysOf(req).filter(function (k) { return req[k] !== undefined && req[k] !== null; });   // null は渡さないと同じ
+        ks.forEach(function (k) { if (GEN_KEYS.indexOf(k) < 0) throw gerr("知らない引数 " + k); });
+        ks.forEach(function (k) {
+          var v = req[k];
+          var want = k === "messages" || k === "tools" ? "array" : k === "maxTokens" ? "integer" : "string";
+          var good = want === "array" ? isArr(v) : want === "integer" ? (typeof v === "number" && Number.isInteger(v)) : typeof v === "string";
+          if (!good) throw gerr("引数 " + k + " は " + want + " です（" + jshow(v) + "）");
+        });
+        if (req.tools) req.tools.forEach(function (t) { if (typeof t !== "string") throw gerr("引数 tools は string の array です（" + jshow(req.tools) + "）"); });
+        var ms = req.messages;
+        if (ms === undefined || ms === null) throw gerr("引数 messages が要ります");
+        if (ms.length === 0) throw gerr("messages が空です");
+        var out = [];
+        for (var i = 0; i < ms.length; i++) {
+          var m = ms[i], pre = "messages[" + i + "] ";
+          if (!isPlainObj(m)) throw gerr(pre + "は object です");
+          if (m.role !== "user" && m.role !== "assistant" && m.role !== "tool") throw gerr(pre + "role は user・assistant・tool のどれかです");
+          if (typeof m.content !== "string") throw gerr(pre + "content は文字列です");
+          var o = {role: m.role, content: m.content};
+          if (m.role === "assistant" && m.toolCalls !== undefined && m.toolCalls !== null) {
+            if (!isArr(m.toolCalls)) throw gerr(pre + "toolCalls は {id, name, arguments} の配列です");
+            o.toolCalls = m.toolCalls.map(function (c) {
+              if (!isPlainObj(c) || typeof c.id !== "string" || typeof c.name !== "string" || !isPlainObj(c.arguments))
+                throw gerr(pre + "toolCalls は {id, name, arguments} の配列です");
+              return {id: c.id, name: c.name, arguments: genJson(c.arguments, "messages[" + i + "].toolCalls[].arguments")};
+            });
+          }
+          if (m.role === "tool") {
+            if (typeof m.toolCallId !== "string" || typeof m.name !== "string" || m.toolCallId === "" || m.name === "")
+              throw gerr(pre + "tool には toolCallId と name が要ります");
+            o.toolCallId = m.toolCallId;
+            o.name = m.name;
+            if (m.isError === true) o.isError = true;
+          }
+          out.push(o);
+        }
+        if (out[out.length - 1].role === "assistant") throw gerr("messages の最後は assistant にできません");
+        var r = {messages: out};
+        ["provider", "model", "system", "tools", "maxTokens", "tag"].forEach(function (k) { if (req[k] !== undefined && req[k] !== null) r[k] = req[k]; });
+        return r;
+      }
+      // 失敗は Promise の棄却だけ（引数の誤りも、呼んだ時点で棄却済みの Promise）
+      nem.generate = function generate(req) {
+        var json;
+        try { json = JSON.stringify(genPrepare(req)); } catch (e) { return Promise.reject(e); }
+        return new Promise(function (resolve, reject) {
+          native(json, function (ok, payload) {
+            var o = JSON.parse(payload);
+            if (ok) { resolve(o); return; }
+            var err = new Error(o.message);
+            if (o.cancelled) err.cancelled = true;
+            reject(err);
+          });
+        });
+      };
+      // tag の付いた走っている生成をすべて取り消し、件数を返す（tag の省略で「全部」にはしない）
+      nem.cancelGenerate = function cancelGenerate(tag) {
+        if (typeof tag !== "string") throw new Error("cancelGenerate: tag が要ります");
+        return nativeCancel(tag);
+      };
+    })
+    """#
 }

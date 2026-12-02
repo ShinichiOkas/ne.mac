@@ -2507,5 +2507,8 @@ fixes1130Tests()
 displayTests()
 indentTests()
 
+// nem.generate（GenerateTests.swift）
+generateTests()
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

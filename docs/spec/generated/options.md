@@ -1,6 +1,6 @@
 <!-- 生成物: swift run nem-spec で作る。手で直さない -->
 
-# 設定項目（21 個）
+# 設定項目（22 個）
 
 | 名前 | 型 | 既定値 | 範囲 | 群 | 説明 |
 |---|---|---|---|---|---|
@@ -16,6 +16,7 @@
 | `grep-command` | string | `"grep -rnHI --exclude-dir=.git -e"` | global | grep | M-x grep が走らせるコマンド（後ろに探す語と場所が付く。ripgrep なら rg -n --no-heading --color=never -e） |
 | `grep-result-regexp` | string | `"^(?:\s*-->\s*)?([^\s:][^:\n]*?):(\d+)(?::(\d+))?(?::|\s|$)"` | global | grep | *grep* で結果の行を見分ける正規表現（ICU）。組 1 ファイル・2 行・3 桁（任意） |
 | `indent-tabs-mode` | boolean | `false` | buffer | editing | 字下げにタブ文字を使う（nil なら空白だけ） |
+| `js-generate` | boolean | `true` | global | ai | JS の nem.generate（LLM を 1 回呼ぶ）を許す。nil なら棄却する。送るたびにエコーと *Generate* に出る |
 | `line-move-visual` | boolean | `true` | buffer | editing | C-n・C-p を画面の行で動かす（折り返した行の中も動く。nil なら論理行） |
 | `llm-default-models` | object | `{"anthropic":"claude-opus-5-5","apple":"system","gemini":"gemini-2.5-pro","grok":"grok-4","ollama":"gemma4:31b-cloud","openai":"gpt-5"}` | global | ai | 提供元ごとの既定のモデル（提供元 → モデル名）。M-x llm-set-model で選んだモデルが優先する。空なら ollama は最初のモデル |
 | `llm-instructions` | string | `"あなたはテキストエディタに組み込まれたアシスタントです。利用者が渡したテキストに応答してください。

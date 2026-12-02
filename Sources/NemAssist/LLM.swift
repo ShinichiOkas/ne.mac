@@ -31,7 +31,10 @@ public struct LLMError: Error, CustomStringConvertible {
 
 /// 設定（UserDefaults）と API キー（キーチェーン）
 public enum LLMSettings {
-    static let defaults = UserDefaults.standard
+    /// 設定の置き場（検証は別の置き場を与えて、利用者の設定を読まない・書かない）
+    public static var defaults = UserDefaults.standard
+    /// 鍵を引く口の差し替え（検証用。与えるとキーチェーンも環境変数も見ない）
+    public static var keyOverride: ((LLMProvider) -> String?)?
     /// 提供元の名前 → 既定のモデル（Assistant.install がエディタの設定項目 llm-default-models から引く口を入れる）
     public static var defaultModelLookup: ((String) -> String?)?
     static let keychainService = "app.nem.mac.llm"
@@ -62,6 +65,7 @@ public enum LLMSettings {
     static let oldKeychainService = "app.ne.mac.llm"
 
     public static func apiKey(for p: LLMProvider) -> String? {
+        if let o = keyOverride { return o(p) }
         if let k = keychainRead(keychainService, p) { return k }
         if let k = keychainRead(oldKeychainService, p) { setAPIKey(k, for: p); return k }
         let env = ProcessInfo.processInfo.environment
@@ -286,6 +290,7 @@ extension Assistant {
     /// エディタに LLM の口と設定コマンドを入れる
     public static func install(on editor: Editor) {
         installAgent(on: editor)
+        installGenerate(on: editor)
         LLMSettings.defaultModelLookup = { [weak editor] name in
             guard case .object(let o)? = editor?.option("llm-default-models") else { return nil }
             return o[name]?.stringValue
