@@ -5092,7 +5092,7 @@
       "returnType" : "null"
     },
     {
-      "doc" : "端末の中のアプリへマウスの事象を送る（アプリがマウスを求めているときだけ。求めていなければ false）",
+      "doc" : "端末の中のアプリへマウスの事象を送る（アプリがマウスを求めているときだけ。求めていなければ false）。窓の事象（char モードの端末でキーマップ terminal-char に割り当ての無いマウスの事象）はこのコマンドを呼び、window・position・start を持ち物から引数に解決して渡す。そのときはアプリが求めていなければ、ホイール（代替画面は矢印・本画面は窓のスクロール）・クリック（窓を選ぶだけ）・ドラッグ（copy モードに入って領域にする）の表示側の振る舞いをする。戻り値はアプリへ送ったか",
       "implemented" : true,
       "interactive" : false,
       "name" : "terminal-mouse",
@@ -5128,6 +5128,27 @@
           "name" : "modifiers",
           "required" : false,
           "type" : "string"
+        },
+        {
+          "default" : null,
+          "doc" : "事象の窓の番号（窓の事象だけ。外の口は省く）",
+          "name" : "window",
+          "required" : false,
+          "type" : "integer"
+        },
+        {
+          "default" : null,
+          "doc" : "押した・動いた位置（本文の位置。窓の事象だけ。window と一緒に渡すと窓の事象として扱う）",
+          "name" : "position",
+          "required" : false,
+          "type" : "integer"
+        },
+        {
+          "default" : null,
+          "doc" : "引き始めの位置（押した位置。ドラッグが copy モードの領域の始まりになる。窓の事象だけ）",
+          "name" : "start",
+          "required" : false,
+          "type" : "integer"
         }
       ],
       "recordable" : false,

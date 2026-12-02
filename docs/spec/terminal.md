@@ -540,7 +540,9 @@ text = "a<ESC>[201~rm\nb"、2004 on → ESC [ 2 0 0 ~ a r m CR b ESC [ 2 0 1 ~�
 
 引数: `event`（`press`・`release`・`drag`・`move`・`wheel-up`・`wheel-down`）、`col`・`row`（0 始まり。画面のセル）、`button`（既定 0）、`modifiers`（`shift`・`meta`・`control` を空白で区切った文字列。既定 ""）。
 
-戻り値: 送ったら `true`、アプリがマウスを求めていない（またはその事象を求めていない）なら `false`。`event` が読めなければ誤り「event が読めません: …」。
+**窓の事象**（ad1-commands §8.1。段 5）: char モードの端末の窓の事象は、キーの未割り当ての規則（§6）と同じに、キーマップ `terminal-char` に割り当て（・下位へ譲る印）が無ければこのコマンドを呼ぶ。事象の持ち物から `event`（押す・離す・ドラッグ・ホイールの別）・`col`・`row`・`button`・`modifiers` と、窓の事象を表す `window`・`position`（本文の位置）・`start`（引き始め）を引数に解決して渡す。`window` と `position` が付いた呼び出しだけ、アプリが求めていなければ §8.3・§8.4 の表示側の振る舞い（ホイール・クリック・ドラッグ）を、ほかのコマンド（`terminal-send-key`・`mwheel-scroll`・`mouse-select-window`・`terminal-copy-mode`・`mouse-set-region`）を名前で呼んで行う（外の口は付けずに呼び、§8.2 のとおり送るだけ）。
+
+戻り値: 送ったら `true`、アプリがマウスを求めていない（またはその事象を求めていない）なら `false`（表示側の振る舞いをしたときも、アプリへ送っていなければ `false`）。`event` が読めなければ誤り「event が読めません: …」。
 
 ### 8.3 表示側の振る舞い — 必須
 
