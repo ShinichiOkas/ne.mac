@@ -71,7 +71,7 @@ nem は「ネイティブの Emacs 系エディタ」である。OS ごとにネ
 | [features.md](features.md) | 機能ごとの振る舞い: Dired・compile・grep・shell-command・マクロ・検索と置換・ヘルプ・customize ほか |
 | [platform.md](platform.md) | 固有（実装が決める）の一覧と、揃えること（必須） |
 | [conformance.md](conformance.md) | 揃っていることの確かめ方: 登録簿の突き合わせ（spec-diff）と振る舞いの台本 |
-| [conformance-ui.md](conformance-ui.md) | 画面・JS エンジンの適合の台本（見た目の読み出しの口は不要） |
+| [conformance-js-engine.md](conformance-js-engine.md) | 画面・JS エンジンの適合の台本（見た目の読み出しの口は不要） |
 | [generated/](generated/) | **機械出力**（実装の登録簿の出力）: コマンド・設定項目・モード・顔・フック・キー割り当ての表と registry.json |
 
 OS の差分は各実装の `docs/osdepend/<章>.md` にある。
@@ -153,4 +153,4 @@ OS の差分は各実装の `docs/osdepend/<章>.md` にある。
 | 2026-12-02 | 1 | 同梱の JS に `doctor.js`（`M-x doctor`。`nem.generate` で LLM とチャット）と `tetris.js`（`M-x tetris`）を足した（js-api.md §5・§7.8・§7.9。登録簿にコマンド 18・設定項目 2・モード 2 が増える）。コアを直さずに動く。台本 `30-doctor` を足した。**実装が追うこと**: 実装側に同じ名前の写しがあれば、同梱の JS を取り込み直すときに消す |
 | 2026-12-02 | 1 | パッケージを足した。① user package の置き場 `user-scripts-directory` と読み込みの順（既定値 → custom.json → built-in package → user package → init.js → コマンドラインのファイル。files-state.md §1.3）② `package-load-list`（custom.json だけが効く）③ パッケージのヘッダ（`Version`・`Package-Requires`・`Keywords`・`URL`・`Author`）と要求の判定・読まなかった物の知らせ ④ `nem.packages()`（`notes` つき）・`nem.features()`（12 の機能・全部 1.0）・`nem.specVersion`（`"0.1"`）（js-api.md §3.12） ⑤ 同梱の `packages.js` の `M-x list-packages`・コアの `describe-package`（`<f1> P`）⑥ 起動の引数 `-q`・`--no-init-file`（custom.json・user package・init.js を読まず、custom.json に書かない）。検証用に環境変数 `NEM_HOME`（状態の置き場）を足した。台本 `26-packages`（packages.md）。**実装が追うこと**: 台本 26-packages を通す |
 | 2026-12-02 | 1 | **版の言葉の突き合わせ**: この README の先頭にあった「仕様の版: 1」は**この文書の版**（変更の記録の版の列）で「文書の版」と呼び直した。**共通仕様の版**（大.小。`nem.specVersion` と `Package-Requires` の `nem`・実行ファイルの版の大.小）とは別物。先頭に共通仕様の版を足した。共通仕様の版はいま **`0.1`**（どの実装の `nem.specVersion` もこの値を返す） |
-| 2026-12-03 | 1 | **仕様を OS ニュートラルにした**: `docs/spec/` から OS 名・OS の API・実装のソースへの参照を除いた。platform.md は「固有（実装が決める）の一覧と、揃えること（必須）」に。OS の差分は各実装の `docs/osdepend/<章>.md`、実装メモは各実装の文書へ移した。節番号・見出し・必須／推奨／固有の区分・台本・`generated/` は変えない。新しい章 generate.md・packages.md・external-tools.md・conformance-ui.md・ad1-commands.md と `docs/design-principles.md` を目次に足した |
+| 2026-12-03 | 1 | **仕様を OS ニュートラルにした**: `docs/spec/` から OS 名・OS の API・実装のソースへの参照を除いた。platform.md は「固有（実装が決める）の一覧と、揃えること（必須）」に。OS の差分は各実装の `docs/osdepend/<章>.md`、実装メモは各実装の文書へ移した。節番号・見出し・必須／推奨／固有の区分・台本・`generated/` は変えない。新しい章 generate.md・packages.md・external-tools.md・conformance-js-engine.md・ad1-commands.md と `docs/design-principles.md` を目次に足した |

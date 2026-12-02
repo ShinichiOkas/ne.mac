@@ -560,6 +560,8 @@ if (nem.platform === "<OS を表す値>") nem.defineProjectType({name: "my-tool"
 
 ### 3.11 LLM を 1 回呼ぶ（`nem.generate`。2026-12-02 に足した・S-69）
 
+完全版（要求・応答の形・提供元ごとの変換・安全・台本）は [generate.md](generate.md)。ここは要約で、食い違えば generate.md が正。
+
 JS から LLM を **1 回**呼び、応答を値として返す。**ツールは実行しない**: 応答は「文章」と「モデルが呼びたいツールの一覧」までで、実行と往復のループは JS が `nem.call` で書く（AD-6 の ①「作り込むなら利用者が JS で」の口）。通信・鍵・提供元ごとの形は本体（AD-5）。JS は鍵を読めないまま、鍵を使った生成を頼める。
 
 #### `nem.generate(request: object): Promise<object>`
@@ -614,6 +616,8 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 ---
 
 ### 3.12 パッケージと版（2026-12-02 に足した・S-71〜S-76）
+
+完全版（用語・置き場・ヘッダ・機能の版・`-q`・`list-packages`）は [packages.md](packages.md)。ここは要約で、食い違えば packages.md が正。
 
 **用語**: 同梱の JS（`modes` の `*.js`）を **built-in package**、利用者が `user-scripts-directory`（既定 `<状態の置き場>/scripts`）に置く JS を **user package** と呼ぶ。名前は**ファイル名**（`.js` を除く）。読み込みの順と `-q` は files-state.md §1.3。
 
