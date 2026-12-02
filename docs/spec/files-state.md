@@ -189,6 +189,11 @@
 - 改行が `crlf` なら `LF` をすべて `CR LF` にしてから、文字コードで符号化する。表せない文字があれば**保存しない**で誤り: 「`cp932 で表せない文字があります（😀）。M-x set-buffer-file-coding-system で utf-8 にしてください`」（括弧の中は最初の表せない文字）。バッファの変更の印は残る。
 - `utf-8` で `bom = true` なら先頭に `EF BB BF` を付ける。
 - 書き方は一時ファイルに書いて置き換える（atomic）。成功したら変更の印を外し、エコー領域に「`Wrote <絶対パス>`」、それから `after-save-hook` を走らせる。
+- **保存の前の確認（必須。2026-12-03。追跡表 S-37。GNU Emacs の `basic-save-buffer`・`write-file`）**:
+  - `save-buffer` は、変更があり、**開いた・保存した後でファイルが外で書き換わっている**（ファイルの最終更新時刻が、開いた・保存したときに覚えた時刻と違う。ファイルが無くなっているときは確かめない）とき、書く前に `yes-or-no-p`「`<ファイル名（ディレクトリを除く）> has changed since visited or saved.  Save anyway? `」と聞く（`(yes or no) ` が付く）。`no` ならエコー「`Save not confirmed`」で書かない。**対話でない呼び出し**（JS の `nem.call`・外の口・台本の `call`）は問えないので、誤り「`<ファイル名> has changed since visited or saved; save not confirmed`」にして書かない。
+  - **対話の `write-file`**（`C-x C-w`・`M-x write-file`）と、ファイルの無いバッファの保存先の問い（「`File to save in: `」）は、指したファイルが**すでに在れば**書く前に `y-or-n-p`「`File `<絶対パス>' exists; overwrite? `」と聞く（`(y or n) ` が付く。いま訪れているファイルと同じでも聞く）。`n` ならエコー「`Canceled`」で、名前・ファイル・モードを変えない。対話でない `write-file` は聞かない（Emacs は `confirm` を対話の呼び出しでだけ真にする）。
+  - これらの問いの間は、入力ソースを英字にする（keys §7.2）。
+  - 訪れているバッファを**最初に変更するとき**の確認（Emacs の `ask-user-about-supersession-threat`）は未実装（第 2 段）。
 - `save-buffer` は変更が無ければ書かずに「`(No changes need to be saved)`」。ファイルの無いバッファは対話なら保存先を尋ね（「`File to save in: `」）、構造化の呼び出しでは引数 `path` が要る（無ければ誤り「`Buffer has no file（path を与える）`」）。`path` を与えるとそのファイルにし、バッファ名をファイル名に変え（重なれば `名前<2>`）、モードをファイル名から決め直す。
 - `write-file`（引数 `path`）は常にそのファイルへ保存し、以後そのファイルのバッファにする。
 - **バックアップファイル（名前の末尾に印を付けた複製）は作らない**。自動保存（名前を `#` で囲んだファイル）も作らない（docs/survival.md: Dired のバックアップの印は保留「バックアップファイルを作らない」）。
