@@ -208,4 +208,65 @@
     "S-SPC": "isearch-printing-char",
     "TAB": "isearch-printing-char"
   }});
+
+  // query-replace（質問の途中だけ効くキー状態のキーマップ。ad1-commands §7.1。Emacs の query-replace-map の答えを、nem はコマンドにして割り当てる）。
+  // 割り当ての無いキーは質問を終えて、そのキーを普通に処理する（Emacs の replace.el の mode-exited）。
+  nem.defineKeymap("query-replace", {keys: {
+    "!": "query-replace-automatic",
+    ",": "query-replace-act-and-show",
+    ".": "query-replace-act-and-exit",
+    "<f1>": "query-replace-help",
+    "?": "query-replace-help",
+    "C-]": "query-replace-quit",
+    "C-g": "query-replace-quit",
+    "C-h": "query-replace-help",
+    "C-m": "query-replace-exit",
+    "DEL": "query-replace-skip",
+    "N": "query-replace-skip",
+    "RET": "query-replace-exit",
+    "SPC": "query-replace-act",
+    "Y": "query-replace-act",
+    "^": "query-replace-backup",
+    "n": "query-replace-skip",
+    "q": "query-replace-exit",
+    "y": "query-replace-act"
+  }});
+
+  // y-or-n-p（1 打で答える質問の途中だけ。ad1-commands §7.2。割り当ての無いキーは y-or-n-p-insert-other＝「Please answer y or n.」）
+  nem.defineKeymap("y-or-n-p", {keys: {
+    "C-g": "keyboard-quit",
+    "DEL": "y-or-n-p-insert-n",
+    "SPC": "y-or-n-p-insert-y",
+    "n": "y-or-n-p-insert-n",
+    "y": "y-or-n-p-insert-y"
+  }});
+
+  // universal-argument（前置引数の入力の途中だけ。ad1-commands §5.1。Emacs の universal-argument-map）。割り当ての無いキーは状態を終えて、
+  // そのキーを前置引数つきで普通に処理する。- は前置引数がまだ整数でないときだけ（C-u 3 - は普通の -。simple.el の :filter）
+  nem.defineKeymap("universal-argument", {keys: {
+    "0": "digit-argument",
+    "1": "digit-argument",
+    "2": "digit-argument",
+    "3": "digit-argument",
+    "4": "digit-argument",
+    "5": "digit-argument",
+    "6": "digit-argument",
+    "7": "digit-argument",
+    "8": "digit-argument",
+    "9": "digit-argument",
+    "C-u": "universal-argument-more"
+  }});
+  nem.bindKey("-", "negative-argument", {keymap: "universal-argument", when: "prefix-not-integer"});
+
+  // kmacro-repeat（C-x e の直後だけ。ad1-commands §5.1。Emacs の kmacro-call-macro の set-transient-map）。ほかのキーは普通に処理する
+  nem.defineKeymap("kmacro-repeat", {keys: {
+    "e": "call-last-kbd-macro"
+  }});
+
+  // minibuffer-completion（空白で補完する問い＝コマンド名・設定項目の名前のミニバッファ。ad1-commands §5.1。Emacs の minibuffer-local-completion-map）。
+  // 親の minibuffer を引き、SPC と ? だけ足す。ミニバッファを開いたコマンドの要求が選ぶキーマップ（状態ではない）
+  nem.defineKeymap("minibuffer-completion", {parent: "minibuffer", keys: {
+    "?": "minibuffer-completion-help",
+    "SPC": "minibuffer-complete-word"
+  }});
 })();
