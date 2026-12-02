@@ -610,6 +610,11 @@ Param {
   - Survival Card（`<f1> t`）の表だけは参照の表なので、この検めをせず、メジャーモードの連なり → 全体の最初の 1 つ（とミニバッファのキー）を出す（features.md §16）。
   - 例: `forward-char` → `<right>`、`undo` → `C-/`、`set-mark-command` → `C-@`。`C-s` を取るマイナーモードが入っていれば `isearch-forward` は null。ミニバッファの外では `exit-minibuffer` は null、中では `C-j`。
 
+### 11.6 パッケージ（list-packages・describe-package）と起動の引数 `-q`（2026-12-02・S-71〜S-76）
+
+- `list-packages`（同梱の packages.js）・`describe-package {name}`（コア。`<f1> P`）・`package-menu-mode`。振る舞いと文言は js-api.md §3.12・§7.10。`describe-package` の誤り `describe-package: 知らないパッケージ: <名前>`（**必須**）。`describe-package` の外の口の許可は既定（write。nem.win と同じ）。
+- 起動の引数 **`-q`・`--no-init-file`**（共通仕様の起動の引数。Emacs と同じ名前）: custom.json・user package・init.js を読まずに起動し、custom.json に書かない（files-state.md §1.3）。コマンドラインの渡し方は固有（nem.mac は起動用のコマンド `nem -q`・`open -n -a nem.app --args -q`）。`-Q` は作らない（nem には site-start も起動の画面も無いので `-q` と同じになる）。
+
 ---
 
 ## 12. 気になる点（ソースで見つけたもの）

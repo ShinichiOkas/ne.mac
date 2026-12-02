@@ -133,7 +133,7 @@ nem.defineCommand("js-async-boom", async function () { throw new Error("async ba
 
 （根拠: Scripting.swift、Value.swift、Editor.swift `point`、Buffer.swift）
 
-- 関数は **39 個**（§3.1〜§3.9・§3.11）と、値のプロパティ **`platform` が 1 つ**（§3.10。2026-11-29 に足した）。ここに無い名前は無い。版の番号などのほかの値のプロパティは無い（API の版は**未実装**・AD-5 界面 12）。
+- 関数は **41 個**（§3.1〜§3.9・§3.11・§3.12）と、値のプロパティ **`platform`**（§3.10。2026-11-29 に足した）・**`specVersion`**（§3.12。2026-12-02 に足した）の 2 つ。ここに無い名前は無い。API の版は機能ごとの版（`nem.features()`・§3.12）で表す。
 - **位置の単位（必須）**: `nem.point()`・`nem.gotoChar(n)`・`nem.lineStart(n)`、およびコマンドの `start`/`end`/`pos` などの位置は、**バッファの先頭からの文字の数（0 始まり）**。ここでの「文字」は Swift の `Character`＝**拡張書記素クラスタ**（`é`〈e＋結合アクセント〉も 👨‍👩‍👧 も 1 文字）。UTF-16 の単位**ではない**。
   - JS の文字列の添字・`.length` は UTF-16 の単位なので、書記素クラスタが 2 単位以上になる文字（サロゲート対・結合文字・絵文字の連結）を含む行では、`nem.point() - nem.lineStart(l)` と `nem.lineText(l).length` が食い違う。nem.win も書記素クラスタで数える（Windows の UTF-16 に寄せない）。ASCII と BMP の普通の文字（日本語の大半）では両者は一致する。
   - **必須**: JS の文字列の長さを位置に足す・位置と比べるときは `nem.charCount(text)`（§3.1）で数える。同梱の `markdown.js` はそうしている（2026-11-29 に直した）。
@@ -626,7 +626,62 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 
 ---
 
-## 4. 関数の一覧（39 個と `platform`）
+### 3.12 パッケージと版（2026-12-02 に足した・S-71〜S-76）
+
+（根拠: NemCore/Packages.swift（ヘッダの解析・要求の判定・package-load-list・機能の版）・Scripting.swift `loadStartup`・`loadPackage`、同梱の packages.js、台本 26-packages、selftest の packagesTests。nem.win の W-36・docs/proposal-packages.md が出どころ。**実装は提案から変わった所がある**ので、ここは nem.win の実装〈src/core/Packages.cpp〉に合わせた）
+
+**用語**: 同梱の JS（`modes` の `*.js`）を **built-in package**、利用者が `user-scripts-directory`（既定 `~/.nem/scripts`）に置く JS を **user package** と呼ぶ。名前は**ファイル名**（`.js` を除く）。読み込みの順と `-q` は files-state.md §1.3。
+
+#### パッケージのヘッダ（必須）
+ファイル先頭の連続する `//` の行（BOM は外す。`//` で始まらない最初の行・空行で終わる）。
+
+```js
+// doctor --- LLM とチャットする
+// Author: Claude Code
+// Version: 1.0
+// Package-Requires: nem 0.1, generate 1
+// Keywords: ai, chat
+// URL: https://example.invalid/doctor
+```
+
+- 1 行目 `// <名前> --- <説明>`（名前は飾り。ファイル名と違えば注記）。`// Key: value`（`//` と鍵の間は空白 1 つ・鍵の大小は問わない）。知っている鍵は `Version`・`Package-Requires`・`Keywords`・`URL`・`Author`・`Maintainer`（Author が無いとき）。`//` の後に空白 3 つ以上の行は直前の鍵の続き（空白 1 つでつなぐ）。同じ鍵は最初の物。知らない鍵は無視。ヘッダの無い JS も有効（版は無し・要求は無し・確かめない）。
+- `Version` は数字と `.` だけ。違えば版は `null` で読み、注記 `Version の形が読めない（版は不明として読む）: <先頭 40 字>`。
+- `Package-Requires` は `名前 版, 名前 版`（カンマ区切り）。形が違えば**読まない**（`skipped`・理由 `Package-Requires の形が読めない: <先頭 40 字>`）。
+- **要求の判定**（評価の前に。全部満たすときだけ読む）: `nem` は共通仕様の版が**以上**。機能名は**大版が同じで小版が以上**（版の欠けた桁は 0）。満たさない理由（`／` でつなぐ。文言は**必須**）: `generate 1.2 が要る・この nem は 1.0`・`generate 2 が要る・この nem は 1.0（大版が違う）`・`nem 0.2 が要る・この nem は 0.1`・`nosuch 1 が要る・この nem には無い`（他のパッケージの名前も「無い」。パッケージ同士の依存は v1 に無い）。
+
+#### `nem.packages(): object[]`
+起動時に読んだ（読もうとした）パッケージの記録。並びは読んだ順（built-in → user、それぞれ名前の順）。呼ぶたびに今の記録の写し。`load-file` は記録を変えない。行の鍵（この順。**必須**）: `name`・`file`（絶対パス・`/` 区切り）・`origin`（`"built-in"`・`"user"`）・`version`（string \| null）・`description`（string \| null）・`requires`（`[{name, version}]`。版は書かれたまま）・`keywords`（string[]）・`url`・`author`（string \| null）・`status`（`"loaded"`・`"skipped"`〈要求を満たさず読まなかった〉・`"error"`〈評価が誤り〉・`"disabled"`〈`-q`・`package-load-list`〉）・`reason`（string \| null）・`notes`（string[]。ヘッダの注記。nem.win が足した鍵）。
+
+#### `nem.features(): object`
+本体の機能の版 `{機能名: "大.小"}`（呼ぶたびに新しいオブジェクト）。いまは全部 `"1.0"`（**必須**。両版で同じ鍵と版）:
+
+| 機能 | 含む API（節） |
+|---|---|
+| `buffer` | 3.1 |
+| `command` | 3.2 |
+| `option` | 3.3 |
+| `mode` | 3.4 |
+| `hook` | 3.5 |
+| `face` | 3.6 |
+| `project` | 3.7 |
+| `timer` | 3.8 |
+| `ai-preset` | 3.9 |
+| `platform` | 3.10 |
+| `generate` | 3.11 |
+| `package` | 3.12 |
+
+- 小版を上げるのは互換を保つ追加（関数・省略できる鍵・戻り値の鍵・列挙の値を足す）、大版を上げるのは互換を壊す変更（名前・型・意味・戻り値の形を変える・関数を消す・誤りにならなかった呼び方を誤りにする）。上げたら小版は 0。
+
+#### `nem.specVersion: string`
+共通仕様の版（大.小）。**いまは `"0.1"`**（nem.win が返す値と同じ。nem.mac は Info.plist の版 0.1.x の大版.小版。README の「仕様の版: 1」は文書の版で、別物）。値のプロパティで書き換えられない（代入しても変わらない・例外にもならない）。
+
+#### 同梱の `packages.js`（§7.10）と `describe-package`
+- `M-x list-packages`（`*Packages*`・`package-menu-mode`）と、`M-x describe-package {name}`（`<f1> P`。nem は C-h が DEL）。名前の確認・補完つきの問い・誤り `describe-package: 知らないパッケージ: <名前>` はコア、表示は JS の `package-describe`（JS のコマンドは引数 `name` を受けられないため。nem.win と同じ分け方）。
+- 書き手への注意: user package は `init.js` と同じ信頼の水準（サンドボックスなし）。他人・AI が書いた JS を `scripts` に置く前に中身を読む。
+
+---
+
+## 4. 関数の一覧（41 個と `platform`・`specVersion`）
 
 | 関数 | 戻り値 | 誤りの出し方 | 節 |
 |---|---|---|---|
@@ -670,8 +725,11 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 | `platform`（値） | string | – | 3.10 |
 | `generate(request)` | Promise | 棄却 | 3.11 |
 | `cancelGenerate(tag)` | number | 例外 | 3.11 |
+| `packages()` | object[] | なし | 3.12 |
+| `features()` | object | なし | 3.12 |
+| `specVersion`（値） | string | – | 3.12 |
 
-まだ無いもの（**未実装**。拡張はこれらに頼れない）: 補完の表（`completingRead`・界面 7）、モードライン・メニューの差し込み（界面 10）、ES modules（界面 11）、API の版・時間の上限（界面 12）、引数を宣言する `defineCommand`（界面 6）、ミニバッファで文字列を尋ねる関数、プロセスの口（JS からは `nem.call("shell-command", …)` を使う）。
+まだ無いもの（**未実装**。拡張はこれらに頼れない）: 補完の表（`completingRead`・界面 7）、モードライン・メニューの差し込み（界面 10）、ES modules（界面 11）、時間の上限（界面 12。API の版は §3.12 の機能の版）、引数を宣言する `defineCommand`（界面 6）、ミニバッファで文字列を尋ねる関数、プロセスの口（JS からは `nem.call("shell-command", …)` を使う）。
 
 ---
 
@@ -685,10 +743,12 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 2. コアの設定項目の既定値
 3. `~/.nem/custom.json`（customize が書く。宣言前の項目の値も保持・§3.3）
 4. **同梱の JS**: 同梱の `modes` ディレクトリの `*.js` を**ファイル名の順**（バイトの順）に 1 つずつ評価する。いまは
-   `ai-presets.js` → `c-family.js` → `doctor.js` → `grep.js` → `markdown.js` → `project-types.js` → `survival-card.js` → `tetris.js`
+   `ai-presets.js` → `c-family.js` → `doctor.js` → `grep.js` → `markdown.js` → `packages.js` → `project-types.js` → `survival-card.js` → `tetris.js`
    - 1 つのファイルの誤りで後のファイルを止めない。誤りは `init.js` の後でまとめてエコーに出す（§2.2）。
-5. **`~/.nem/init.js`**（利用者の手書き。無ければ何もしない）。同梱の定義の後なので、同じ名前のモード・コマンド・組・種類・キーを上書きできる。
-6. その後で外からの口（ソケット）を開き、コマンドラインのファイルを開く（init.js の `find-file-hook` が効く）。
+   - どの JS もヘッダの要求を評価の前に確かめ、読んだ結果を記録する（§3.12）。
+5. **user package**（2026-12-02）: `user-scripts-directory`（既定 `~/.nem/scripts`）の直下の `*.js` を名前の順。`package-load-list` で選ぶ（files-state.md §1.3）。`-q` では読まない。
+6. **`~/.nem/init.js`**（利用者の手書き。無ければ何もしない）。同梱の定義の後なので、同じ名前のモード・コマンド・組・種類・キーを上書きできる。
+7. その後で外からの口（ソケット）を開き、コマンドラインのファイルを開く（init.js の `find-file-hook` が効く）。
 
 - **同梱のファイルの置き場所（固有）**: nem.mac は `nem.app/Contents/Resources/modes/`（無ければソースの `Resources/modes/`）。nem.win はインストール先の `resources\modes\` など（推奨: 実行ファイルの隣の `modes\`）。中身のファイルは nem.mac と**同じファイル**を置く。
 - **`init.js` の場所（固有）**: nem.mac は `~/.nem/init.js`。nem.win は `%USERPROFILE%\.nem\init.js`（推奨。`~/.nem` の構成はファイルの章と揃える）。
@@ -785,6 +845,10 @@ nem.win は**ここにあるファイルを書き換えずに読み込める**�
 - `M-x doctor`: LLM とチャットするバッファ `*doctor*`（メジャーモード `doctor-mode`・親 `text-mode`）。返事は `nem.generate`（§3.11）で取る。キー: `RET` 送信（`doctor-send`）・`C-j` 改行・`C-c C-c` 取り消し（`nem.cancelGenerate`）・`C-c C-k` 新しい会話・`C-c C-q` 閉じる。ほかに `doctor-new`。
 - 設定項目 `doctor-system`（string。LLM への指示）・`doctor-max-history`（integer・既定 40）。顔 `doctor-prompt`・`doctor-bot`・`doctor-notice`・`doctor-header` は `M-x doctor` のときに作る。
 - 画面の文言は台本 `conformance/30-doctor.json` が見る（nem.win の tests/doctor と同じ中身）。
+
+### 7.10 `packages.js`（2026-12-02・S-74。nem.win が書いた・最初のヘッダの実例）
+- `// Package-Requires: nem 0.1, package 1`。`M-x list-packages`: `*Packages*`（`package-menu-mode`・親 `special-mode`・読み取り専用）。先頭の行 `nem <版>（共通仕様 <大.小>）  built-in <n>・user <m>`（版は `version` コマンドの答えから。無ければ `nem`）、列の順は 名前・版（無ければ `-`）・状態・由来・説明（読んでいない物は `※ 理由` を足す）。キー: `RET`・`?` その行を説明・`g` 読み直し・`q` 閉じる（`quit-window`）・`i`・`d`・`x`・`U` は予約（`未実装: <名前>`）。
+- `package-describe`（`describe-package` の表示）: `*Help*` に `パッケージ <名前>（<由来>・<状態>）`・版・説明・ファイル・状態・理由・要求（満たすかを `✓`・`✗`）・Keywords・URL・Author・注記。同名（built-in と user）は両方。`<f1> P` を `describe-package` に割り当てる。
 
 ### 7.9 `tetris.js`（2026-12-02・S-68。nem.win の `M-x ai`〈ollama の gemma4〉が書いた）
 - `M-x tetris`: `*Tetris*`（メジャーモード `tetris-mode`・親 `special-mode`）。キー: `<left>`・`<right>` 動かす・`<up>` 回す・`<down>` 下げる・`SPC` 落とす・`n` 新しく・`p` 止める・`q` 終えて前のバッファへ。`nem.setTimeout` で落ちる。顔 `tetris-I` など 7 つ（`M-x tetris` のときに作る）。
