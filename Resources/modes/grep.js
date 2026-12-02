@@ -22,7 +22,7 @@
 // grep-command を出力の形の違う道具に替えたら、この設定も合わせて変える
 (function () {
   // 既定の読み方は分ける前と同じ（中身は compile の既定と同じ文字列。別の設定なので、片方を変えても他方は変わらない）
-  const resultLine = "^(?:\\s*-->\\s*)?([^\\s:][^:\\n]*?):(\\d+)(?::(\\d+))?(?::|\\s|$)";
+  const resultLine = "^(?:\\s*-->\\s*)?((?:[A-Za-z]:)?[^\\s:][^:\\n]*?)[:(](\\d+)(?:[:,](\\d+))?\\)?(?::|\\s|$)";
   nem.defineOption({
     name: "grep-result-regexp", type: "string", group: "grep", default: resultLine,
     doc: "*grep* で結果の行を見分ける正規表現（ICU）。組 1 ファイル・2 行・3 桁（任意）",
@@ -30,7 +30,7 @@
   nem.setModeSyntax("grep-mode", {
     numbers: false,
     patterns: [
-      {match: "^([^\\s:][^:\\n]*?):(\\d+):", faces: {1: "error-location", 2: "number"}},
+      {match: "^((?:[A-Za-z]:)?[^\\s:][^:\\n]*?):(\\d+):", faces: {1: "error-location", 2: "number"}},
       {match: "^Grep (started|finished).*", face: "comment"},
     ],
   });

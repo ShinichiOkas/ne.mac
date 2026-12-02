@@ -28,9 +28,9 @@
 
 // M-x compile の出力の読み方（AD-5: 出力の読み方は JS。飛ぶ処理と色付けの本体はコア）。
 (function () {
-  // エラーの行（ファイル:行:桁: …）。ほとんどのコンパイラ（swiftc・clang・gcc・rustc の --> ・tsc・go）に共通。
+  // エラーの行（ファイル:行:桁: …）。ほとんどのコンパイラ（swiftc・clang・gcc・rustc の --> ・tsc・go）に共通。C:\ のボリューム名と MSVC の a.c(12,5): も読む。
   // 組 1 がファイル、2 が行、3 が桁（無くてよい）。M-x next-error・*compilation* の RET が使う
-  const errorLine = "^(?:\\s*-->\\s*)?([^\\s:][^:\\n]*?):(\\d+)(?::(\\d+))?(?::|\\s|$)";
+  const errorLine = "^(?:\\s*-->\\s*)?((?:[A-Za-z]:)?[^\\s:][^:\\n]*?)[:(](\\d+)(?:[:,](\\d+))?\\)?(?::|\\s|$)";
   nem.defineOption({
     name: "compilation-error-regexp", type: "string", group: "compile", default: errorLine,
     doc: "*compilation* でエラーの場所の行を見分ける正規表現（ICU）。組 1 ファイル・2 行・3 桁（任意）",
