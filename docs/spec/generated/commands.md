@@ -1,6 +1,6 @@
 <!-- 生成物: 各実装の登録簿を出す道具で作る。手で直さない -->
 
-# コマンドの登録簿（293 個）
+# コマンドの登録簿（329 個）
 
 列の意味は docs/spec/commands.md。remote: read＝既定で外から呼べる／write＝remote-allow-write のときだけ／never＝外からは呼べない。rec＝キーボードマクロに記録する。int＝対話で引数を集める。
 
@@ -121,19 +121,51 @@
 | `help-for-help` | `<f1> <f1>` `<f1> ?` `<help>` |  | `null`  | write |  |  | ヘルプのキーの一覧（<f1> <f1>） |
 | `help-mode` |  |  | `null`  | write | ✓ |  | Help モードにする。*Help*・*Apropos* など |
 | `help-with-tutorial` | `<f1> t` |  | `null`  | write |  |  | nem の基本の操作の一覧（Survival Card と同じ粒度・<f1> t。本格的なチュートリアルは後で） |
+| `highlight-lines-matching-regexp` | `M-s h l` | **regexp:string**<br>face:string=null | `string`  | write | ✓ |  | 正規表現に合う行を丸ごと顔（既定 hi-yellow）で強調したままにする（バッファごと。unhighlight-regexp で外す）。戻り値は正規表現 |
+| `highlight-regexp` | `M-s h r` | **regexp:string**<br>face:string=null | `string`  | write | ✓ |  | 正規表現に合う所を顔（既定 hi-yellow）で強調したままにする（バッファごと。unhighlight-regexp で外す）。戻り値は正規表現 |
 | `indent-for-tab-command` | `C-i` `TAB` |  | `null`  | write | ✓ |  | モードの規則で行を字下げする（モードに字下げが無ければタブを挿入する） |
 | `insert` |  | **text**:string | `integer` 挿入した後の位置 | write | ✓ | ✓ | ポイントに text を挿入し、ポイントをその後ろへ |
 | `insert-register` | `C-x r g` `C-x r i` | **register**:string | `null`  | write | ✓ | ✓ | レジスタの文字列をポイントに入れる（C-x r i） |
 | `isearch-abort` | `C-g (isearch)` |  | `null`  | write |  |  | 検索中だけ。失敗している部分があれば成功するところまで検索語を削る。成功していれば始めた位置に戻って検索をやめる（Quit。記録しない）（isearch-mode-map の C-g） |
 | `isearch-backward` | `C-r` |  | `null`  | write |  |  | インクリメンタル検索（後方）。記録では search-backward になる |
 | `isearch-backward-regexp` | `C-M-r` |  | `null`  | write |  |  | 正規表現のインクリメンタル検索（後方・C-M-r）。記録では re-search-backward になる |
+| `isearch-beginning-of-buffer` | `M-s M-< (isearch)` | count:integer=`1` | `null`  | write |  |  | 検索中だけ。バッファの先頭から count 個目の一致へ移る（向きは変えない。負は isearch-end-of-buffer）（isearch-mode-map の M-s M-<） |
+| `isearch-cancel` | `M-ESC ESC (isearch)` |  | `null`  | write |  |  | 検索中だけ。検索をやめて、始めた位置に戻る（成功・失敗にかかわらず。Quit。記録しない）（isearch-mode-map の ESC ESC ESC） |
+| `isearch-del-char` | `C-M-d (isearch)` | count:integer=`1` | `null`  | write |  |  | 検索中だけ。検索語の最後の count 文字だけを消して、いまの一致の頭から探し直す（isearch-delete-char と違い、ほかの操作は取り消さない）（isearch-mode-map の C-M-d） |
 | `isearch-delete-char` | `DEL (isearch)` |  | `null`  | write |  |  | 検索中だけ。検索語の最後の 1 文字（C-w で足した分は 1 まとまり）を消して、始めた位置から探し直す（isearch-mode-map の DEL） |
+| `isearch-describe-bindings` | `<f1> b (isearch)` `<help> b (isearch)` `C-h b (isearch)` |  | `null`  | write |  |  | isearch のキーの割り当ての一覧を *Help* に出す（isearch-help-map の b） |
+| `isearch-describe-key` | `<f1> k (isearch)` `<help> k (isearch)` `C-h k (isearch)` |  | `null`  | write |  |  | 次に打つキー（isearch のキーマップで引く）の説明を *Help* に出す（isearch-help-map の k） |
+| `isearch-describe-mode` | `<f1> m (isearch)` `<help> m (isearch)` `C-h m (isearch)` |  | `null`  | write |  |  | isearch の説明（isearch-forward のコマンドの説明）を *Help* に出す（isearch-help-map の m） |
+| `isearch-edit-string` | `M-e (isearch)` `M-s e (isearch)` |  | `null`  | write |  |  | 検索中だけ。検索語をミニバッファで編集する。RET で、編集した語で検索を続ける（C-g は Quit）（isearch-mode-map の M-e・M-s e） |
+| `isearch-end-of-buffer` | `M-s M-> (isearch)` | count:integer=`1` | `null`  | write |  |  | 検索中だけ。バッファの末尾から数えて count 個目の一致へ移る（向きは変えない。負は isearch-beginning-of-buffer）（isearch-mode-map の M-s M->） |
 | `isearch-exit` | `C-m (isearch)` `RET (isearch)` |  | `null`  | write |  |  | 検索中だけ。検索を終える（ポイントは動かさない。マークを置き、結果を search-forward などの形で記録する）（isearch-mode-map の RET） |
 | `isearch-forward` | `C-s` |  | `null`  | write |  |  | インクリメンタル検索（前方）。記録では search-forward になる |
 | `isearch-forward-regexp` | `C-M-s` |  | `null`  | write |  |  | 正規表現のインクリメンタル検索（前方・C-M-s）。記録では re-search-forward になる |
+| `isearch-help-for-help` | `<f1> <f1> (isearch)` `<f1> <help> (isearch)` `<f1> ? (isearch)` `<f1> C-h (isearch)` `<help> <f1> (isearch)` `<help> <help> (isearch)` `<help> ? (isearch)` `<help> C-h (isearch)` `C-h <f1> (isearch)` `C-h <help> (isearch)` `C-h ? (isearch)` `C-h C-h (isearch)` |  | `null`  | write |  |  | isearch のヘルプの一覧を出し、次の 1 打（b・k・m・?・q）を読む。検索は続く（isearch-mode-map の C-h・<f1>・<help>） |
+| `isearch-highlight-lines-matching-regexp` | `M-s h l (isearch)` |  | `null`  | write |  |  | 検索中だけ。検索を終え、検索語に合う行を顔（既定 hi-yellow。尋ねる）で強調したままにする（highlight-lines-matching-regexp。isearch-mode-map の M-s h l） |
+| `isearch-highlight-regexp` | `M-s h r (isearch)` |  | `null`  | write |  |  | 検索中だけ。検索を終え、検索語に合う所を顔（既定 hi-yellow。尋ねる）で強調したままにする（highlight-regexp。isearch-mode-map の M-s h r） |
+| `isearch-occur` | `M-s o (isearch)` |  | `null`  | write |  |  | 検索中だけ。検索を終え、検索語に合う行の一覧を *Occur* に出す（occur。isearch-mode-map の M-s o） |
 | `isearch-printing-char` | `C-i (isearch)` `C-j (isearch)` `S-SPC (isearch)` `TAB (isearch)` | text:string=null<br>count:integer=`1` | `null`  | write |  |  | 検索中だけ。文字を検索語の末尾に足し、いまの一致の頭から探し直す。文字キー・SPC・S-SPC・C-j（改行）・TAB（タブ）・IME の確定列が呼ぶ（text 省略で呼んだキーの文字） |
+| `isearch-query-replace` | `M-% (isearch)` |  | `null`  | write |  |  | 検索中だけ。検索を終え、検索語を from にして query-replace を始める（ポイントは一致の頭へ。to を尋ねる）（isearch-mode-map の M-%） |
+| `isearch-query-replace-regexp` | `C-M-% (isearch)` |  | `null`  | write |  |  | 検索中だけ。検索を終え、検索語を正規表現の from にして query-replace-regexp を始める（isearch-mode-map の C-M-%） |
+| `isearch-quote-char` | `C-q (isearch)` | count:integer=`1` | `null`  | write |  |  | 検索中だけ。次の 1 打を字としてそのまま検索語に足す（C-q C-j は改行。8 進数 3 桁までの字コードも読む）。count 回（isearch-mode-map の C-q） |
 | `isearch-repeat-backward` | `C-M-r (isearch)` `C-r (isearch)` | count:integer=`1` | `null`  | write |  |  | 検索中だけ。前の一致へ戻る（向きを替えたときは同じ一致から逆向き）。count 回、負は逆向き（isearch-mode-map の C-r・C-M-r） |
 | `isearch-repeat-forward` | `C-M-s (isearch)` `C-s (isearch)` | count:integer=`1` | `null`  | write |  |  | 検索中だけ。次の一致へ進む（向きを替えたときは同じ一致から逆向き）。検索語が空なら前回の語。失敗した後にもう一度で先頭から回り込む。count 回、負は逆向き（isearch-mode-map の C-s・C-M-s） |
+| `isearch-ring-advance` | `M-n (isearch)` |  | `null`  | write |  |  | 検索中だけ。検索の履歴の次の語にして、ミニバッファで編集する（RET で検索を続ける）（isearch-mode-map の M-n） |
+| `isearch-ring-retreat` | `M-p (isearch)` |  | `null`  | write |  |  | 検索中だけ。検索の履歴の前の語にして、ミニバッファで編集する（RET で検索を続ける）（isearch-mode-map の M-p） |
+| `isearch-toggle-case-fold` | `M-c (isearch)` `M-s c (isearch)` |  | `null`  | write |  |  | 検索の大小の区別を切り替える（検索語から決める既定 → 区別する・しないを強制）。検索中でなければ検索を始める（isearch-mode-map の M-c・M-s c） |
+| `isearch-toggle-char-fold` | `M-s ' (isearch)` |  | `null`  | write |  |  | 文字の折り畳みの検索（e が é・è にも、' が ’ にも一致）を切り替える。正規表現の検索は切れる。検索中でなければ検索を始める（isearch-mode-map の M-s '） |
+| `isearch-toggle-invisible` | `M-s i (isearch)` |  | `null`  | write |  |  | 見えない文字も検索するかを切り替える（nem に見えない文字の属性は無いので、結果は変わらない）。検索中でなければ検索を始める（isearch-mode-map の M-s i） |
+| `isearch-toggle-lax-whitespace` | `M-s SPC (isearch)` |  | `null`  | write |  |  | 空白をゆるく照合する（検索語の空白の連なりが、空白・タブ・改行の連なりに一致）かを切り替える。検索中でなければ検索を始める（isearch-mode-map の M-s SPC） |
+| `isearch-toggle-regexp` | `M-r (isearch)` `M-s r (isearch)` |  | `null`  | write |  |  | 正規表現の検索と文字列の検索を切り替える。検索中でなければ検索を始める（isearch-mode-map の M-r・M-s r） |
+| `isearch-toggle-symbol` | `M-s _ (isearch)` |  | `null`  | write |  |  | 記号の検索（前後が語の字でない一致だけ）を切り替える。正規表現の検索は切れる。検索中でなければ検索を始める（isearch-mode-map の M-s _） |
+| `isearch-toggle-word` | `M-s w (isearch)` |  | `null`  | write |  |  | 語の検索（語の並びを、間の非語を無視して語の境目で探す）を切り替える。正規表現の検索は切れる。検索中でなければ検索を始める（isearch-mode-map の M-s w） |
+| `isearch-yank-char` | `C-M-y (isearch)` | count:integer=`1` | `null`  | write |  |  | 検索中だけ。ポイントの文字を検索語へ足す。count 文字（isearch-mode-map の C-M-y） |
+| `isearch-yank-kill` | `C-y (isearch)` |  | `null`  | write |  |  | 検索語の末尾に、キルリングの先頭（直近に切り取った・コピーした文字列）を足す。検索中でなければ、文字列の前向きの検索を始める（isearch-mode-map の C-y） |
+| `isearch-yank-line` | `M-s C-e (isearch)` | count:integer=`1` | `null`  | write |  |  | 検索中だけ。ポイントから行末までを検索語へ足す（行末にいれば次の行の末尾まで）。count 行分（isearch-mode-map の M-s C-e） |
+| `isearch-yank-pop-only` | `M-y (isearch)` |  | `null`  | write |  |  | 検索中だけ。直前に isearch-yank-kill で足した文字列を取り消し、ひとつ前に切り取った文字列を足す。直前がそうでなければ isearch-yank-kill と同じ（isearch-mode-map の M-y） |
+| `isearch-yank-symbol-or-char` | `C-M-w (isearch)` | count:integer=`1` | `null`  | write |  |  | 検索中だけ。ポイントの記号（語と同じ範囲。nem の語の定義は _ を含む）か 1 文字を検索語へ足す。count 個分（isearch-mode-map の C-M-w） |
+| `isearch-yank-until-char` | `C-M-z (isearch)` | char:string=null<br>count:integer=`1` | `null`  | write |  |  | 検索中だけ。ポイントから、次の char（count 個目）の手前までを検索語へ足す。char を省くと次の 1 打を読む（isearch-mode-map の C-M-z） |
 | `isearch-yank-word-or-char` | `C-w (isearch)` | count:integer=`1` | `null`  | write |  |  | 検索中だけ。ポイントの語（語でなければ 1 文字）を検索語の末尾に足す。count 個分（isearch-mode-map の C-w。Emacs の isearch-yank-word-or-char と同じ） |
 | `java-mode` |  |  | `null`  | write | ✓ |  | Java モードにする。Java の編集。 |
 | `js-mode` |  |  | `null`  | write | ✓ |  | JavaScript モードにする。JavaScript・TypeScript の編集。 |
@@ -192,6 +224,9 @@
 | `next-error` | `C-x `` `M-g M-n` `M-g n` | count:integer=`1` | `null`  | write | ✓ |  | 次のエラーの場所へ（C-x `・M-g n） |
 | `next-history-element` | `<down> (minibuffer)` `M-n (minibuffer)` |  | `null`  | write |  |  | ミニバッファに履歴の一つ後の入力を出す（M-n・↓） |
 | `next-line` | `<down>` `C-n` | count:integer=`1` | `null`  | write | ✓ |  | count 行下へ（桁を保つ） |
+| `occur` | `M-s o` | **regexp:string**<br>nlines:integer=null | `integer`  | write | ✓ |  | 正規表現に合う行を *Occur* に一覧する（行番号つき。RET・C-c C-c でその場所へ）。nlines で前後の行も添える。合う行が無ければ何も作らない。戻り値は一致の数 |
+| `occur-mode` |  |  | `null`  | write | ✓ |  | Occur モードにする。occur の結果。RET・C-c C-c でその行の一致の場所へ |
+| `occur-mode-goto-occurrence` | `C-c C-c (occur-mode)` `RET (occur-mode)` |  | `null`  | write | ✓ |  | *Occur* の、カーソルの行の一致の場所へ移る（別の窓に元のバッファを出す）（occur-mode の RET・C-c C-c） |
 | `open-line` | `C-o` | count:integer=`1` | `null`  | write | ✓ |  | ポイントの後ろに改行を count 個入れる（ポイントは動かない） |
 | `other-frame` | `C-x 5 o` | count:integer=`1` | `null`  | write | ✓ |  | count 個先のフレームへ（C-x 5 o） |
 | `other-window` | `C-x o` | count:integer=`1` | `null`  | write | ✓ |  | count 個先の窓を選ぶ |
@@ -287,6 +322,7 @@
 | `toggle-truncate-lines` | `C-x x t` |  | `any` 横スクロール（truncate-lines）になったら true | write | ✓ |  | 長い行の見せ方を、折り返しと横スクロールで切り替える（このバッファ。C-x x t） |
 | `transpose-chars` | `C-t` |  | `null`  | write |  |  | （未実装）未実装 |
 | `undo` | `C-/` `C-_` `C-x u` | count:integer=`1` | `null`  | write | ✓ |  | count 回取り消す |
+| `unhighlight-regexp` | `M-s h u` | regexp:string=null | `integer`  | write | ✓ |  | highlight-regexp・highlight-lines-matching-regexp の強調を外す（regexp を省くと全部）。戻り値は外した数 |
 | `universal-argument` | `C-u` |  | `null`  | write |  |  | 前置引数を始める（C-u: 4、C-u C-u: 16、C-u 数字） |
 | `universal-argument-more` | `C-u (universal-argument)` |  | `null`  | write |  |  | 前置引数の入力の途中だけ。C-u を続けて打った（数字・- が無ければ 4 倍。あれば数字の入力を終える）（universal-argument-map の C-u） |
 | `upcase-word` | `M-u` |  | `null`  | write |  |  | （未実装）未実装 |
