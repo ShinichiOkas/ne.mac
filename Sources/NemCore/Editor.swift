@@ -106,6 +106,10 @@ public final class Editor {
     public var optionChanged: ((String) -> Void)?
     /// customize の書き先（アプリが ~/.nem/custom.json を与える。検証では与えない）
     public var customFile: URL?
+    /// custom.json へ書かない理由（-q の起動。save-options・customize-save がこの文言の誤りになる）
+    public var customFileRefusal: String?
+    /// 起動時に読んだパッケージの記録（nem.packages()。built-in → user の読んだ順）
+    public var packages: [Packages.Entry] = []
     /// 再起動しても残すもの（名前を付けたマクロ・compile のコマンド）の置き場（アプリが ~/.ne を与える。検証では与えない）
     public var stateDirectory: URL?
 

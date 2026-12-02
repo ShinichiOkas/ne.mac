@@ -4,7 +4,14 @@
 # `open -a nem.app ファイル` は無いファイルで起動前に止まるので、URL（nemac://open?path=…）で渡す。
 # open で起こしたアプリのカレントディレクトリは / になるので、打ったディレクトリを --cwd で渡す
 # （--args は新しく起動するときだけアプリに届く。起動中の nem のディレクトリは変えない）。
+#   nem -q [+行] [ファイル ...]（--no-init-file も同じ）: custom.json・~/.nem/scripts・init.js を読まずに起動する。
+#   切り分けの起動なので、起動中の nem に渡さず、新しい nem を 1 つ起こし（open -n）、ファイルは全部その nem で開く。
 app="@APP@"
+quick=0
+files=()
+for f in "$@"; do
+  if [[ "$f" == "-q" || "$f" == "--no-init-file" ]]; then quick=1; else files+=("$f"); fi
+done
 urlenc() {
   local LC_ALL=C s="$1" out="" c i
   for (( i = 1; i <= ${#s}; i++ )); do
@@ -17,13 +24,18 @@ urlenc() {
   print -r -- "$out"
 }
 line=""
-opened=0
-for f in "$@"; do
+urls=()
+for f in "${files[@]}"; do
   if [[ "$f" == +<-> ]]; then line="${f#+}"; continue; fi
   url="nemac://open?path=$(urlenc "${f:A}")"
   [[ -n "$line" ]] && url+="&line=$line"
-  open -a "$app" "$url" --args --cwd "$PWD"
+  urls+=("$url")
   line=""
-  opened=1
 done
-(( opened )) || open -a "$app" --args --cwd "$PWD"
+if (( quick )); then
+  open -n -a "$app" "${urls[@]}" --args --cwd "$PWD" -q
+elif (( ${#urls} )); then
+  for url in "${urls[@]}"; do open -a "$app" "$url" --args --cwd "$PWD"; done
+else
+  open -a "$app" --args --cwd "$PWD"
+fi

@@ -618,6 +618,7 @@ extension Editor {
         registerCodingCommands()
         registerCoreOptions()
         registerOptionCommands()
+        registerPackageCommands()
         registerDisplay()
         registerHistoryCommands()
         for name in ["transpose-chars", "capitalize-word", "upcase-word", "downcase-word",

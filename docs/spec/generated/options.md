@@ -1,6 +1,6 @@
 <!-- 生成物: swift run nem-spec で作る。手で直さない -->
 
-# 設定項目（24 個）
+# 設定項目（26 個）
 
 | 名前 | 型 | 既定値 | 範囲 | 群 | 説明 |
 |---|---|---|---|---|---|
@@ -23,9 +23,11 @@
 | `llm-default-models` | object | `{"anthropic":"claude-opus-5-5","apple":"system","gemini":"gemini-2.5-pro","grok":"grok-4","ollama":"gemma4:31b-cloud","openai":"gpt-5"}` | global | ai | 提供元ごとの既定のモデル（提供元 → モデル名）。M-x llm-set-model で選んだモデルが優先する。空なら ollama は最初のモデル |
 | `llm-instructions` | string | `"あなたはテキストエディタに組み込まれたアシスタントです。利用者が渡したテキストに応答してください。
 応答は、エディタ上でそのテキストと置き換えられます。前置き・説明・引用符を付けず、置き換える本文だけを返してください。"` | global | ai | M-x llm（M-x siri）が領域と一緒に渡す指示（system）。応答で領域を置き換える前提で書く |
+| `package-load-list` | array | `["all"]` | global | package | 読む user package。"all"（全部）・"名前"（その名前を読む）・"!名前"（読まない）の文字列の配列（変えたら nem を起動し直す。built-in package には効かない） |
 | `remote-allow-write` | boolean | `false` | global | remote | 外（nem-mcp・Claude Code など）から、バッファを書き換えるコマンドも呼べるようにする（nil なら読むだけ） |
 | `remote-enabled` | boolean | `true` | global | remote | 起動時に ~/.nem/nem.sock を開いて外からのコマンドを受ける（変えたら nem を起動し直す） |
 | `savehist-mode` | boolean | `true` | global | editing | ミニバッファの履歴（M-x・ファイル名・grep・AI の依頼など）を ~/.nem/history.json に残し、次に起動したときも M-p で使えるようにする |
 | `shell-command-timeout` | integer | `30` | global | shell | M-! と M-\| がコマンドの終わりを待つ秒数（過ぎたら止める） |
 | `tab-width` | integer | `8` | buffer | editing | タブ文字の幅（桁数） |
 | `truncate-lines` | boolean | `false` | buffer | display | 長い行を折り返さず、横にスクロールして見せる（nil なら折り返す。C-x x t で切り替え） |
+| `user-scripts-directory` | string | `"~/.nem/scripts"` | global | package | 利用者の JS（user package）を置く場所。直下の *.js を名前順に起動時に読む（変えたら nem を起動し直す。custom.json の値だけが効く） |

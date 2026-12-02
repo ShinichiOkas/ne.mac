@@ -22,6 +22,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// 検証用: NEM_SNAPSHOT=出力.png NEM_SCRIPT=台本.js で、台本を流して画面を書き出し終了する
     private let env = ProcessInfo.processInfo.environment
     private var snapshotMode: Bool { env["NEM_SNAPSHOT"] != nil }
+    /// -q・--no-init-file（files-state.md §1.3）: custom.json・user package・init.js を読まずに起動する（Emacs と同じ名前）
+    private var quickStart: Bool { CommandLine.arguments.dropFirst().contains { $0 == "-q" || $0 == "--no-init-file" } }
+    /// 状態の置き場（~/.nem。検証用に環境変数 NEM_HOME で別の場所にできる。nem.win と同じ名前）
+    private var nemDirectory: URL {
+        env["NEM_HOME"].map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nem")
+    }
 
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -111,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 return .null
             }
         }
-        if !snapshotMode { migrateFromOldName() }
+        if !snapshotMode && env["NEM_HOME"] == nil { migrateFromOldName() }
         // 設定の読み込み順: 既定値 → ~/.nem/custom.json（customize が書く）→ ~/.nem/init.js（手書き。後から上書き）
         editor.optionChanged = { [unowned self] name in
             if name == "font-size" || name == "font-family" { self.allViews.forEach { $0.applyFontOptions() } }
@@ -120,23 +127,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // 起動時の知らせ（読めなかったもの・型の合わない値・JS の誤り）は、最後に 1 つにまとめて出す
         var notices: [String] = []
         if !snapshotMode {
-            let custom = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nem/custom.json")
+            let custom = nemDirectory.appendingPathComponent("custom.json")
             editor.customFile = custom
             editor.stateDirectory = custom.deletingLastPathComponent()
             let badState = editor.loadPersistentState()
             if !badState.isEmpty { notices.append("読めなかったもの: \(badState.joined(separator: ", "))") }
-            let bad = editor.loadCustomOptions(from: custom)
-            if !bad.isEmpty { notices.append("custom.json: 型の合わない値を飛ばしました: \(bad.joined(separator: ", "))") }
+            if quickStart {
+                // -q は custom.json を読まず、書かない（読まなかった中身を既定値で上書きしない）
+                editor.customFileRefusal = "-q で起動しているので custom.json に保存しません"
+            } else {
+                let bad = editor.loadCustomOptions(from: custom)
+                if !bad.isEmpty { notices.append("custom.json: 型の合わない値を飛ばしました: \(bad.joined(separator: ", "))") }
+            }
         }
         allViews.forEach { $0.applyFontOptions() }
 
-        // 同梱のモード（JS）→ custom.json の値は登録された時点で効く（型が合わなければ捨てる）→ init.js
-        let initURL = snapshotMode ? nil : FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nem/init.js")
-        scripting.loadStartup(modes: Scripting.bundledModesDirectory, initFile: initURL, notices: notices)
+        // 同梱の JS（built-in package）→ user package（user-scripts-directory）→ init.js。custom.json の値は登録された時点で効く
+        // （型が合わなければ捨てる）。-q では user package を読まず（disabled で記録）、init.js も読まない
+        let initURL = snapshotMode ? nil : nemDirectory.appendingPathComponent("init.js")
+        let userScripts = snapshotMode ? nil
+            : Packages.resolveScriptsDirectory(editor.option("user-scripts-directory").stringValue ?? "~/.nem/scripts", nemDirectory: nemDirectory)
+        scripting.loadStartup(modes: Scripting.bundledModesDirectory, userScripts: userScripts, initFile: initURL,
+                              quick: quickStart, notices: notices)
 
         // 外からコマンドを受ける口（~/.nem/nem.sock。撮影・検証では NEM_SOCKET で場所を指定したときだけ）
-        let sockPath = env["NEM_SOCKET"] ?? (snapshotMode ? nil
-            : FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nem/nem.sock").path)
+        let sockPath = env["NEM_SOCKET"] ?? (snapshotMode ? nil : nemDirectory.appendingPathComponent("nem.sock").path)
         if let sockPath, editor.boolOption("remote-enabled") || env["NEM_SOCKET"] != nil {
             let r = RemoteServer(editor: editor, path: sockPath)
             do { try r.start(); remote = r } catch { editor.message("外からの口を開けません: \((error as? EditorError)?.message ?? "\(error)")") }

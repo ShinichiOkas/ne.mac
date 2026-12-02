@@ -101,30 +101,83 @@ public final class Scripting {
     /// 読み込みで出た誤り（ファイル名: 文言）
     public private(set) var loadErrors: [String] = []
 
-    /// 起動時の読み込み: 同梱のモード（名前の順）→ init.js。誤り（init.js の分も）と、宣言の時点で捨てた設定の値を、
-    /// 最後に 1 つの文言にまとめてエコーに出す（エコーは 1 つしか出せないので、別々に出すと前の文言が消える）
-    public func loadStartup(modes: URL?, initFile: URL?, notices: [String] = []) {
-        if let modes { loadDirectory(modes) }
-        if let initFile { load(initFile) }
+    /// 起動時の読み込み（files-state.md §1.3・js-api.md §5）: built-in package（同梱の modes を名前の順）→ user package
+    /// （userScripts の直下の *.js を名前の順。package-load-list で選ぶ。quick〈-q〉なら読まずに disabled で記録）→ init.js。
+    /// 誤り（init.js の分も）・読まなかったパッケージ・宣言の時点で捨てた設定の値を、最後に 1 つの文言にまとめてエコーに出す
+    /// （エコーは 1 つしか出せないので、別々に出すと前の文言が消える）
+    public func loadStartup(modes: URL?, userScripts: URL? = nil, initFile: URL?, quick: Bool = false, notices: [String] = []) {
+        editor.packages = []
+        if let modes {
+            if Packages.listScripts(modes, skipTemporary: false).isEmpty { loadErrors.append("同梱の JS がありません: \(modes.path)") }
+            loadDirectory(modes)
+        }
+        if let userScripts {
+            var loadList = ["all"]
+            if case .list(let l) = editor.option("package-load-list") { loadList = l.compactMap(\.stringValue) }
+            for f in Packages.listScripts(userScripts, skipTemporary: true) {
+                let name = f.deletingPathExtension().lastPathComponent
+                loadPackage(f, origin: "user", disabledReason: quick ? "-q で起動しているので読まない" : Packages.loadListReason(loadList, name))
+            }
+        }
+        if let initFile, !quick { load(initFile) }
         if let r = startupReport(notices: notices) { editor.message(r) }
+    }
+
+    /// 1 本のパッケージを、ヘッダの要求を確かめてから読み、記録（editor.packages）に足す。
+    /// disabledReason があれば中身は読まず disabled で足す（-q・package-load-list）。読めない・UTF-8 でないファイルは黙って飛ばす
+    func loadPackage(_ url: URL, origin: String, disabledReason: String? = nil) {
+        var e = Packages.Entry()
+        e.name = url.deletingPathExtension().lastPathComponent
+        e.file = url.path
+        e.origin = origin
+        if let why = disabledReason {
+            e.status = "disabled"; e.reason = why
+            editor.packages.append(e); return
+        }
+        guard let data = try? Data(contentsOf: url), var src = String(data: data, encoding: .utf8) else { return }
+        if src.hasPrefix("\u{FEFF}") { src.removeFirst() }
+        let h = Packages.parseHeader(src)
+        Packages.fill(&e, h)
+        if h.requiresBroken {
+            e.status = "skipped"; e.reason = "Package-Requires の形が読めない: " + Packages.excerpt(h.requiresRaw)
+        } else if case let why = Packages.unmetReason(h.needs), !why.isEmpty {
+            e.status = "skipped"; e.reason = why
+        } else if let err = evaluateFile(src, url) {
+            e.status = "error"; e.reason = err
+            loadErrors.append("\(url.lastPathComponent): \(err)")
+        } else {
+            e.status = "loaded"
+        }
+        editor.packages.append(e)
+    }
+
+    /// ファイルの中身を評価する。誤りの文言を返す
+    func evaluateFile(_ src: String, _ url: URL) -> String? {
+        lastException = nil
+        context.evaluateScript(src, withSourceURL: url)
+        guard let exc = lastException else { return nil }
+        lastException = nil
+        return exc.toString() ?? "?"
     }
 
     /// 起動時の読み込みのまとめの文言（何も無ければ nil）
     public func startupReport(notices: [String] = []) -> String? {
         var parts = notices
         if !loadErrors.isEmpty { parts.append("JS の読み込みで誤り: \(loadErrors.joined(separator: " / "))") }
+        // 読まなかったパッケージ（要求を満たさない物。-q・package-load-list で意図して読まなかった物は出さない）
+        let skipped = editor.packages.filter { $0.status == "skipped" }.map { "\($0.name)（\($0.reason)）" }
+        if !skipped.isEmpty { parts.append("パッケージを読み込まなかった: \(skipped.joined(separator: ", "))") }
         if !editor.droppedOptionValues.isEmpty {
             parts.append("型の合わない設定の値を捨てました: \(editor.droppedOptionValues.joined(separator: ", "))")
         }
         return parts.isEmpty ? nil : parts.joined(separator: "／")
     }
 
-    /// ディレクトリの *.js を名前の順に読む（同梱のモードなど）。読んだ数を返す
+    /// 同梱の JS（built-in package）のディレクトリの *.js を名前の順（バイトの順）に読み、記録に足す。読んだ数を返す
     @discardableResult
     public func loadDirectory(_ dir: URL) -> Int {
-        let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension == "js" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-        for f in files { load(f) }
+        let files = Packages.listScripts(dir, skipTemporary: false)
+        for f in files { loadPackage(f, origin: "built-in") }
         return files.count
     }
 
@@ -491,6 +544,16 @@ public final class Scripting {
         }
         let cancelNative: @convention(block) (String) -> Int = { tag in e.generateCancel?(tag) ?? 0 }
         context.evaluateScript(Scripting.generateJS)?.call(withArguments: [nem, genNative, cancelNative])
+        // パッケージ（js-api §3.12）: 読み込みの記録と機能の版は本体が持ち、JS は問い合わせるだけ。鍵の順を保つので JSON の文字列で運ぶ
+        let packagesNative: @convention(block) () -> String = { "[" + e.packages.map(Packages.json).joined(separator: ",") + "]" }
+        let featuresNative: @convention(block) () -> String = { Packages.featuresJSON() }
+        context.evaluateScript("""
+        (function (nem, packages, features, spec) {
+          nem.packages = function packages_() { return JSON.parse(packages()); };
+          nem.features = function features_() { return JSON.parse(features()); };
+          Object.defineProperty(nem, "specVersion", {get: function () { return spec; }, set: function () {}, enumerable: true, configurable: false});
+        })
+        """)?.call(withArguments: [nem, packagesNative, featuresNative, Packages.specVersion])
 
         // OS の名前（値のプロパティ。書き換えられない）
         nem.defineProperty("platform", descriptor: [JSPropertyDescriptorValueKey: platform,

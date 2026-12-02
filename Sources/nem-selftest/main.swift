@@ -2511,5 +2511,8 @@ indentTests()
 generateTests()
 bundledTetrisTests()
 
+// パッケージ（PackagesTests.swift）
+packagesTests()
+
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

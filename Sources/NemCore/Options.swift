@@ -98,6 +98,7 @@ extension Editor {
 
     /// 全体の値のうち既定値と違うものを JSON で書く（customize の画面が書く。手書きの init.js は後から読んで上書きする）
     public func saveCustomOptions(to url: URL) throws {
+        if let r = customFileRefusal { throw EditorError(r) }
         var out: [String: Value] = [:]
         for (k, v) in globalOptions where options[k].map({ $0.defaultValue != v }) ?? true { out[k] = v }
         // 顔は既定と違うものだけ "@faces" に

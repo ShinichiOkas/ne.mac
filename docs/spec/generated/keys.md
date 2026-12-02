@@ -13,6 +13,7 @@
 | `<end>` | `move-end-of-line` |
 | `<f1> <f1>` | `help-for-help` |
 | `<f1> ?` | `help-for-help` |
+| `<f1> P` | `describe-package` |
 | `<f1> a` | `apropos-command` |
 | `<f1> b` | `describe-bindings` |
 | `<f1> c` | `describe-key-briefly` |
@@ -251,6 +252,19 @@
 | `C-c C-s s` | `markdown-insert-strike` |
 | `C-c C-x` | `markdown-toggle-checkbox` |
 | `RET` | `markdown-enter` |
+
+## メジャーモード package-menu-mode
+
+| キー | コマンド |
+|---|---|
+| `?` | `package-menu-describe-package` |
+| `RET` | `package-menu-describe-package` |
+| `U` | `package-menu-mark-upgrades` |
+| `d` | `package-menu-mark-delete` |
+| `g` | `package-menu-refresh` |
+| `i` | `package-menu-mark-install` |
+| `q` | `quit-window` |
+| `x` | `package-menu-execute` |
 
 ## メジャーモード special-mode
 

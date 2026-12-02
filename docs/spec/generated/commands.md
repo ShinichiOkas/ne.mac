@@ -1,6 +1,6 @@
 <!-- 生成物: swift run nem-spec で作る。手で直さない -->
 
-# コマンドの登録簿（249 個）
+# コマンドの登録簿（259 個）
 
 列の意味は docs/spec/commands.md。remote: read＝既定で外から呼べる／write＝remote-allow-write のときだけ／never＝外からは呼べない。rec＝キーボードマクロに記録する。int＝対話で引数を集める。
 
@@ -71,6 +71,7 @@
 | `describe-key-briefly` | `<f1> c` |  | `null`  | write |  |  | キー列に割り当てられたコマンドの名前をエコー領域に出す（<f1> c） |
 | `describe-mode` | `<f1> m` `h (special-mode)` |  | `null`  | write |  |  | いまのバッファのモードの説明とキーを *Help* に出す |
 | `describe-option` | `<f1> o` `<f1> v` | **name**:string | `null`  | write |  | ✓ | 設定項目の説明を *Help* に出す |
+| `describe-package` | `<f1> P` | **name**:string | `null`  | write |  | ✓ | パッケージの名前・版・由来・状態・理由・要求などを *Help* に出す。同名が 2 つ（built-in と user）あれば両方 |
 | `digit-argument` | `M-0` `M-1` `M-2` `M-3` `M-4` `M-5` `M-6` `M-7` `M-8` `M-9` |  | `null`  | write |  |  | 前置引数の数字（M-0〜M-9） |
 | `dired` | `C-x d` | **directory**:string | `string` バッファ名 | write | ✓ | ✓ | ディレクトリのファイルの一覧を開く（C-x d） |
 | `dired-do-copy` | `C (dired-mode)` | **to**:string | `null`  | write | ✓ | ✓ | ポイントの行のファイルを写す（C。行き先がディレクトリならその中へ） |
@@ -141,6 +142,7 @@
 | `list-buffers` | `C-x C-b` |  | `null`  | write | ✓ |  | バッファの一覧を *Buffer List* に出す（RET・f でその行のバッファへ） |
 | `list-kbd-macros` |  |  | `object` {名前: [{name, args}]} | write |  |  | 名前を付けたマクロの一覧を返す（*Help* にも出す） |
 | `list-options` |  |  | `array` [{name, type, value, default, doc, scope, group, local}] | read |  |  | 設定項目の一覧を返す |
+| `list-packages` |  | args:object=null | `null`  | write | ✓ |  | パッケージの一覧 *Packages* を開く（読み込んだ built-in package と user package・状態・説明） |
 | `llm` |  | provider:string=null | `null`  | write | ✓ |  | 領域を LLM に渡し、応答で置き換える。provider を省くと選んでいる提供元（llm.provider） |
 | `llm-list-models` |  |  | `null`  | write | ✓ |  | 選んでいる LLM のモデル一覧をバッファに出す |
 | `llm-select-provider` |  | **provider**:string<br>model:string=null | `string` 提供元とモデルの表示 | write |  | ✓ | M-x llm・M-x ai で使う LLM の提供元を選び、続けてモデルを選ぶ（どちらも TAB で補完） |
@@ -176,6 +178,14 @@
 | `open-line` | `C-o` | count:integer=`1` | `null`  | write | ✓ |  | ポイントの後ろに改行を count 個入れる（ポイントは動かない） |
 | `other-frame` | `C-x 5 o` | count:integer=`1` | `null`  | write | ✓ |  | count 個先のフレームへ（C-x 5 o） |
 | `other-window` | `C-x o` | count:integer=`1` | `null`  | write | ✓ |  | count 個先の窓を選ぶ |
+| `package-describe` |  | args:object=null | `null`  | write | ✓ |  | package-describe: 名前のパッケージを *Help* に説明する（M-x describe-package の表示） |
+| `package-menu-describe-package` | `? (package-menu-mode)` `RET (package-menu-mode)` | args:object=null | `null`  | write | ✓ |  | package-menu: ポイントの行のパッケージを説明する |
+| `package-menu-execute` | `x (package-menu-mode)` | args:object=null | `null`  | write | ✓ |  | 未実装（パッケージ管理は予約） |
+| `package-menu-mark-delete` | `d (package-menu-mode)` | args:object=null | `null`  | write | ✓ |  | 未実装（パッケージ管理は予約） |
+| `package-menu-mark-install` | `i (package-menu-mode)` | args:object=null | `null`  | write | ✓ |  | 未実装（パッケージ管理は予約） |
+| `package-menu-mark-upgrades` | `U (package-menu-mode)` | args:object=null | `null`  | write | ✓ |  | 未実装（パッケージ管理は予約） |
+| `package-menu-mode` |  |  | `null`  | write | ✓ |  | Packages モードにする。パッケージの一覧。RET か ? でその行の説明、g で読み直し、q で閉じる |
+| `package-menu-refresh` | `g (package-menu-mode)` | args:object=null | `null`  | write | ✓ |  | package-menu: 一覧を読み直す |
 | `point` |  |  | `integer` 0 始まりの文字位置 | read |  |  | ポイントの位置を返す |
 | `point-to-register` | `C-x r SPC` | **register**:string | `null`  | write | ✓ | ✓ | ポイントの位置をレジスタに覚える（C-x r SPC） |
 | `preview-buffer` | `C-c C-c p (markdown-mode)` |  | `boolean` プレビューできたか | write |  |  | バッファのプレビューを別の窓に出す（Markdown など。打つと追従する） |
@@ -187,7 +197,7 @@
 | `pwd` |  |  | `string` ディレクトリ | read |  |  | いまのバッファのカレントディレクトリを示す |
 | `query-replace` | `M-%` | **from**:string<br>**to**:string<br>answers:string=null | `integer` 置き換えた数 | write |  | ✓ | 一致を一つずつ確かめながら置き換える（M-%。領域があれば領域の中だけ） |
 | `query-replace-regexp` | `C-M-%` | **from**:string<br>**to**:string<br>answers:string=null | `integer` 置き換えた数 | write |  | ✓ | 正規表現の一致を一つずつ確かめながら置き換える（C-M-%） |
-| `quit-window` | `q (special-mode)` |  | `null`  | write | ✓ |  | この窓から今のバッファを外し、前のバッファを出す（q） |
+| `quit-window` | `q (package-menu-mode)` `q (special-mode)` |  | `null`  | write | ✓ |  | この窓から今のバッファを外し、前のバッファを出す（q） |
 | `re-search-backward` |  | **regexp**:string<br>count:integer=`1` | `integer` 移った位置 | write | ✓ | ✓ | ポイントから前へ正規表現 regexp を探し、count 個目の一致の頭へ移る |
 | `re-search-forward` |  | **regexp**:string<br>count:integer=`1` | `integer` 移った位置 | write | ✓ | ✓ | ポイントから後ろへ正規表現 regexp を探し、count 個目の一致の後ろへ移る |
 | `read-only-mode` | `C-x C-q` | arg:integer=null | `null`  | write | ✓ |  | read-only-mode を入り切りする（arg: 1 で入れる、0 で切る、省略で反転）。バッファを読み取り専用にする・戻す（C-x C-q） |
