@@ -12,10 +12,16 @@
 (function () {
   if (typeof nem.defineKeymap !== "function") return;
 
-  // global（140 件）
+  // global（158 件。マウスの事象 18 件を含む。ad1-commands §8.1）
   nem.defineKeymap("global", {keys: {
     "<deletechar>": "delete-char",
+    "<double-down-mouse-1>": "mouse-drag-region",
+    "<down-mouse-1>": "mouse-drag-region",
+    "<down-mouse-2>": "mouse-select-window",
+    "<down-mouse-3>": "mouse-select-window",
     "<down>": "next-line",
+    "<drag-motion-mouse-1>": "mouse-set-region",
+    "<drag-mouse-1>": "mouse-set-region",
     "<end>": "move-end-of-line",
     "<f1> <f1>": "help-for-help",
     "<f1> ?": "help-for-help",
@@ -36,10 +42,20 @@
     "<help>": "help-for-help",
     "<home>": "move-beginning-of-line",
     "<left>": "backward-char",
+    "<mode-line> <double-down-mouse-1>": "mouse-select-window",
+    "<mode-line> <down-mouse-1>": "mouse-select-window",
+    "<mode-line> <down-mouse-2>": "mouse-select-window",
+    "<mode-line> <down-mouse-3>": "mouse-select-window",
+    "<mouse-1>": "mouse-set-point",
     "<next>": "scroll-up-command",
     "<prior>": "scroll-down-command",
     "<right>": "forward-char",
+    "<triple-down-mouse-1>": "mouse-drag-region",
     "<up>": "previous-line",
+    "<wheel-down>": "mwheel-scroll",
+    "<wheel-left>": "mwheel-scroll",
+    "<wheel-right>": "mwheel-scroll",
+    "<wheel-up>": "mwheel-scroll",
     "C-/": "undo",
     "C-@": "set-mark-command",
     "C-M-%": "query-replace-regexp",
@@ -152,6 +168,8 @@
     "M-y": "yank-pop",
     "M-|": "shell-command-on-region",
     "RET": "newline",
+    "S-<wheel-down>": "mwheel-scroll",
+    "S-<wheel-up>": "mwheel-scroll",
     "S-RET": "newline",
     "TAB": "indent-for-tab-command"
   }});

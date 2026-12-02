@@ -410,6 +410,10 @@ Emacs の `y-or-n-p-map`（`subr.el:4042-4065`）は `query-replace-map` の答�
 | `nem.insert` の写像 | `self-insert-command {text}` を対話の経路で。`nem.call("insert")` とは呼び出しの種類もコマンドも違う | js-api §3.1・820 行と矛盾しない（§8.1） |
 | キーの割り当て・顔の既定の宣言を JS へ | **する**（段 8。`bindings.js`・`faces.js`）。宣言が読めなければ起動の誤り（コアに最小の表を残さない） | 割り当て: AD-5 と利用者の指示（2026-12-03）で保留 D を解除。顔の既定: AD-5 の本文（テーマは宣言）で保留 E を解除（利用者の指示には含まれない） |
 | 宣言のキャッシュ | **未決（測ってから）**: 起動から最初の打鍵が効くまでが今より体感で遅ければ、宣言の評価結果の写しを置く | §5.5 の 8 |
+| マウスの事象の名前と窓の種類（段 5 の実装で決めた） | 事象名は keys.md §1.3 の表。本文でない領域は領域のキーを前に付けたキー列（モードライン `<mode-line> <down-mouse-1>`）、ミニバッファの入力は本文と同じ名前で `window` が 0。離した事象の位置は押した位置（動かずに離したとき）。2・3 回押しの離しと修飾つきのクリックは既定の割り当て無し（捨てる） | Emacs の `mouse.el`（`[mode-line down-mouse-1]`・`down-mouse-1` → `mouse-drag-region`・`drag-mouse-1` → `mouse-set-region`・`mouse-1` → `mouse-set-point`）。ミニバッファの窓は Emacs でも窓の 1 つ（`minibuffer-window`） |
+| クリックと検索（キー状態） | 押す系の事象は、キー状態に割り当てが無ければ状態を終えて普通に処理する。ホイール・ドラッグ・離しは終えない（**見える変更**: 検索中にクリックすると検索が終わる。今までは検索が残ったままポイントだけ動いた） | §5.1 の `exit-and-process`。Emacs はクリックで検索を終える（`isearch-pre-command-hook`。ホイールは `isearch-scroll` の扱いで終えない） |
+| マウスの 3 回押し | 押した行（改行を含む）を領域にする。3 回押しは 2 回押しの直後（2 回押しの時間の内・同じ窓・同じ位置）の 1 回押し | Emacs の `mouse-start-end`（mode 2 は行）。Windows は 3 回目を単独の押しとして送る |
+| メニュー・窓の閉じる・OS の open | `share-region`・`delete-frame {frame}`（最後の 1 つは `save-buffers-kill-terminal`）・`find-file {path, line?, column?}` を名前で呼ぶ。終了の前の対話の取りやめは `save-buffers-kill-terminal` が対話で呼ばれたときに行う | §8.1。呼び口に状態の判断を置かない（AD-1） |
 | **利用者の判断が要る点** | なし（上は全部、設計思想・AD-1・AD-2・AD-5・Emacs の一次資料から決まる）。**見える変更は 4 つ**: ⑴ 文字列の検索で `C-M-s`・`C-M-r` が「検索を終えて正規表現の検索を始める」でなく「繰り返す」 ⑵ 検索中の `C-j`・`TAB` が検索語に入る ⑶ 検索中の前置引数（`C-u`・`M-数字`）が検索を終えない ⑷ query-replace の割り当ての無いキーが「鳴らす」でなく「終えて普通に処理する」 | Emacs の一次資料 |
 | 確認できなかった点 | 公式マニュアルのウェブ版は読んでいない（ソースで足りた）。`isearch-other-control-char` は現行にない（§6.1）。`describe-bindings` の範囲の出力は Emacs の実機で確かめていない | — |
 
