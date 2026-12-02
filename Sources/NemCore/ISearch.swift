@@ -165,11 +165,12 @@ extension Editor {
             isearch = s
             if dirChanged, let m = s.match {
                 isearchSearch(from: fwd ? m.lowerBound : m.upperBound)
-            } else if let m = s.match {
-                isearchSearch(from: fwd ? m.lowerBound + 1 : m.upperBound - 1)
             } else if s.failing {
-                // 端で失敗した後はもう一周（wrap）
+                // 端で失敗した後はもう一周（wrap）。前の一致が残っていても回り込む（2026-12-02 に直した。S-55）
                 isearchSearch(from: fwd ? 0 : currentBuffer.count)
+            } else if let m = s.match {
+                // 正規表現の後ろ向きは「頭がポイントより前の最後の一致」を採るので、一致の頭から探す（末尾の 1 つ前からでは同じ一致に当たる。S-55）
+                isearchSearch(from: fwd ? m.lowerBound + 1 : (s.regexp ? m.lowerBound : m.upperBound - 1))
             } else {
                 isearchSearch(from: point)
             }

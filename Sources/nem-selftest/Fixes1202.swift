@@ -4,6 +4,53 @@ import NemCore
 // nem.win の仕様の追加・変更への追従（2026-12-02。S-17・S-18・S-30・S-31・S-55・S-66・S-67）の検査。main.swift から呼ぶ
 func fixes1202Tests() {
     versionTests()
+    isearchRepeatTests()
+}
+
+// S-55: isearch の連打（features.md §9）
+private func isearchRepeatTests() {
+    // 失敗した後にもう一度 C-s を押すと先頭から回り込む
+    do {
+        let e = fresh()
+        e.insertText("abc abc"); e.point = 0
+        e.feedKeys("C-s"); e.insertText("abc")
+        check(e.point == 3, "isearch first match (\(e.point))")
+        e.feedKeys("C-s"); check(e.point == 7, "isearch second match (\(e.point))")
+        e.feedKeys("C-s"); check(e.isearch?.failing == true && e.point == 7, "isearch fails at the end")
+        e.feedKeys("C-s"); check(e.isearch?.failing == false && e.point == 3, "C-s after failing wraps to the top (\(e.point) \(String(describing: e.isearch?.failing)))")
+        e.feedKeys("RET")
+    }
+    // 後ろへも: 失敗した後の C-r は末尾から回り込む
+    do {
+        let e = fresh()
+        e.insertText("abc abc")
+        e.feedKeys("C-r"); e.insertText("abc")
+        check(e.point == 4, "isearch backward first (\(e.point))")
+        e.feedKeys("C-r"); check(e.point == 0, "isearch backward second (\(e.point))")
+        e.feedKeys("C-r"); check(e.isearch?.failing == true, "isearch backward fails at the top")
+        e.feedKeys("C-r"); check(e.isearch?.failing == false && e.point == 4, "C-r after failing wraps to the end (\(e.point))")
+        e.feedKeys("RET")
+    }
+    // 正規表現の後ろ向きの連打は同じ一致に当たらない
+    do {
+        let e = fresh()
+        e.insertText("ab ab ab")
+        e.feedKeys("C-M-r"); e.insertText("ab")
+        check(e.point == 6, "regexp isearch backward first (\(e.point))")
+        e.feedKeys("C-M-r"); check(e.point == 3, "regexp isearch backward repeat moves to the previous match (\(e.point))")
+        e.feedKeys("C-M-r"); check(e.point == 0, "regexp isearch backward repeat again (\(e.point))")
+        e.feedKeys("RET")
+    }
+    // 正規表現の前向きの連打・失敗の後の回り込み
+    do {
+        let e = fresh()
+        e.insertText("x1 x2"); e.point = 0
+        e.feedKeys("C-M-s"); e.insertText("x[0-9]")
+        e.feedKeys("C-M-s"); check(e.point == 5, "regexp isearch forward repeat (\(e.point))")
+        e.feedKeys("C-M-s"); check(e.isearch?.failing == true, "regexp isearch forward fails")
+        e.feedKeys("C-M-s"); check(e.point == 2 && e.isearch?.failing == false, "regexp isearch wraps after failing (\(e.point))")
+        e.feedKeys("RET")
+    }
 }
 
 /// リポジトリの根（このファイルから 3 つ上）
