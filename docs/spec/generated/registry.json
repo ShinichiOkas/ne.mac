@@ -4291,6 +4291,19 @@
       "returnType" : "null"
     },
     {
+      "doc" : "動いている nem の版（版の番号・ビルドした commit と日時・nem.app の場所）と、起動の後に同じ場所の nem.app が置き換えられていないかを出す。置かれている版より後に作られた版があるかは分からない",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "version",
+      "params" : [
+
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "エコーに出す文と同じ文字列",
+      "returnType" : "string"
+    },
+    {
       "doc" : "コマンドに割り当てられたキーを示す",
       "implemented" : true,
       "interactive" : true,

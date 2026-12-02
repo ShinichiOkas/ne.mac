@@ -1,6 +1,6 @@
 <!-- 生成物: swift run nem-spec で作る。手で直さない -->
 
-# コマンドの登録簿（231 個）
+# コマンドの登録簿（232 個）
 
 列の意味は docs/spec/commands.md。remote: read＝既定で外から呼べる／write＝remote-allow-write のときだけ／never＝外からは呼べない。rec＝キーボードマクロに記録する。int＝対話で引数を集める。
 
@@ -232,6 +232,7 @@
 | `undo` | `C-/` `C-_` `C-x u` | count:integer=`1` | `null`  | write | ✓ |  | count 回取り消す |
 | `universal-argument` | `C-u` |  | `null`  | write |  |  | 前置引数を始める（C-u: 4、C-u C-u: 16、C-u 数字） |
 | `upcase-word` | `M-u` |  | `null`  | write |  |  | （未実装）未実装 |
+| `version` |  |  | `string` エコーに出す文と同じ文字列 | write | ✓ |  | 動いている nem の版（版の番号・ビルドした commit と日時・nem.app の場所）と、起動の後に同じ場所の nem.app が置き換えられていないかを出す。置かれている版より後に作られた版があるかは分からない |
 | `where-is` | `<f1> w` | **name**:string | `string\|null` キー列か null | write |  | ✓ | コマンドに割り当てられたキーを示す |
 | `window-list` |  |  | `array` [{index, buffer, point, selected}] | read |  |  | 窓の一覧を返す |
 | `write-file` | `C-x C-w` | **path**:string | `null`  | write | ✓ | ✓ | バッファを path に保存し、以後そのファイルにする |

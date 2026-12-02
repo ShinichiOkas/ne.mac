@@ -2503,6 +2503,9 @@ coreFixTests()
 // docs/spec を書く中で見つかった不具合の直し（Fixes1130.swift）
 fixes1130Tests()
 
+// nem.win の仕様の追加・変更への追従（Fixes1202.swift）
+fixes1202Tests()
+
 // 画面の桁の計算（DisplayTests.swift）
 displayTests()
 indentTests()

@@ -14,6 +14,21 @@ cp "$BIN" "$APP/Contents/MacOS/nem"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp -R Resources/modes "$APP/Contents/Resources/modes"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# 版の表記（docs/spec/platform.md「版の表記」）: 番号は version.txt、commit とビルドの日時（秒まで）は毎回ここで入れる。
+# M-x version が起動の時に読んだ値と、ディスクの Info.plist を比べて置き換えを知る。書くのは組んだ .app の写しだけ（Resources/Info.plist は書かない）
+VERSION=$(tr -d '[:space:]' < version.txt)
+COMMIT=unknown
+if HEAD=$(git rev-parse --short HEAD 2>/dev/null) && [[ "$HEAD" == [0-9a-f]* ]]; then
+  COMMIT=$HEAD
+  # 新しいファイルも未コミットの変更に数える
+  [[ -n "$(git --no-optional-locks status --porcelain 2>/dev/null)" ]] && COMMIT="$HEAD-dirty"
+fi
+BUILT=$(date "+%Y-%m-%d %H:%M:%S")
+PL="$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$PL"
+/usr/libexec/PlistBuddy -c "Add :NemCommit string $COMMIT" "$PL"
+/usr/libexec/PlistBuddy -c "Add :NemBuildTime string $BUILT" "$PL"
+echo "    nem $VERSION ($COMMIT, $BUILT)"
 echo "[3/3] codesign (ad-hoc)"
 codesign --force --sign - "$APP" >/dev/null
 echo "OK: $APP"
