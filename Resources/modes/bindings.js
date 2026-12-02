@@ -176,4 +176,23 @@
     "C-c C-j": "terminal-copy-mode",
     "C-c C-k": "terminal-char-mode"
   }});
+
+  // isearch（13 件。検索中だけ効くキー状態のキーマップ。ad1-commands §6.2。Emacs の isearch-mode-map）
+  // 文字キー・SPC は割り当てに並べず、状態の文字のコマンド isearch-printing-char へ暗黙に引く（§5.1）。割り当ての無いキーは検索を終えて
+  // 普通に処理する（前置引数のキーだけは検索を終えない）。
+  nem.defineKeymap("isearch", {keys: {
+    "C-M-r": "isearch-repeat-backward",
+    "C-M-s": "isearch-repeat-forward",
+    "C-g": "isearch-abort",
+    "C-i": "isearch-printing-char",
+    "C-j": "isearch-printing-char",
+    "C-m": "isearch-exit",
+    "C-r": "isearch-repeat-backward",
+    "C-s": "isearch-repeat-forward",
+    "C-w": "isearch-yank-word-or-char",
+    "DEL": "isearch-delete-char",
+    "RET": "isearch-exit",
+    "S-SPC": "isearch-printing-char",
+    "TAB": "isearch-printing-char"
+  }});
 })();
