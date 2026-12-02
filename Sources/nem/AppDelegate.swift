@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var remote: RemoteServer?
     private var pendingFiles: [OpenRequest] = []
     private var launched = false
+    /// 終了を確かめ終えた（save-buffers-kill-terminal が quitHandler を呼んだ）。applicationShouldTerminate で二度問わない
+    private var quitConfirmed = false
 
     /// 検証用: NEM_SNAPSHOT=出力.png NEM_SCRIPT=台本.js で、台本を流して画面を書き出し終了する
     private let env = ProcessInfo.processInfo.environment
@@ -48,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.refreshAll()
         }
 
-        editor.quitHandler = { NSApp.terminate(nil) }
+        editor.quitHandler = { [unowned self] in self.quitConfirmed = true; NSApp.terminate(nil) }
         Assistant.install(on: editor)
         editor.redisplayHandler = { [unowned self] in self.refreshAll() }
         editor.previewHandler = { [unowned self] b in
@@ -260,9 +262,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             refreshAll()
             return false
         }
-        editor.run("save-buffers-kill-terminal")
+        // 検索・置換の最中でも、終了の問いへの答えが検索に入らないように、先に終えてから問う（S-17）
+        editor.requestQuit()
         refreshAll()
         return false
+    }
+
+    /// OS からの終了の求め（ログアウト・システム終了・再起動・Dock の「終了」。S-18）。ファイルを持つ未保存のバッファがあれば
+    /// 終了を取りやめ（macOS は「nem がログアウトを中断しました」と出す）、nem の中で save-buffers-kill-terminal の問いを出す。
+    /// yes と答えれば quitHandler で終わる。強制の終了は止められない
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if quitConfirmed || editor.unsavedFileBuffers.isEmpty { return .terminateNow }
+        if let w = window {
+            if w.isMiniaturized { w.deminiaturize(nil) }
+            w.makeKeyAndOrderFront(nil)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        editor.requestQuit()
+        refreshAll()
+        return .terminateCancel
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -286,6 +304,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if !scripting.load(URL(fileURLWithPath: path)) {
                 FileHandle.standardError.write("cannot read script \(path)\n".data(using: .utf8)!)
             }
+        }
+        // 検証用: NEM_QUIT=close（閉じるボタン）・terminate（OS からの終了の求め）。台本の後に一度だけ送り、答えを出す。
+        // 終了するときは quitHandler が NSApp.terminate を呼ぶ（撮影は exit で終わるので、ここでは印を出して続ける）
+        if let q = env["NEM_QUIT"] {
+            editor.quitHandler = { print("quit: confirmed") }
+            if q == "close" { print("windowShouldClose: \(windowShouldClose(window))") }
+            if q == "terminate" { print("applicationShouldTerminate: \(applicationShouldTerminate(NSApp) == .terminateCancel ? "cancel" : "now")") }
         }
         view.refresh()
         // IME の未確定の文字（NEM_MARKED=文字）。変換中の文節は全体
@@ -339,6 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func runCommand(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
+        if name == "save-buffers-kill-terminal" { editor.requestQuit(); refreshAll(); return }  // 検索の最中でも問いに答えられるように（S-17）
         editor.run(name)
         refreshAll()
     }

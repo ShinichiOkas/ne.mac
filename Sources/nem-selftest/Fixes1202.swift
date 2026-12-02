@@ -5,6 +5,86 @@ import NemCore
 func fixes1202Tests() {
     versionTests()
     isearchRepeatTests()
+    closeTests()
+}
+
+/// ファイルを持つ未保存のバッファがあるエディタ
+private func dirtyEditor() -> (Editor, URL) {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nem-close-\(getpid())-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let f = dir.appendingPathComponent("a.txt")
+    try? "abc abc\n".write(to: f, atomically: true, encoding: .utf8)
+    let e = fresh()
+    _ = try? e.call("find-file", ["path": .string(f.path)])
+    e.insertText("x")
+    return (e, f)
+}
+
+// S-17・S-18: 閉じるボタン・終了の問いの前に、打鍵を先に取る対話を終える
+private func closeTests() {
+    // 再現: 検索の最中に終了の問いを出すと、答えが検索に入る
+    do {
+        let (e, _) = dirtyEditor()
+        var quit = false
+        e.quitHandler = { quit = true }
+        e.feedKeys("M-<"); e.feedKeys("C-s"); e.insertText("abc")
+        e.requestQuit()
+        e.insertText("yes"); e.feedKeys("RET")
+        check(quit, "close during isearch: the answer reaches the quit question (\(e.echo))")
+        check(e.isearch == nil, "close ends isearch")
+    }
+    // query-replace の最中も同じ。いまの位置のまま終える
+    do {
+        let (e, f) = dirtyEditor()
+        var quit = false
+        e.quitHandler = { quit = true }
+        e.feedKeys("M-<"); e.feedKeys("M-%"); e.insertText("abc"); e.feedKeys("RET"); e.insertText("X"); e.feedKeys("RET")
+        check(e.queryReplace != nil, "query-replace is asking")
+        e.requestQuit()
+        check(e.queryReplace == nil && e.minibufferActive, "close ends query-replace and asks")
+        e.insertText("no"); e.feedKeys("RET")
+        check(!quit && !e.minibufferActive, "answering no keeps nem")
+        check((try? String(contentsOf: f, encoding: .utf8)) == "abc abc\n", "file untouched")
+    }
+    // describe-key の読み取りの最中・前置きの途中
+    do {
+        let (e, _) = dirtyEditor()
+        var quit = false
+        e.quitHandler = { quit = true }
+        e.feedKeys("<f1> k")
+        e.requestQuit()
+        e.insertText("yes"); e.feedKeys("RET")
+        check(quit, "close during describe-key reading asks and quits (\(e.echo))")
+        let (e2, _) = dirtyEditor()
+        var quit2 = false
+        e2.quitHandler = { quit2 = true }
+        e2.feedKeys("C-x")
+        e2.requestQuit()
+        e2.insertText("yes"); e2.feedKeys("RET")
+        check(quit2, "close in the middle of a prefix key asks and quits (\(e2.echo))")
+    }
+    // ミニバッファで別の問いの最中は、尋ねられない誤りを出してその問いを残す
+    do {
+        let (e, _) = dirtyEditor()
+        var quit = false
+        e.quitHandler = { quit = true }
+        e.feedKeys("M-x"); e.insertText("goto")
+        e.requestQuit()
+        check(!quit && e.minibufferActive && e.minibufferBuffer.string == "goto", "close during a minibuffer question keeps it (\(e.echo))")
+        e.feedKeys("C-g")
+    }
+    // 未保存が無ければ問わずに終える
+    do {
+        let e = fresh()
+        var quit = false
+        e.quitHandler = { quit = true }
+        e.feedKeys("C-s"); e.insertText("a")
+        e.requestQuit()
+        check(quit && e.isearch == nil, "close with nothing unsaved quits at once")
+        check(e.unsavedFileBuffers.isEmpty, "no unsaved file buffers")
+        let (d, _) = dirtyEditor()
+        check(d.unsavedFileBuffers.map(\.name) == ["a.txt"], "unsaved file buffers listed")
+    }
 }
 
 // S-55: isearch の連打（features.md §9）

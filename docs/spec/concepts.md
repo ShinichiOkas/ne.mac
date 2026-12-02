@@ -393,6 +393,9 @@ Editor（1 つ）
   | `frame-list` | | `[{id, buffer, windows, selected}]`（commands.md §11） |
 
 - **必須**: OS の窓を閉じるボタンで閉じたとき、フレームが 2 つ以上なら `delete-frame` と同じに扱う。最後の 1 つなら `save-buffers-kill-terminal`（`C-x C-c`。未保存のファイルがあれば確かめてから終了）を対話で呼ぶ（根拠: Sources/nem/AppDelegate.swift `windowShouldClose`）。
+- **必須**（2026-12-02 に足した。追跡表 S-17）: 打鍵でない口（閉じるボタン・メニューの終了・OS からの終了の求め）から終了を問う前に、打鍵をミニバッファより先に取る対話——isearch・query-replace（いまの位置のまま終える）・1 字の読み取り・`describe-key` のキーの読み取り・前置きキーの途中——を終える。残したまま問うと、答えが検索などに入り問いに届かない（以前の nem.mac で再現した）。ミニバッファで別の問いの最中なら、尋ねられない誤り「`Command attempted to use minibuffer while in minibuffer`」を出して、その問いと入力を残す（終えない。nem.win と同じ）。（根拠: Sources/NemCore/Quit.swift `requestQuit`・`endKeyInteractions`）
+- **必須**（2026-12-02 に足した。追跡表 S-18・nem.win の W-29）: OS の終了（ログアウト・システム終了・再起動）でも、ファイルを持つ未保存のバッファがあれば黙って失わない。nem はその終了を止め、上と同じ `save-buffers-kill-terminal` の問いを出す（未保存が無ければ止めない）。
+  - **固有**: macOS は `applicationShouldTerminate` で `.terminateCancel` を返し（macOS は「nem がログアウトを中断しました」と出す）、窓を前に出して問う。`yes` で終わる（二度は問わない）。Dock の「終了」も同じ経路。強制の終了は止められない。Windows は W-29（`WM_QUERYENDSESSION` に理由を登録して FALSE）。
 
 ---
 
