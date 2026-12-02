@@ -288,20 +288,54 @@
     ",": "query-replace-act-and-show",
     ".": "query-replace-act-and-exit",
     "<f1>": "query-replace-help",
+    "<next>": "query-replace-scroll-up",
+    "<prior>": "query-replace-scroll-down",
     "?": "query-replace-help",
+    "C-M-S-v": "query-replace-scroll-other-window-down",
+    "C-M-v": "query-replace-scroll-other-window",
     "C-]": "query-replace-quit",
     "C-g": "query-replace-quit",
     "C-h": "query-replace-help",
+    "C-l": "query-replace-recenter",
     "C-m": "query-replace-exit",
+    "C-r": "query-replace-edit",
+    "C-v": "query-replace-scroll-up",
+    "C-w": "query-replace-delete-and-edit",
     "DEL": "query-replace-skip",
+    "E": "query-replace-edit-replacement-exact-case",
+    "M-<next>": "query-replace-scroll-other-window",
+    "M-<prior>": "query-replace-scroll-other-window-down",
+    "M-v": "query-replace-scroll-down",
     "N": "query-replace-skip",
     "RET": "query-replace-exit",
     "SPC": "query-replace-act",
+    "U": "query-replace-undo-all",
     "Y": "query-replace-act",
     "^": "query-replace-backup",
+    "d": "query-replace-diff",
+    "e": "query-replace-edit-replacement",
     "n": "query-replace-skip",
     "q": "query-replace-exit",
+    "u": "query-replace-undo",
     "y": "query-replace-act"
+  }});
+
+  // isearch-help（isearch のヘルプの画面の間だけ。次の 1 打を読む。ad1-commands §6.7。割り当ての無いキーは isearch-help-for-help＝鳴らして続ける）
+  nem.defineKeymap("isearch-help", {keys: {
+    "<f1>": "isearch-help-for-help",
+    "<help>": "isearch-help-for-help",
+    "?": "isearch-help-for-help",
+    "C-h": "isearch-help-for-help",
+    "b": "isearch-describe-bindings",
+    "k": "isearch-describe-key",
+    "m": "isearch-describe-mode",
+    "q": "help-quit"
+  }});
+
+  // recursive-edit（再帰編集の間だけ。query-replace の C-r・C-w が入る。ad1-commands §7.1。割り当ての無いキーは終えずに普通に処理される）
+  nem.defineKeymap("recursive-edit", {keys: {
+    "C-M-c": "exit-recursive-edit",
+    "C-]": "abort-recursive-edit"
   }});
 
   // y-or-n-p（1 打で答える質問の途中だけ。ad1-commands §7.2。割り当ての無いキーは y-or-n-p-insert-other＝「Please answer y or n.」）
