@@ -348,6 +348,21 @@ Emacs の `y-or-n-p-map`（`subr.el:4042-4065`）は `query-replace-map` の答�
 
 `y-or-n-p-insert-y`・`-n`・`-other` は Emacs と同名（追加ではない）。状態が無いとき誤り `y-or-n-p is not active`。`exit`（`RET`）は Emacs で `y-or-n-p-insert-other`: 既定の割り当てと同じ動き。
 
+### 7.2.1 supersession-threat（外で書き換わったファイルの最初の編集の問い）
+
+Emacs の `ask-user-about-supersession-threat`（`lisp/userlock.el`）は `read-char-choice` で `y`・`n`・`r`・`?`・`C-h` を読み、選択肢の外の字は捨てて待つ（files-state §3.3）。nem のキーマップ **`supersession-threat`**（キー状態。問いの途中だけ。`y-or-n-p` と同じ作り）:
+
+| キー | コマンド | 備考 |
+|---|---|---|
+| `y` | `supersession-threat-yes` | そのまま編集する（問いの前のコマンドを実行し直す） |
+| `n` | `supersession-threat-no` | 編集しない。誤り `File changed on disk: <パス>` |
+| `r` | `supersession-threat-revert` | 読み直して編集しない。誤り `File reverted: <パス>` |
+| `?`・`C-h` | `supersession-threat-help` | 説明を `*Help*` に出して問いを続ける |
+| `C-g`・`C-]` | `keyboard-quit` | 問いをやめる（編集しない） |
+| 未割り当て（既定） | `supersession-threat-other` | 何もせず問いを続ける（Emacs の `read-char-choice` は選択肢の外の字を捨てる） |
+
+コマンドは nem 固有の名前（Emacs に同名は無い。Emacs は `read-char-choice` の答えを関数の中で比べる）。状態が無いとき誤り `supersession-threat is not active`。
+
 ### 7.3 前置引数・`e`・補完（§5.1 のとおり）
 
 - 状態 `universal-argument`、`kmacro-repeat`、キーマップ `minibuffer-completion` を作る。`universal-argument`・`negative-argument`・`digit-argument` は `handleKey` を呼ばない。

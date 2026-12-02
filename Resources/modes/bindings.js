@@ -338,6 +338,17 @@
     "C-]": "abort-recursive-edit"
   }});
 
+  // 外で書き換わったファイルの最初の編集の問い（read-char-choice の y・n・r・C-h。userlock.el の ask-user-about-supersession-threat。
+  // files-state §3.3。割り当ての無いキーは supersession-threat-other＝何もせず質問を続ける）
+  nem.defineKeymap("supersession-threat", {keys: {
+    "?": "supersession-threat-help",
+    "C-]": "keyboard-quit",
+    "C-g": "keyboard-quit",
+    "C-h": "supersession-threat-help",
+    "n": "supersession-threat-no",
+    "r": "supersession-threat-revert",
+    "y": "supersession-threat-yes"
+  }});
   // y-or-n-p（1 打で答える質問の途中だけ。ad1-commands §7.2。割り当ての無いキーは y-or-n-p-insert-other＝「Please answer y or n.」）
   nem.defineKeymap("y-or-n-p", {keys: {
     "C-]": "keyboard-quit",
