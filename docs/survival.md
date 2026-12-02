@@ -22,7 +22,7 @@ ne の「基本の Emacs 操作」は、GNU Emacs Survival Card v31（GNU の re
 | Info（C-h i） | ⏸ 保留 |
 | C-z | ⏸ 保留（最小化は OS の操作に任せる） |
 | query-replace の C-r（再帰編集） | ⏸ 保留 |
-| Dired の `~` | ⏸ 保留（バックアップファイルを作らない） |
+| Dired のバックアップ印のキー（チルダ） | ⏸ 保留（バックアップファイルを作らない） |
 | M-q | 作る |
 | M-x shell | M-x terminal と同じにする。行単位の shell-mode は保留 |
 
@@ -40,7 +40,7 @@ ne の「基本の Emacs 操作」は、GNU Emacs Survival Card v31（GNU の re
 | Tags | M-.・M-,・M-x tags-query-replace | ⏸ 保留（後で LSP） |
 | Compiling | M-x compile・C-c C-c・C-x `（今風に: 既定のコマンドはプロジェクトの種類から。make -k ではない。師匠 2026-11-29） | ✅ |
 | Dired | C-x d・d・u・x・C・g・f・s（ほかに RET・n・p・^・q。x は今風にごみ箱相当へ移す） | ✅ |
-|  | `~`（バックアップに印） | ⏸ 保留 |
+|  | チルダのキー（バックアップに印） | ⏸ 保留 |
 | Mail | M-x rmail・q・h・d・x・C-x m・C-c C-c・C-c C-f C-c | ⛔ 基本から外す |
 | Miscellaneous | M-q・M-x revert-buffer | ✅ |
 |  | M-/（dabbrev。近い順: 前 → 後ろ → ほかのバッファ） | ✅ |
