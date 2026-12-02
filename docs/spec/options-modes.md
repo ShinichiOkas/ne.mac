@@ -117,7 +117,9 @@ nem.getOption("tab-width");               // → 2（いまのバッファでの
 - ファイルが無いときは何もしない（誤りではない）。先頭の BOM は読み飛ばし、空白だけのファイルは空のオブジェクトとして読む。
 - **読めないとき**（読み出せない・UTF-8 でない・JSON でない・オブジェクトでない）は中身を使わず、起動の知らせの「`読めなかったもの:`」に `custom.json` を並べる（files-state.md §1.3）。そして**上書きしない**: その起動の間の `save-options`・customize の保存は誤り「`custom.json に書けません: 起動のときに読めなかったので上書きしません（直して nem を起動し直す）`」。起動の後にファイルが読めなくなったときも、保存の時に読み直して誤り「`custom.json に書けません: いまのファイルが読めないので上書きしません`」（2026-12-02 に直した。以前の nem.mac は黙って上書きし、利用者の中身を失った。nem.win と同じ文言。追跡表 S-30）。
 
-**読み込みの順（必須）**: 既定値（登録時）→ `~/.nem/custom.json` → 同梱のモード（`Resources/modes/*.js` を名前の順に）→ `~/.nem/init.js`。後のものが上書きする（手書きの `init.js` が最後に勝つ）。custom.json の値は、項目が後から登録されても効く。
+**読み込みの順（必須）**: 既定値（登録時）→ `~/.nem/custom.json` → 同梱のモード（`Resources/modes/*.js` を名前の順に・built-in package）→ user package（`user-scripts-directory` の `*.js` を名前の順に）→ `~/.nem/init.js`。後のものが上書きする（手書きの `init.js` が最後に勝つ）。custom.json の値は、項目が後から登録されても効く。`-q` の起動では custom.json を読まず、書かない（files-state.md §1.3）。
+
+**パッケージの設定項目**（2026-12-02・S-71・S-75。宣言はコア・群 `package`）: `user-scripts-directory`（string・既定 `"~/.nem/scripts"`）と `package-load-list`（array・既定 `["all"]`。要素は `"all"`・`"<名前>"`・`"!<名前>"`。`"all"` があれば `!` の物だけ除き、無ければ名前を挙げた物だけ読む。`!` が当たれば読まない。user package にだけ効く。読まなかった物の理由は `package-load-list で除外されている`／`package-load-list に無い`）。どちらも user package より前に要るので、**効くのは custom.json の値だけ**（変えたら起動し直す）。
 
 - 固有: 置き場所 `~/.nem/`。Windows は `%USERPROFILE%\.nem\`（案。ファイルの形は同じ）。
 
@@ -604,14 +606,14 @@ nem.win はコアの宣言を自分のネイティブのコードで作り、同
 
 | 種類 | 同梱の JS が宣言するもの（ファイル） | コア（Swift）が宣言するもの |
 |---|---|---|
-| 設定項目 | `c-basic-offset`（c-family.js）・`llm-instructions`・`llm-default-models`（ai-presets.js）・`compilation-error-regexp`（project-types.js）・`grep-result-regexp`（grep.js）。`grep-command` は**コアが宣言**し、grep.js が rg を見つけたときだけ同じ宣言で既定値を変えて宣言し直す（registry.json はコアの宣言の既定のまま出す） | `ai-max-steps`・`ai-preset`・`delete-by-moving-to-trash`・`fill-column`・`font-family`・`font-size`・`grep-command`・`indent-tabs-mode`・`remote-allow-write`・`remote-enabled`・`savehist-mode`・`shell-command-timeout`・`tab-width` |
-| メジャーモード | `c-mode`・`c++-mode`・`java-mode`・`js-mode`・`swift-mode`（c-family.js）・`markdown-mode`（markdown.js） | `fundamental-mode`・`special-mode`・`text-mode`・`prog-mode`・`help-mode`・`completion-list-mode`・`customize-mode`・`dired-mode`・`buffer-menu-mode`・`compilation-mode`・`grep-mode` |
+| 設定項目 | `c-basic-offset`（c-family.js）・`llm-instructions`・`llm-default-models`（ai-presets.js）・`compilation-error-regexp`（project-types.js）・`grep-result-regexp`（grep.js）・`doctor-system`・`doctor-max-history`（doctor.js）。`grep-command` は**コアが宣言**し、grep.js が rg を見つけたときだけ同じ宣言で既定値を変えて宣言し直す（registry.json はコアの宣言の既定のまま出す） | `ai-max-steps`・`ai-preset`・`delete-by-moving-to-trash`・`fill-column`・`font-family`・`font-size`・`grep-command`・`indent-tabs-mode`・`js-generate`・`package-load-list`・`remote-allow-write`・`remote-enabled`・`savehist-mode`・`shell-command-timeout`・`tab-width`・`user-scripts-directory` |
+| メジャーモード | `c-mode`・`c++-mode`・`java-mode`・`js-mode`・`swift-mode`（c-family.js）・`markdown-mode`（markdown.js）・`doctor-mode`（doctor.js）・`package-menu-mode`（packages.js）・`tetris-mode`（tetris.js） | `fundamental-mode`・`special-mode`・`text-mode`・`prog-mode`・`help-mode`・`completion-list-mode`・`customize-mode`・`dired-mode`・`buffer-menu-mode`・`compilation-mode`・`grep-mode` |
 | マイナーモード | なし | `auto-fill-mode`・`read-only-mode` |
-| コマンド | モードと同じ名前のコマンド（上の JS のメジャーモード 6 つ）・`c-insert-block`（c-family.js）・`markdown-enter`・`markdown-toggle-checkbox`・`markdown-insert-bold`・`markdown-insert-italic`・`markdown-insert-code`・`markdown-insert-strike`・`markdown-insert-link`・`markdown-next-heading`・`markdown-previous-heading`（markdown.js）・`siri`（ai-presets.js。`llm {provider: "apple"}` の派生） | ほかの全部（registry.json の残り） |
+| コマンド | モードと同じ名前のコマンド（上の JS のメジャーモード 6 つ）・`c-insert-block`（c-family.js）・`markdown-enter`・`markdown-toggle-checkbox`・`markdown-insert-bold`・`markdown-insert-italic`・`markdown-insert-code`・`markdown-insert-strike`・`markdown-insert-link`・`markdown-next-heading`・`markdown-previous-heading`（markdown.js）・`siri`（ai-presets.js。`llm {provider: "apple"}` の派生）・`doctor`・`doctor-*`（doctor.js）・`list-packages`・`package-describe`・`package-menu-*`（packages.js）・`tetris`・`tetris-*`（tetris.js） | ほかの全部（registry.json の残り。`describe-package` はコア） |
 | キー割り当て | `c-mode` の `C-c C-b`、`markdown-mode` の `RET`・`C-c C-c p`・`C-c C-x`・`C-c C-s b/i/c/s`・`C-c C-l`・`C-c C-n`・`C-c C-p`（JS のモードの `keys`。子は親を受け継ぐ） | 全体・ミニバッファ・端末のキーマップと、コアのモードのキーマップ |
 | モードの既定値（`optionDefaults`） | `c-mode` の `tab-width: 4`・`indent-tabs-mode: false`、`js-mode` の `c-basic-offset: 2` など（各モードの `options`） | コアのモードは持たない |
 | 色付けの規則・字下げ・プレビュー | JS のモードの `syntax`・`indent`・`electric`・`preview`。コアのモード `compilation-mode`（project-types.js）・`grep-mode`（grep.js）の色付けの規則（`nem.setModeSyntax`） | 処理の本体（§3.2〜§3.5）と顔の表。`dired-mode` の色付けの規則 |
-| 顔 | なし（同梱の JS は `setFace` を呼ばない） | 組み込みの顔の全部 |
+| 顔 | `doctor-*`・`package-*`・`tetris-*`（doctor.js・packages.js・tetris.js。コマンドを使ったときに `setFace` で作るので registry.json には出ない） | 組み込みの顔の全部 |
 | フック | なし | フックの名前の全部 |
 | プロジェクトの種類 | 全部（project-types.js。`swift`・`xcode`〈mac だけ〉・`cargo`・`go`・`node`・`gradle`〈OS で目印が違う〉・`cmake`・`make`） | なし（種類の探し方の本体だけ） |
 | AI の組（preset） | `default`（ai-presets.js） | なし（組の仕組みだけ） |

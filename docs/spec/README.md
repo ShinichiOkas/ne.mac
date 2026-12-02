@@ -1,6 +1,6 @@
 # nem 共通仕様（nem.mac ／ nem.win）
 
-仕様の版: **1**（2026-11-29） ／ 登録簿の形式: `nem-registry/1` ／ 正: nem.mac のソース（このリポジトリ）
+共通仕様の版: **0.1**（`nem.specVersion` が返す値。nem.win の spec-versioning.md の大.小） ／ 文書の版: **1**（2026-11-29。下の変更の記録の「版」の列。共通仕様の版とは別物） ／ 登録簿の形式: `nem-registry/1` ／ 正: nem.mac のソース（このリポジトリ）
 
 ## 目的
 
@@ -106,7 +106,7 @@ nem.win が必ず揃えるもの。詳細は各章。
   - 生成物は手で直さない。
   - 差分がそのまま nem.win への変更通知になる。
 - 振る舞いを変えたら、該当の章を直す。
-  - 仕様の版を上げるのは、互換が壊れる変更（名前の変更・形の変更）のときだけ。
+  - 文書の版（変更の記録の「版」の列）を上げるのは、互換が壊れる変更（名前の変更・形の変更）のときだけ。共通仕様の版（`0.1`）の上げ方は nem.win の spec-versioning.md（S-67）。
   - 変更は下の「変更の記録」に 1 行足す。
 - nem.win が先に良い形を見つけたら、nem.mac に提案して両方を直す（片方だけを変えない）。
 
@@ -129,3 +129,7 @@ nem.win が必ず揃えるもの。詳細は各章。
 | 2026-12-02 | 1 | 終了の確かめを nem.win に合わせた（追跡表 S-17・S-18。concepts.md §8）: ① 閉じるボタン・メニューの終了・OS の終了の求めでは、問う前に isearch・query-replace・キーの読み取り・前置きを終える（nem.mac で再現した。答えが検索に入った） ② OS のログアウト・システム終了で未保存があれば止めて問う（nem.mac は `applicationShouldTerminate`）。**nem.win は既に同じ**（追うことなし） |
 | 2026-12-02 | 1 | 読めない `custom.json` を上書きしないようにした（追跡表 S-30。options-modes.md §1.6・files-state.md §1.3・§1.4）。起動の知らせの「読めなかったもの」に `custom.json` を並べ、保存は nem.win と同じ文言の誤りにする。BOM は読み飛ばし、空白だけは空のオブジェクト。**nem.win は既に同じ**（追うことなし） |
 | 2026-12-02 | 1 | プレビューのリンクで開く種類を nem.win に合わせて絞った（追跡表 S-31。features.md §18）: 開くのは `http`・`https`・`mailto` と実行されない種類のローカルのファイルだけ、相対の参照で返すのは画像と CSS だけ、nem.mac は頁の JS も止めた（`javascript:` のリンクが頁を書き換えるのを確かめた。共通にするかは未決の提案）。nem.mac は基準の場所を `nem-preview://local/<ディレクトリ>/` にした（以前は相対の画像が出なかった）。**nem.win への提案**: `javascript:` のリンクで頁の JS が走らないかを確かめ、頁の JS を止めるかを決める |
+| 2026-12-02 | 1 | **S-69**: nem.win の W-35（`nem.generate`）を取り込んだ。JS から LLM を 1 回呼ぶ `nem.generate(request)`（Promise）と `nem.cancelGenerate(tag)`、設定項目 `js-generate`（既定 t）、送信のエコーと `*Generate*`（js-api.md §3.11・ai.md §5.6）。検査の順と文言は nem.win と同じ。台本 `25-js-generate`・`25b-js-generate-nokey` を足し、実行器に `setup.llm`（偽の提供元）・`setup.llmKeys`・段 `sleep` を足した（conformance.md §2）。**nem.win が追うこと**: ① 実行器に `setup.llm`・`setup.llmKeys`（キーチェーン・環境変数・利用者の LLM の設定を読まない隔離を含む）を足し、この 2 本を通す（nem.win の tests/generate の台本と同じ中身で、v16 だけ OS に依らない形〈知らない提供元〉に替えた） ② apple は nem.mac では端末内モデルで生成する（nem.win は「使えません」で棄却。固有） |
+| 2026-12-02 | 1 | **S-70・S-68**: nem.win の同梱の `doctor.js`（`M-x doctor`。`nem.generate` で LLM とチャット）と `tetris.js`（`M-x tetris`）を、nem.win の `modes/` から**同じバイトのまま** `Resources/modes/` に足した（js-api.md §5・§7.8・§7.9。登録簿にコマンド 18・設定項目 2・モード 2 が増える）。nem.mac のコアを直さずに動いた。台本 `30-doctor`（nem.win の tests/doctor と同じ中身）を足した。**nem.win が追うこと**: nem.win の `scripts/copy-modes.ps1` は、自分の `modes/` と submodule の `Resources/modes/` に同じ名前があると失敗する。`doctor.js`・`tetris.js`（と S-71〜76 の `packages.js`）は nem.mac の `Resources/modes/` に入ったので、**次に submodule を上げるとき nem.win の `modes/` の写しを消す** |
+| 2026-12-02 | 1 | **S-71〜S-76**: nem.win の W-36（パッケージ）を取り込んだ。① user package の置き場 `user-scripts-directory`（既定 `~/.nem/scripts`）と読み込みの順（既定値 → custom.json → built-in package → user package → init.js → コマンドラインのファイル。files-state.md §1.3）② `package-load-list`（custom.json だけが効く）③ パッケージのヘッダ（`Version`・`Package-Requires`・`Keywords`・`URL`・`Author`）と要求の判定・読まなかった物の知らせ ④ `nem.packages()`（`notes` つき）・`nem.features()`（12 の機能・全部 1.0）・`nem.specVersion`（`"0.1"`）（js-api.md §3.12） ⑤ 同梱の `packages.js`（nem.win と同じバイト）の `M-x list-packages`・コアの `describe-package`（`<f1> P`）⑥ 起動の引数 `-q`・`--no-init-file`（custom.json・user package・init.js を読まず、custom.json に書かない。nem.mac の起動用のコマンドは `open -n` で新しい nem を起こす）。検証用に環境変数 `NEM_HOME`（状態の置き場）を nem.mac にも足した。台本 `26-packages`。文言は nem.win のソースから写した。**nem.win が追うこと**: ① 台本 26-packages を通す ② 次に submodule を上げるとき、`modes/` の `packages.js`・`doctor.js`・`tetris.js` を消す（copy-modes.ps1 が同じ名前で失敗する）|
+| 2026-12-02 | 1 | **版の言葉の突き合わせ**: この README の先頭にあった「仕様の版: 1」は**この文書の版**（変更の記録の版の列）で「文書の版」と呼び直した。nem.win の spec-versioning.md が決めた**共通仕様の版**（大.小。`nem.specVersion` と `Package-Requires` の `nem`・実行ファイルの版 `0.1.x` の大.小）とは別物。先頭に共通仕様の版を足した。共通仕様の版はいま **`0.1`**（nem.win の `nem.specVersion` がそのまま返す値。nem.mac も `"0.1"` を返す）。版の表記そのもの（`M-x version`・S-66/S-67）は別の変更で扱う |

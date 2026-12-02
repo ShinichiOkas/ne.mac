@@ -1188,6 +1188,27 @@
       "returnType" : "null"
     },
     {
+      "doc" : "パッケージの名前・版・由来・状態・理由・要求などを *Help* に出す。同名が 2 つ（built-in と user）あれば両方",
+      "implemented" : true,
+      "interactive" : true,
+      "keys" : [
+        "<f1> P"
+      ],
+      "name" : "describe-package",
+      "params" : [
+        {
+          "doc" : "パッケージの名前（list-packages の名前の列）",
+          "name" : "name",
+          "required" : true,
+          "type" : "string"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
       "doc" : "前置引数の数字（M-0〜M-9）",
       "implemented" : true,
       "interactive" : false,
@@ -1477,6 +1498,167 @@
           "name" : "arg",
           "required" : false,
           "type" : "integer"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: LLM とチャットする *doctor* を開く（あれば移る）。新しい会話は doctor-new",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "doctor",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: 送信中の生成を取り消す",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "C-c C-c (doctor-mode)"
+      ],
+      "name" : "doctor-cancel",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: 会話を消して新しく始める",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "C-c C-k (doctor-mode)"
+      ],
+      "name" : "doctor-clear",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "Doctor モードにする。LLM とチャットする。RET で送信、C-j で改行",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "doctor-mode",
+      "params" : [
+
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: 会話を消して *doctor* を新しく始める",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "doctor-new",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: 入力欄で改行する（RET は送信）",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "C-j (doctor-mode)"
+      ],
+      "name" : "doctor-newline",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: 会話を終えて *doctor* を閉じる",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "C-c C-q (doctor-mode)"
+      ],
+      "name" : "doctor-quit",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: 入力欄の文を LLM へ送る",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "RET (doctor-mode)"
+      ],
+      "name" : "doctor-send",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
         }
       ],
       "recordable" : true,
@@ -2333,6 +2515,25 @@
       "returnType" : "array"
     },
     {
+      "doc" : "パッケージの一覧 *Packages* を開く（読み込んだ built-in package と user package・状態・説明）",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "list-packages",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
       "doc" : "領域を LLM に渡し、応答で置き換える。provider を省くと選んでいる提供元（llm.provider）",
       "implemented" : true,
       "interactive" : false,
@@ -2998,6 +3199,171 @@
       "returnType" : "null"
     },
     {
+      "doc" : "package-describe: 名前のパッケージを *Help* に説明する（M-x describe-package の表示）",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "package-describe",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "package-menu: ポイントの行のパッケージを説明する",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "? (package-menu-mode)",
+        "RET (package-menu-mode)"
+      ],
+      "name" : "package-menu-describe-package",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "未実装（パッケージ管理は予約）",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "x (package-menu-mode)"
+      ],
+      "name" : "package-menu-execute",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "未実装（パッケージ管理は予約）",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "d (package-menu-mode)"
+      ],
+      "name" : "package-menu-mark-delete",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "未実装（パッケージ管理は予約）",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "i (package-menu-mode)"
+      ],
+      "name" : "package-menu-mark-install",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "未実装（パッケージ管理は予約）",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "U (package-menu-mode)"
+      ],
+      "name" : "package-menu-mark-upgrades",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "Packages モードにする。パッケージの一覧。RET か ? でその行の説明、g で読み直し、q で閉じる",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "package-menu-mode",
+      "params" : [
+
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "package-menu: 一覧を読み直す",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "g (package-menu-mode)"
+      ],
+      "name" : "package-menu-refresh",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
       "doc" : "ポイントの位置を返す",
       "implemented" : true,
       "interactive" : false,
@@ -3222,6 +3588,7 @@
       "implemented" : true,
       "interactive" : false,
       "keys" : [
+        "q (package-menu-mode)",
         "q (special-mode)"
       ],
       "name" : "quit-window",
@@ -4190,6 +4557,214 @@
       "returnType" : "null"
     },
     {
+      "doc" : "Play Tetris",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "tetris",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "<down> (tetris-mode)"
+      ],
+      "name" : "tetris-down",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "SPC (tetris-mode)"
+      ],
+      "name" : "tetris-hard-drop",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "<left> (tetris-mode)"
+      ],
+      "name" : "tetris-left",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "Tetris モードにする。",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "tetris-mode",
+      "params" : [
+
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "n (tetris-mode)"
+      ],
+      "name" : "tetris-new",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "p (tetris-mode)"
+      ],
+      "name" : "tetris-pause",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "q (tetris-mode)"
+      ],
+      "name" : "tetris-quit",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "<right> (tetris-mode)"
+      ],
+      "name" : "tetris-right",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "<up> (tetris-mode)"
+      ],
+      "name" : "tetris-rotate",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
       "doc" : "Text モードにする。文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる",
       "implemented" : true,
       "interactive" : false,
@@ -4683,6 +5258,7 @@
     "customize-mode-hook",
     "dired-mode-hook",
     "display-line-numbers-mode-hook",
+    "doctor-mode-hook",
     "find-file-hook",
     "fundamental-mode-hook",
     "grep-mode-hook",
@@ -4690,10 +5266,12 @@
     "java-mode-hook",
     "js-mode-hook",
     "markdown-mode-hook",
+    "package-menu-mode-hook",
     "prog-mode-hook",
     "read-only-mode-hook",
     "special-mode-hook",
     "swift-mode-hook",
+    "tetris-mode-hook",
     "text-mode-hook"
   ],
   "implementation" : "nem.mac",
@@ -4718,6 +5296,10 @@
       {
         "command" : "help-for-help",
         "key" : "<f1> ?"
+      },
+      {
+        "command" : "describe-package",
+        "key" : "<f1> P"
       },
       {
         "command" : "apropos-command",
@@ -5594,6 +6176,47 @@
       "syntax" : true
     },
     {
+      "doc" : "LLM とチャットする。RET で送信、C-j で改行",
+      "electricChars" : [
+
+      ],
+      "filePatterns" : [
+
+      ],
+      "indent" : false,
+      "keymap" : [
+        {
+          "command" : "doctor-cancel",
+          "key" : "C-c C-c"
+        },
+        {
+          "command" : "doctor-clear",
+          "key" : "C-c C-k"
+        },
+        {
+          "command" : "doctor-quit",
+          "key" : "C-c C-q"
+        },
+        {
+          "command" : "doctor-newline",
+          "key" : "C-j"
+        },
+        {
+          "command" : "doctor-send",
+          "key" : "RET"
+        }
+      ],
+      "lighter" : "Doctor",
+      "name" : "doctor-mode",
+      "optionDefaults" : {
+
+      },
+      "parent" : "text-mode",
+      "preview" : false,
+      "readOnly" : false,
+      "syntax" : true
+    },
+    {
       "doc" : "特別な扱いの無いモード",
       "electricChars" : [
 
@@ -5773,6 +6396,59 @@
       "syntax" : true
     },
     {
+      "doc" : "パッケージの一覧。RET か ? でその行の説明、g で読み直し、q で閉じる",
+      "electricChars" : [
+
+      ],
+      "filePatterns" : [
+
+      ],
+      "indent" : false,
+      "keymap" : [
+        {
+          "command" : "package-menu-describe-package",
+          "key" : "?"
+        },
+        {
+          "command" : "package-menu-describe-package",
+          "key" : "RET"
+        },
+        {
+          "command" : "package-menu-mark-upgrades",
+          "key" : "U"
+        },
+        {
+          "command" : "package-menu-mark-delete",
+          "key" : "d"
+        },
+        {
+          "command" : "package-menu-refresh",
+          "key" : "g"
+        },
+        {
+          "command" : "package-menu-mark-install",
+          "key" : "i"
+        },
+        {
+          "command" : "quit-window",
+          "key" : "q"
+        },
+        {
+          "command" : "package-menu-execute",
+          "key" : "x"
+        }
+      ],
+      "lighter" : "Packages",
+      "name" : "package-menu-mode",
+      "optionDefaults" : {
+
+      },
+      "parent" : "special-mode",
+      "preview" : false,
+      "readOnly" : false,
+      "syntax" : true
+    },
+    {
       "doc" : "プログラム系のモードの親。prog-mode-hook は子のモードでも走る",
       "electricChars" : [
 
@@ -5861,6 +6537,59 @@
 
       },
       "parent" : "c-mode",
+      "preview" : false,
+      "readOnly" : false,
+      "syntax" : true
+    },
+    {
+      "doc" : "",
+      "electricChars" : [
+
+      ],
+      "filePatterns" : [
+
+      ],
+      "indent" : false,
+      "keymap" : [
+        {
+          "command" : "tetris-down",
+          "key" : "<down>"
+        },
+        {
+          "command" : "tetris-left",
+          "key" : "<left>"
+        },
+        {
+          "command" : "tetris-right",
+          "key" : "<right>"
+        },
+        {
+          "command" : "tetris-rotate",
+          "key" : "<up>"
+        },
+        {
+          "command" : "tetris-hard-drop",
+          "key" : "SPC"
+        },
+        {
+          "command" : "tetris-new",
+          "key" : "n"
+        },
+        {
+          "command" : "tetris-pause",
+          "key" : "p"
+        },
+        {
+          "command" : "tetris-quit",
+          "key" : "q"
+        }
+      ],
+      "lighter" : "Tetris",
+      "name" : "tetris-mode",
+      "optionDefaults" : {
+
+      },
+      "parent" : "special-mode",
       "preview" : false,
       "readOnly" : false,
       "syntax" : true
@@ -5971,6 +6700,22 @@
       "type" : "boolean"
     },
     {
+      "default" : 40,
+      "doc" : "M-x doctor が覚えておく発言の数の上限（利用者と AI の発言の合計）。超えた古い発言から落とす",
+      "group" : "doctor",
+      "name" : "doctor-max-history",
+      "scope" : "global",
+      "type" : "integer"
+    },
+    {
+      "default" : "あなたはテキストエディタ nem の中で会話する聞き役のアシスタントです。日本語で、短く簡潔に、親しみやすく答えてください。",
+      "doc" : "M-x doctor が LLM へ渡す指示（system）。空なら渡さない",
+      "group" : "doctor",
+      "name" : "doctor-system",
+      "scope" : "global",
+      "type" : "string"
+    },
+    {
       "default" : 70,
       "doc" : "M-q で詰め直す幅（桁数）",
       "group" : "editing",
@@ -6020,6 +6765,14 @@
     },
     {
       "default" : true,
+      "doc" : "JS の nem.generate（LLM を 1 回呼ぶ）を許す。nil なら棄却する。送るたびにエコーと *Generate* に出る",
+      "group" : "ai",
+      "name" : "js-generate",
+      "scope" : "global",
+      "type" : "boolean"
+    },
+    {
+      "default" : true,
       "doc" : "C-n・C-p を画面の行で動かす（折り返した行の中も動く。nil なら論理行）",
       "group" : "editing",
       "name" : "line-move-visual",
@@ -6048,6 +6801,16 @@
       "name" : "llm-instructions",
       "scope" : "global",
       "type" : "string"
+    },
+    {
+      "default" : [
+        "all"
+      ],
+      "doc" : "読む user package。\"all\"（全部）・\"名前\"（その名前を読む）・\"!名前\"（読まない）の文字列の配列（変えたら nem を起動し直す。built-in package には効かない）",
+      "group" : "package",
+      "name" : "package-load-list",
+      "scope" : "global",
+      "type" : "array"
     },
     {
       "default" : false,
@@ -6096,6 +6859,14 @@
       "name" : "truncate-lines",
       "scope" : "buffer",
       "type" : "boolean"
+    },
+    {
+      "default" : "~\/.nem\/scripts",
+      "doc" : "利用者の JS（user package）を置く場所。直下の *.js を名前順に起動時に読む（変えたら nem を起動し直す。custom.json の値だけが効く）",
+      "group" : "package",
+      "name" : "user-scripts-directory",
+      "scope" : "global",
+      "type" : "string"
     }
   ],
   "remote" : {

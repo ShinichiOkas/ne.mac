@@ -2,7 +2,7 @@
 
 # モード
 
-## メジャーモード（17 個）
+## メジャーモード（20 個）
 
 | 名前 | 親 | 表示名 | 読取専用 | 字下げ | 色付け | プレビュー | ファイル名 | 説明 |
 |---|---|---|---|---|---|---|---|---|
@@ -13,15 +13,18 @@
 | `completion-list-mode` | `special-mode` | Completion List |  |  |  |  |  | *Completions* |
 | `customize-mode` | `special-mode` | Custom |  |  |  |  |  | 設定項目と顔の一覧。RET 変える・C-c C-c 保存・r 既定に戻す |
 | `dired-mode` | `special-mode` | Dired |  |  | ✓ |  |  | ファイルの一覧。d 消す印・u 印を外す・x 印のものを消す・C 写す・RET/f 開く・^ 上へ・s 並べ替え・g 読み直し・q 閉じる |
+| `doctor-mode` | `text-mode` | Doctor |  |  | ✓ |  |  | LLM とチャットする。RET で送信、C-j で改行 |
 | `fundamental-mode` |  | Fundamental |  |  |  |  |  | 特別な扱いの無いモード |
 | `grep-mode` | `compilation-mode` | Grep |  |  | ✓ |  |  | M-x grep の結果。RET・C-c C-c で場所へ、n / p で次・前の結果、g でもう一度 |
 | `help-mode` | `special-mode` | Help |  |  |  |  |  | *Help*・*Apropos* など |
 | `java-mode` | `c-mode` | Java |  | ✓ | ✓ |  | `\.java$` | Java の編集。 |
 | `js-mode` | `c-mode` | JavaScript |  | ✓ | ✓ |  | `\.js$` `\.mjs$` `\.cjs$` `\.ts$` `\.tsx$` `\.jsx$` | JavaScript・TypeScript の編集。 |
 | `markdown-mode` | `text-mode` | Markdown |  |  | ✓ | ✓ | `\.md$` `\.markdown$` `\.mdown$` `\.mkd$` `\.mdx$` | Markdown の編集。見出し・強調・コード（言語ごとに色付け）・リンク・リスト・表を見た目で出す。C-c C-c p でプレビュー |
+| `package-menu-mode` | `special-mode` | Packages |  |  | ✓ |  |  | パッケージの一覧。RET か ? でその行の説明、g で読み直し、q で閉じる |
 | `prog-mode` | `fundamental-mode` | Prog |  |  |  |  |  | プログラム系のモードの親。prog-mode-hook は子のモードでも走る |
 | `special-mode` | `fundamental-mode` | Special | ✓ |  |  |  |  | 読み取り専用の一覧・表示の親。q 閉じる・g 読み直す・SPC / DEL 頁を送る・戻す・< > 先頭・末尾・h モードの説明 |
 | `swift-mode` | `c-mode` | Swift |  | ✓ | ✓ |  | `\.swift$` | Swift の編集。 |
+| `tetris-mode` | `special-mode` | Tetris |  |  | ✓ |  |  |  |
 | `text-mode` | `fundamental-mode` | Text |  |  |  |  | `\.txt$` `\.text$` | 文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる |
 
 ## マイナーモード（3 個）
@@ -82,6 +85,7 @@
 - `customize-mode-hook`
 - `dired-mode-hook`
 - `display-line-numbers-mode-hook`
+- `doctor-mode-hook`
 - `find-file-hook`
 - `fundamental-mode-hook`
 - `grep-mode-hook`
@@ -89,8 +93,10 @@
 - `java-mode-hook`
 - `js-mode-hook`
 - `markdown-mode-hook`
+- `package-menu-mode-hook`
 - `prog-mode-hook`
 - `read-only-mode-hook`
 - `special-mode-hook`
 - `swift-mode-hook`
+- `tetris-mode-hook`
 - `text-mode-hook`

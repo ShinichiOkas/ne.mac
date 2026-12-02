@@ -17,6 +17,8 @@
 
 - ディレクトリが無ければ、書くときに作る（**必須**）。nem.mac は外の口（ソケット）を開くときと、旧い `~/.ne` から写すときにだけ権限 0700 で作る。ほかの書き込みは権限を指定せずに作る（参考）。
 - 検証用の起動（環境変数 `NEM_SNAPSHOT` を与えた撮影の起動）では `~/.nem` を**読みも書きもしない**（**推奨**。利用者の状態に触れないため）。
+- 環境変数 **`NEM_HOME`** を与えると、`~/.nem` の代わりにその場所を状態の置き場にする（検証用。nem.win と同じ名前。2026-12-02 に nem.mac にも足した）。このとき旧い `~/.ne` からの引き継ぎはしない。`nem.sock` も `NEM_HOME` の中（`NEM_SOCKET` を与えればそこ）。
+- **`scripts/`**（user package の既定の置き場・設定項目 `user-scripts-directory`）は**読むだけで作らない**（無いのは誤りではない。2026-12-02・S-71）。
   （根拠: Sources/nem/AppDelegate.swift、Sources/NemCore/Persist.swift）
 
 ### 1.2 中身の一覧
@@ -24,6 +26,7 @@
 | ファイル | 書くもの | 読む時期 | 形 | OS をまたいで共有できるか |
 |---|---|---|---|---|
 | `init.js` | 利用者（手書き） | 起動の最後 | JavaScript（UTF-8） | 中身次第（パスや OS 固有のコマンドを書けば共有できない） |
+| `scripts/*.js` | 利用者（user package。配られた JS を置く） | 起動時（built-in package の後・`init.js` の前） | JavaScript（UTF-8・先頭にヘッダ〈js-api.md §3.12〉） | 中身次第（`init.js` と同じ） |
 | `custom.json` | `save-options`・`customize-save`（C-c C-c） | 起動時 | JSON オブジェクト | おおむね可。`font-family`・`@名前` の色・`grep-command` の値は OS 依存になりうる（§1.4） |
 | `macros.json` | `name-last-kbd-macro`・`delete-kbd-macro` | 起動時 | JSON オブジェクト | 可（コマンド名・引数が揃っていれば。§1.5） |
 | `compile-commands.json` | `compile`（コマンドが変わったとき） | 起動時 | JSON オブジェクト | キーが絶対パスなので、実質 OS ごとに別の項目になる（§1.6） |
@@ -39,17 +42,22 @@
 1. 旧い名前 `~/.ne` からの引き継ぎ（§2。macOS のみ）
 2. `macros.json`・`history.json`・`compile-commands.json`（`loadPersistentState`）
 3. `custom.json`（`loadCustomOptions`。まだ登録されていない設定項目の値も取っておき、後で登録されたときに効く）
-4. 同梱のモード（JS）。ファイル名の辞書順に読む（`ai-presets.js`・`c-family.js`・`grep.js`・`markdown.js`・`project-types.js`・`survival-card.js`）
-5. `init.js`（手書き。最後に読むので、ここでの設定が customize の値を上書きする）
-6. 外の口（`nem.sock`）を開く（設定項目 `remote-enabled` が t のとき）
-7. コマンドラインで渡されたファイルを開く（§4.3）
+4. **built-in package**: 同梱の JS。ファイル名のバイトの順に読む（`ai-presets.js`・`c-family.js`・`doctor.js`・`grep.js`・`markdown.js`・`packages.js`・`project-types.js`・`survival-card.js`・`tetris.js`）
+5. **user package**（2026-12-02・S-71）: 設定項目 `user-scripts-directory`（既定 `~/.nem/scripts`）の**直下の** `*.js` をファイル名のバイトの順に読む。名前が `.`・`#`・`~` で始まるファイル・下位のフォルダ・`.js` 以外は読まない。`package-load-list` で選ぶ。built-in と同じ名前のファイルも両方読み、後（user）の定義が勝つ。各ファイルはヘッダの `Package-Requires` を評価の前に確かめ、満たさなければ読まない（js-api.md §3.12）
+6. `init.js`（手書き。最後に読むので、ここでの設定が customize の値と user package を上書きする）
+7. 外の口（`nem.sock`）を開く（設定項目 `remote-enabled` が t のとき）
+8. コマンドラインで渡されたファイルを開く（§4.3）
+
+- **`-q`・`--no-init-file`**（起動の引数。2026-12-02・S-76。Emacs と同じ名前）: 3 の `custom.json`・5 の user package・6 の `init.js` を読まない（2・4・7・8 はする）。user package は中身を読まずに `nem.packages()` に `status: "disabled"`・`reason: "-q で起動しているので読まない"` で記録する。**`-q` の起動では `custom.json` に書かない**（`save-options`・`customize-save` は誤り `-q で起動しているので custom.json に保存しません`）。渡し方は固有: nem.mac は起動用のコマンド `nem -q [ファイル…]`（起動中の nem に渡さず `open -n` で新しい nem を起こし、`--args -q` を渡す）か `open -n -a nem.app --args -q`。nem.win は `nem -q`。
+- 設定項目 `user-scripts-directory`・`package-load-list` は 5 より前に要るので、効くのは `custom.json` の値だけ（`init.js`・`set-option` で変えても次の起動から）。`user-scripts-directory` の `~/.nem` は状態の置き場（`NEM_HOME`）、ほかの `~` はホーム、相対は `~/.nem` からの相対。
 
 - 2〜5 で起きた知らせは、起動の最後に **1 つにまとめて** エコー領域に出す（**必須**。エコーの文言なので commands.md §0）。この順に、あるものだけを全角の `／` でつなぐ:
   1. `読めなかったもの: <名前>, <名前>`（例 `macros.json: insert-ab, compile-commands.json`）
   2. `custom.json: 型の合わない値を飛ばしました: <名前>, <名前>`
-  3. `JS の読み込みで誤り: <ファイル名>: <誤り> / <ファイル名>: <誤り>`（同梱の JS と init.js。ファイルの間は半角の ` / `）
-  4. `型の合わない設定の値を捨てました: <名前>（<値の JSON> は <型> ではない）, …`
-- 3 で取っておいた未登録の項目の値は、4・5 でその項目が宣言された時点で型を検め、合わなければ捨てる（全体の値からも保存済みの記録からも消える。**必須**）。
+  3. `JS の読み込みで誤り: <ファイル名>: <誤り> / <ファイル名>: <誤り>`（同梱の JS・user package・init.js。ファイルの間は半角の ` / `）
+  4. `パッケージを読み込まなかった: <名前>（<理由>）, <名前>（<理由>）`（要求を満たさない・`Package-Requires` が読めない物。`-q`・`package-load-list` で意図して読まなかった物は出さない。2026-12-02）
+  5. `型の合わない設定の値を捨てました: <名前>（<値の JSON> は <型> ではない）, …`
+- 3 で取っておいた未登録の項目の値は、4〜6 でその項目が宣言された時点で型を検め、合わなければ捨てる（全体の値からも保存済みの記録からも消える。**必須**）。
 - 読めないファイル（JSON でない・オブジェクトでない）は、その中身を使わずに続ける。ファイルが無いのは誤りではない（**必須**）。読めない `custom.json` も 1 の「読めなかったもの」に `custom.json` として並べ（例 `読めなかったもの: macros.json: insert-ab, custom.json`）、その起動の間は上書きしない（§1.4・options-modes.md §1.6。2026-12-02 に足した。追跡表 S-30）。
   （根拠: Sources/nem/AppDelegate.swift `applicationDidFinishLaunching`、Sources/NemScript/Scripting.swift `loadStartup`・`startupReport`・`loadDirectory`、Sources/NemCore/Options.swift `defineOption`）
 

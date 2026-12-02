@@ -34,6 +34,11 @@ public final class Editor {
     public var keyboardQuitHandler: (() -> Void)?
     /// JS のファイルを読み込む（拡張言語が与える。誤りの文言を返す。load-file）
     public var loadFileHandler: ((String) -> String?)?
+    /// JS の nem.generate（LLM を 1 回呼ぶ）。request の JSON の文字列と完了（ok・応答か誤りの JSON の文字列。main で呼ぶ）。
+    /// 検査に当たれば EditorError を投げる。NemAssist が与える（無ければ未実装）
+    public var generateStart: ((String, @escaping (Bool, String) -> Void) throws -> Void)?
+    /// 走っている nem.generate を取り消す（nil で全部）。取り消した件数を返す
+    public var generateCancel: ((String?) -> Int)?
     /// AI の組（M-x ai の指示とツール。JS の nem.defineAIPreset で定義）
     public internal(set) var aiPresets: [String: AIPreset] = [:]
 
@@ -103,6 +108,10 @@ public final class Editor {
     public var customFile: URL?
     /// 起動のときに読めなかった custom.json（上書きしない。options-modes §1.6・S-30）
     public internal(set) var unreadableCustomFile: URL?
+    /// custom.json へ書かない理由（-q の起動。save-options・customize-save がこの文言の誤りになる）
+    public var customFileRefusal: String?
+    /// 起動時に読んだパッケージの記録（nem.packages()。built-in → user の読んだ順）
+    public var packages: [Packages.Entry] = []
     /// 再起動しても残すもの（名前を付けたマクロ・compile のコマンド）の置き場（アプリが ~/.ne を与える。検証では与えない）
     public var stateDirectory: URL?
 

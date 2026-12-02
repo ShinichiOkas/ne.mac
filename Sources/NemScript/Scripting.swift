@@ -61,6 +61,7 @@ public final class Scripting {
             guard let src = try? String(contentsOfFile: path, encoding: .utf8) else { return "読めません: \(path)" }
             // 読み込み直すときは、それまでのタイマー（古いアニメーションなど）を止める
             self.clearAllTimers()
+            _ = self.editor.generateCancel?(nil)   // 走っている nem.generate も止める（読み直した定義に古い往復が混ざらない）
             self.lastException = nil
             self.context.evaluateScript(src, withSourceURL: URL(fileURLWithPath: path))
             if let exc = self.lastException {
@@ -100,30 +101,83 @@ public final class Scripting {
     /// 読み込みで出た誤り（ファイル名: 文言）
     public private(set) var loadErrors: [String] = []
 
-    /// 起動時の読み込み: 同梱のモード（名前の順）→ init.js。誤り（init.js の分も）と、宣言の時点で捨てた設定の値を、
-    /// 最後に 1 つの文言にまとめてエコーに出す（エコーは 1 つしか出せないので、別々に出すと前の文言が消える）
-    public func loadStartup(modes: URL?, initFile: URL?, notices: [String] = []) {
-        if let modes { loadDirectory(modes) }
-        if let initFile { load(initFile) }
+    /// 起動時の読み込み（files-state.md §1.3・js-api.md §5）: built-in package（同梱の modes を名前の順）→ user package
+    /// （userScripts の直下の *.js を名前の順。package-load-list で選ぶ。quick〈-q〉なら読まずに disabled で記録）→ init.js。
+    /// 誤り（init.js の分も）・読まなかったパッケージ・宣言の時点で捨てた設定の値を、最後に 1 つの文言にまとめてエコーに出す
+    /// （エコーは 1 つしか出せないので、別々に出すと前の文言が消える）
+    public func loadStartup(modes: URL?, userScripts: URL? = nil, initFile: URL?, quick: Bool = false, notices: [String] = []) {
+        editor.packages = []
+        if let modes {
+            if Packages.listScripts(modes, skipTemporary: false).isEmpty { loadErrors.append("同梱の JS がありません: \(modes.path)") }
+            loadDirectory(modes)
+        }
+        if let userScripts {
+            var loadList = ["all"]
+            if case .list(let l) = editor.option("package-load-list") { loadList = l.compactMap(\.stringValue) }
+            for f in Packages.listScripts(userScripts, skipTemporary: true) {
+                let name = f.deletingPathExtension().lastPathComponent
+                loadPackage(f, origin: "user", disabledReason: quick ? "-q で起動しているので読まない" : Packages.loadListReason(loadList, name))
+            }
+        }
+        if let initFile, !quick { load(initFile) }
         if let r = startupReport(notices: notices) { editor.message(r) }
+    }
+
+    /// 1 本のパッケージを、ヘッダの要求を確かめてから読み、記録（editor.packages）に足す。
+    /// disabledReason があれば中身は読まず disabled で足す（-q・package-load-list）。読めない・UTF-8 でないファイルは黙って飛ばす
+    func loadPackage(_ url: URL, origin: String, disabledReason: String? = nil) {
+        var e = Packages.Entry()
+        e.name = url.deletingPathExtension().lastPathComponent
+        e.file = url.path
+        e.origin = origin
+        if let why = disabledReason {
+            e.status = "disabled"; e.reason = why
+            editor.packages.append(e); return
+        }
+        guard let data = try? Data(contentsOf: url), var src = String(data: data, encoding: .utf8) else { return }
+        if src.hasPrefix("\u{FEFF}") { src.removeFirst() }
+        let h = Packages.parseHeader(src)
+        Packages.fill(&e, h)
+        if h.requiresBroken {
+            e.status = "skipped"; e.reason = "Package-Requires の形が読めない: " + Packages.excerpt(h.requiresRaw)
+        } else if case let why = Packages.unmetReason(h.needs), !why.isEmpty {
+            e.status = "skipped"; e.reason = why
+        } else if let err = evaluateFile(src, url) {
+            e.status = "error"; e.reason = err
+            loadErrors.append("\(url.lastPathComponent): \(err)")
+        } else {
+            e.status = "loaded"
+        }
+        editor.packages.append(e)
+    }
+
+    /// ファイルの中身を評価する。誤りの文言を返す
+    func evaluateFile(_ src: String, _ url: URL) -> String? {
+        lastException = nil
+        context.evaluateScript(src, withSourceURL: url)
+        guard let exc = lastException else { return nil }
+        lastException = nil
+        return exc.toString() ?? "?"
     }
 
     /// 起動時の読み込みのまとめの文言（何も無ければ nil）
     public func startupReport(notices: [String] = []) -> String? {
         var parts = notices
         if !loadErrors.isEmpty { parts.append("JS の読み込みで誤り: \(loadErrors.joined(separator: " / "))") }
+        // 読まなかったパッケージ（要求を満たさない物。-q・package-load-list で意図して読まなかった物は出さない）
+        let skipped = editor.packages.filter { $0.status == "skipped" }.map { "\($0.name)（\($0.reason)）" }
+        if !skipped.isEmpty { parts.append("パッケージを読み込まなかった: \(skipped.joined(separator: ", "))") }
         if !editor.droppedOptionValues.isEmpty {
             parts.append("型の合わない設定の値を捨てました: \(editor.droppedOptionValues.joined(separator: ", "))")
         }
         return parts.isEmpty ? nil : parts.joined(separator: "／")
     }
 
-    /// ディレクトリの *.js を名前の順に読む（同梱のモードなど）。読んだ数を返す
+    /// 同梱の JS（built-in package）のディレクトリの *.js を名前の順（バイトの順）に読み、記録に足す。読んだ数を返す
     @discardableResult
     public func loadDirectory(_ dir: URL) -> Int {
-        let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension == "js" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-        for f in files { load(f) }
+        let files = Packages.listScripts(dir, skipTemporary: false)
+        for f in files { loadPackage(f, origin: "built-in") }
         return files.count
     }
 
@@ -477,6 +531,30 @@ public final class Scripting {
             }
         } as @convention(block) (String, JSValue, JSValue) -> Void)
 
+        // nem.generate・nem.cancelGenerate（js-api §3.11）。検査の 1〜5 は JS の値を見る包み（Scripting.generateJS）で済ませ、
+        // 6 以降と送信は本体（editor.generateStart。NemAssist が与える）。request と応答は JSON の文字列で運ぶ（arguments の小数をそのまま通すため）。
+        // 完了は本体が main で cb(ok, JSON の文字列) を呼ぶ。終わったら描き直す
+        let genNative: @convention(block) (String, JSValue) -> Void = { json, cb in
+            guard let start = e.generateStart else { throwJS("未実装: generate"); return }
+            do {
+                try start(json) { ok, payload in
+                    _ = cb.call(withArguments: [ok, payload])
+                }
+            } catch let err as EditorError { throwJS(err.message) } catch { throwJS("\(error)") }
+        }
+        let cancelNative: @convention(block) (String) -> Int = { tag in e.generateCancel?(tag) ?? 0 }
+        context.evaluateScript(Scripting.generateJS)?.call(withArguments: [nem, genNative, cancelNative])
+        // パッケージ（js-api §3.12）: 読み込みの記録と機能の版は本体が持ち、JS は問い合わせるだけ。鍵の順を保つので JSON の文字列で運ぶ
+        let packagesNative: @convention(block) () -> String = { "[" + e.packages.map(Packages.json).joined(separator: ",") + "]" }
+        let featuresNative: @convention(block) () -> String = { Packages.featuresJSON() }
+        context.evaluateScript("""
+        (function (nem, packages, features, spec) {
+          nem.packages = function packages_() { return JSON.parse(packages()); };
+          nem.features = function features_() { return JSON.parse(features()); };
+          Object.defineProperty(nem, "specVersion", {get: function () { return spec; }, set: function () {}, enumerable: true, configurable: false});
+        })
+        """)?.call(withArguments: [nem, packagesNative, featuresNative, Packages.specVersion])
+
         // OS の名前（値のプロパティ。書き換えられない）
         nem.defineProperty("platform", descriptor: [JSPropertyDescriptorValueKey: platform,
                                                     JSPropertyDescriptorWritableKey: false,
@@ -488,4 +566,88 @@ public final class Scripting {
         // console.log はエコー領域へ（Node の癖で書かれても困らないように）
         context.evaluateScript("var console = {log: function(){ nem.message(Array.prototype.join.call(arguments, ' ')); }, error: function(){ nem.message(Array.prototype.join.call(arguments, ' ')); }};")
     }
+
+    /// nem.generate の包み（nem.win の js/worker.js の genPrepare と同じ検査・同じ文言）。(nem, native, nativeCancel) を受ける関数
+    static let generateJS = #"""
+    (function (nem, native, nativeCancel) {
+      var isArr = Array.isArray, toStr = Object.prototype.toString, keysOf = Object.keys;
+      var GEN_KEYS = ["provider", "model", "system", "messages", "tools", "maxTokens", "tag"];
+      function gerr(m) { return new Error("generate: " + m); }
+      function jshow(v) { try { var s = JSON.stringify(v); return s === undefined ? String(v) : s; } catch (e) { return String(v); } }
+      function isPlainObj(v) { return v !== null && typeof v === "object" && !isArr(v) && toStr.call(v) !== "[object Date]"; }
+      function genJson(v, path) {   // toolCalls[].arguments の中身: JSON にできる値だけ（小数はそのまま）
+        if (v === null || typeof v === "string" || typeof v === "boolean") return v;
+        if (typeof v === "number") { if (!isFinite(v)) throw gerr(path + " に JSON にできない数があります"); return v; }
+        if (isArr(v)) return v.map(function (x, i) { return x === undefined ? null : genJson(x, path + "[" + i + "]"); });
+        if (isPlainObj(v)) {
+          var o = {};
+          keysOf(v).forEach(function (k) { if (v[k] !== undefined) o[k] = genJson(v[k], path + "." + k); });
+          return o;
+        }
+        throw gerr(path + " に JSON にできない値があります（" + typeof v + "）");
+      }
+      function genPrepare(req) {
+        if (!isPlainObj(req)) throw gerr("引数はオブジェクトで渡す");
+        var ks = keysOf(req).filter(function (k) { return req[k] !== undefined && req[k] !== null; });   // null は渡さないと同じ
+        ks.forEach(function (k) { if (GEN_KEYS.indexOf(k) < 0) throw gerr("知らない引数 " + k); });
+        ks.forEach(function (k) {
+          var v = req[k];
+          var want = k === "messages" || k === "tools" ? "array" : k === "maxTokens" ? "integer" : "string";
+          var good = want === "array" ? isArr(v) : want === "integer" ? (typeof v === "number" && Number.isInteger(v)) : typeof v === "string";
+          if (!good) throw gerr("引数 " + k + " は " + want + " です（" + jshow(v) + "）");
+        });
+        if (req.tools) req.tools.forEach(function (t) { if (typeof t !== "string") throw gerr("引数 tools は string の array です（" + jshow(req.tools) + "）"); });
+        var ms = req.messages;
+        if (ms === undefined || ms === null) throw gerr("引数 messages が要ります");
+        if (ms.length === 0) throw gerr("messages が空です");
+        var out = [];
+        for (var i = 0; i < ms.length; i++) {
+          var m = ms[i], pre = "messages[" + i + "] ";
+          if (!isPlainObj(m)) throw gerr(pre + "は object です");
+          if (m.role !== "user" && m.role !== "assistant" && m.role !== "tool") throw gerr(pre + "role は user・assistant・tool のどれかです");
+          if (typeof m.content !== "string") throw gerr(pre + "content は文字列です");
+          var o = {role: m.role, content: m.content};
+          if (m.role === "assistant" && m.toolCalls !== undefined && m.toolCalls !== null) {
+            if (!isArr(m.toolCalls)) throw gerr(pre + "toolCalls は {id, name, arguments} の配列です");
+            o.toolCalls = m.toolCalls.map(function (c) {
+              if (!isPlainObj(c) || typeof c.id !== "string" || typeof c.name !== "string" || !isPlainObj(c.arguments))
+                throw gerr(pre + "toolCalls は {id, name, arguments} の配列です");
+              return {id: c.id, name: c.name, arguments: genJson(c.arguments, "messages[" + i + "].toolCalls[].arguments")};
+            });
+          }
+          if (m.role === "tool") {
+            if (typeof m.toolCallId !== "string" || typeof m.name !== "string" || m.toolCallId === "" || m.name === "")
+              throw gerr(pre + "tool には toolCallId と name が要ります");
+            o.toolCallId = m.toolCallId;
+            o.name = m.name;
+            if (m.isError === true) o.isError = true;
+          }
+          out.push(o);
+        }
+        if (out[out.length - 1].role === "assistant") throw gerr("messages の最後は assistant にできません");
+        var r = {messages: out};
+        ["provider", "model", "system", "tools", "maxTokens", "tag"].forEach(function (k) { if (req[k] !== undefined && req[k] !== null) r[k] = req[k]; });
+        return r;
+      }
+      // 失敗は Promise の棄却だけ（引数の誤りも、呼んだ時点で棄却済みの Promise）
+      nem.generate = function generate(req) {
+        var json;
+        try { json = JSON.stringify(genPrepare(req)); } catch (e) { return Promise.reject(e); }
+        return new Promise(function (resolve, reject) {
+          native(json, function (ok, payload) {
+            var o = JSON.parse(payload);
+            if (ok) { resolve(o); return; }
+            var err = new Error(o.message);
+            if (o.cancelled) err.cancelled = true;
+            reject(err);
+          });
+        });
+      };
+      // tag の付いた走っている生成をすべて取り消し、件数を返す（tag の省略で「全部」にはしない）
+      nem.cancelGenerate = function cancelGenerate(tag) {
+        if (typeof tag !== "string") throw new Error("cancelGenerate: tag が要ります");
+        return nativeCancel(tag);
+      };
+    })
+    """#
 }

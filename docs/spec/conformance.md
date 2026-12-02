@@ -130,10 +130,13 @@ allow は「未実装で困っている」逃げ道にしない。未実装の�
    - いまのバッファは `*scratch*` で、中身を空、point を 0 にしておく。
    - 窓は本文 80 桁 × 20 行（display.md §4.2）。
 2. **`setup.files`**: 値が `base64:` で始まれば、残りをバイト列として書く。ほかは UTF-8 の文字列として書く。サブディレクトリも作る。
+   - **`setup.llm`**（2026-12-02・S-69）: 偽の提供元の返事 `{"/<ホスト><パス>": [返事, …]}`（例 `/localhost/api/chat`・`/api.anthropic.com/v1/messages`）。返事は `{"body": {…提供元の形…}, "status": 200, "delay": 秒, "hold": true}`（`hold` は返さない）。パスごとに順に使い、尽きたら HTTP 500。`/api/tags`（GET）は返事が無ければ `fake-model` 1 つ。実行器は `nem.generate` の送り口をこれに差し替え、**本物の通信をしない**（`setup.llm` が無い台本でも差し替えて、返事は 500 にする）。nem.mac は `FakeLLM`（NemAssist/Generate.swift）、nem.win は `fake_provider.py` と同じ規則。
+   - **`setup.llmKeys`**（同）: `{"anthropic": "test-key", …}`。実行器はキーチェーン・環境変数を見ず、ここにある鍵だけを「設定済み」とみなす（無い台本では鍵は 1 つも無い）。LLM の設定（`llm.provider`・`llm.model.*`・`llm.ollama.host`）も利用者のものを読まず、空から始める（提供元の既定は apple・ollama の接続先は `http://localhost:11434`）。
 3. **段の種類**
    - `{"type": s}`: IME などで確定した文字列の入力（nem.mac の `insertText`）。前置キーの途中なら、1 文字はキーとして扱う。
    - `{"keys": "C-x C-f"}`: キー列を 1 つずつ流す（`feedKeys`）。キーの書き方は keys.md。
    - `{"call": name, "args": {...}}`: 構造化して呼ぶ（`call`。対話しない）。
+   - `{"sleep": ミリ秒}`: 主ループを回して待つ（タイマー・`nem.generate` の完了が届く。2026-12-02）。
    - `{"readFile": path}`: 一時ディレクトリからの相対パスのファイルを読み、中身を base64 にして `expect` と比べる。
    - `{"remote": {…}}`: 外部操作の口の 1 行（remote-mcp.md の要求のオブジェクト。例 `{"id": 1, "command": "point"}`）を、ソケットを通さずに口の処理（nem.mac は `RemoteServer.handle`）へ直接渡す。`expect` は**応答のオブジェクトを丸ごと**（`id`・`ok`・`result`・`error` など）比べる。許可（`remote-allow-write`）は台本の中で `set-option` で変える。
 4. **判定**
@@ -161,7 +164,7 @@ nem.mac の実行器は `swift run nem-spec --conformance [ディレクトリ]` 
 - **文言の扱い（必須／比べない）**: 台本に入る文言——コマンドの戻り値の文字列（`ok: …` など）・`buffer-lines`／`search-lines` の書式・`describe-command` の文・`*grep*`／`*compilation*`／`*AI*` の見出しと終わりの行・エコーの文言（誤りの文言を含む）——は**必須**（一字一句そろえる）。AI や外のエージェントが読む面だからである。それ以外の doc・説明・プロンプトの言い回しは比べない（揃えるのが望ましいが、互換の条件にしない）。この規則は commands.md §0・features.md §0 と同じ。
   - 理由: AI のツールの戻り値は、エージェントにとっての画面であり、両版で同じに見えるべきだから。
 
-### いまの台本（23 本）
+### いまの台本（27 本）
 
 | 台本 | 確かめること |
 |---|---|
@@ -189,6 +192,10 @@ nem.mac の実行器は `swift run nem-spec --conformance [ディレクトリ]` 
 | `22-display` | 画面（display.md）: 折り返しの上下の移動・保つ桁は表示の桁・`truncate-lines`・`line-move-visual`・行番号の切り替え。表の桁揃えと印は画面だけなので台本に入らない（§3 で確かめる） |
 | `23-indent` | C 系の字下げ（options-modes.md §4.2）: C・C++・Java・「;」の無い JavaScript・Swift の字下げを消して 1 行ずつ TAB、打つ流れの `electricWhen`（`:`・`{`）と `C-u 3 :` |
 | `24-version` | `version`（features.md §22）: 引数なしで呼べて戻り値が `string`。文は commit・日時・場所でビルドごとに違うので expect を書かない |
+| `25-js-generate` | `nem.generate`（js-api.md §3.11・2026-12-02）: 送る前の検査の順と文言・`js-generate`・偽の提供元（`setup.llm`）との往復（ollama・anthropic・openai・grok・gemini）・送信のエコー・`sleep-for` の間の完了・同時 4 件・tag と `C-g` と `load-file` の取り消し・鍵が漏れない。nem.win の tests/generate と同じ中身（24 は S-20 の案のために空けてある） |
+| `25b-js-generate-nokey` | `nem.generate`: 鍵が無いときの棄却の文言（`setup.llmKeys` なし） |
+| `26-packages` | パッケージ（js-api.md §3.12）: `nem.features()`・`nem.specVersion`・同梱の JS の記録と行の鍵の順・`list-packages`・`describe-package`。読み込みの順・`-q`・`package-load-list` は実行器の `setup.home`・`setup.args`（未）が要るので、nem.mac は selftest で確かめる |
+| `30-doctor` | 同梱の `doctor.js`（js-api.md §7.8）: 画面の文言・送信・待ち・改行・失敗・取り消し。偽の提供元（`setup.llm`）。nem.win の tests/doctor と同じ中身 |
 
 ### これから足す台本（未着手）
 

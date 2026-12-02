@@ -1,6 +1,6 @@
 <!-- 生成物: swift run nem-spec で作る。手で直さない -->
 
-# コマンドの登録簿（232 個）
+# コマンドの登録簿（260 個）
 
 列の意味は docs/spec/commands.md。remote: read＝既定で外から呼べる／write＝remote-allow-write のときだけ／never＝外からは呼べない。rec＝キーボードマクロに記録する。int＝対話で引数を集める。
 
@@ -71,6 +71,7 @@
 | `describe-key-briefly` | `<f1> c` |  | `null`  | write |  |  | キー列に割り当てられたコマンドの名前をエコー領域に出す（<f1> c） |
 | `describe-mode` | `<f1> m` `h (special-mode)` |  | `null`  | write |  |  | いまのバッファのモードの説明とキーを *Help* に出す |
 | `describe-option` | `<f1> o` `<f1> v` | **name**:string | `null`  | write |  | ✓ | 設定項目の説明を *Help* に出す |
+| `describe-package` | `<f1> P` | **name**:string | `null`  | write | ✓ | ✓ | パッケージの名前・版・由来・状態・理由・要求などを *Help* に出す。同名が 2 つ（built-in と user）あれば両方 |
 | `digit-argument` | `M-0` `M-1` `M-2` `M-3` `M-4` `M-5` `M-6` `M-7` `M-8` `M-9` |  | `null`  | write |  |  | 前置引数の数字（M-0〜M-9） |
 | `dired` | `C-x d` | **directory**:string | `string` バッファ名 | write | ✓ | ✓ | ディレクトリのファイルの一覧を開く（C-x d） |
 | `dired-do-copy` | `C (dired-mode)` | **to**:string | `null`  | write | ✓ | ✓ | ポイントの行のファイルを写す（C。行き先がディレクトリならその中へ） |
@@ -86,6 +87,14 @@
 | `dired-unmark` | `u (dired-mode)` | count:integer=`1` | `null`  | write | ✓ |  | ポイントの行の印を外して次の行へ（u） |
 | `dired-up-directory` | `^ (dired-mode)` |  | `null`  | write | ✓ |  | 一つ上のディレクトリの Dired へ（^） |
 | `display-line-numbers-mode` |  | arg:integer=null | `null`  | write | ✓ |  | display-line-numbers-mode を入り切りする（arg: 1 で入れる、0 で切る、省略で反転）。左の欄に行番号を出す・消す（このバッファ。全部のバッファは設定項目 display-line-numbers） |
+| `doctor` |  | args:object=null | `null`  | write | ✓ |  | doctor: LLM とチャットする *doctor* を開く（あれば移る）。新しい会話は doctor-new |
+| `doctor-cancel` | `C-c C-c (doctor-mode)` | args:object=null | `null`  | write | ✓ |  | doctor: 送信中の生成を取り消す |
+| `doctor-clear` | `C-c C-k (doctor-mode)` | args:object=null | `null`  | write | ✓ |  | doctor: 会話を消して新しく始める |
+| `doctor-mode` |  |  | `null`  | write | ✓ |  | Doctor モードにする。LLM とチャットする。RET で送信、C-j で改行 |
+| `doctor-new` |  | args:object=null | `null`  | write | ✓ |  | doctor: 会話を消して *doctor* を新しく始める |
+| `doctor-newline` | `C-j (doctor-mode)` | args:object=null | `null`  | write | ✓ |  | doctor: 入力欄で改行する（RET は送信） |
+| `doctor-quit` | `C-c C-q (doctor-mode)` | args:object=null | `null`  | write | ✓ |  | doctor: 会話を終えて *doctor* を閉じる |
+| `doctor-send` | `RET (doctor-mode)` | args:object=null | `null`  | write | ✓ |  | doctor: 入力欄の文を LLM へ送る |
 | `downcase-word` | `M-l` |  | `null`  | write |  |  | （未実装）未実装 |
 | `end-kbd-macro` | `C-x )` |  | `integer` 記録したコマンドの数 | write |  |  | キーボードマクロの記録を終える（C-x )） |
 | `end-of-buffer` | `M->` `> (special-mode)` |  | `null`  | write | ✓ |  | バッファの末尾へ（元の位置にマークを置く） |
@@ -133,6 +142,7 @@
 | `list-buffers` | `C-x C-b` |  | `null`  | write | ✓ |  | バッファの一覧を *Buffer List* に出す（RET・f でその行のバッファへ） |
 | `list-kbd-macros` |  |  | `object` {名前: [{name, args}]} | write |  |  | 名前を付けたマクロの一覧を返す（*Help* にも出す） |
 | `list-options` |  |  | `array` [{name, type, value, default, doc, scope, group, local}] | read |  |  | 設定項目の一覧を返す |
+| `list-packages` |  | args:object=null | `null`  | write | ✓ |  | パッケージの一覧 *Packages* を開く（読み込んだ built-in package と user package・状態・説明） |
 | `llm` |  | provider:string=null | `null`  | write | ✓ |  | 領域を LLM に渡し、応答で置き換える。provider を省くと選んでいる提供元（llm.provider） |
 | `llm-list-models` |  |  | `null`  | write | ✓ |  | 選んでいる LLM のモデル一覧をバッファに出す |
 | `llm-select-provider` |  | **provider**:string<br>model:string=null | `string` 提供元とモデルの表示 | write |  | ✓ | M-x llm・M-x ai で使う LLM の提供元を選び、続けてモデルを選ぶ（どちらも TAB で補完） |
@@ -168,6 +178,14 @@
 | `open-line` | `C-o` | count:integer=`1` | `null`  | write | ✓ |  | ポイントの後ろに改行を count 個入れる（ポイントは動かない） |
 | `other-frame` | `C-x 5 o` | count:integer=`1` | `null`  | write | ✓ |  | count 個先のフレームへ（C-x 5 o） |
 | `other-window` | `C-x o` | count:integer=`1` | `null`  | write | ✓ |  | count 個先の窓を選ぶ |
+| `package-describe` |  | args:object=null | `null`  | write | ✓ |  | package-describe: 名前のパッケージを *Help* に説明する（M-x describe-package の表示） |
+| `package-menu-describe-package` | `? (package-menu-mode)` `RET (package-menu-mode)` | args:object=null | `null`  | write | ✓ |  | package-menu: ポイントの行のパッケージを説明する |
+| `package-menu-execute` | `x (package-menu-mode)` | args:object=null | `null`  | write | ✓ |  | 未実装（パッケージ管理は予約） |
+| `package-menu-mark-delete` | `d (package-menu-mode)` | args:object=null | `null`  | write | ✓ |  | 未実装（パッケージ管理は予約） |
+| `package-menu-mark-install` | `i (package-menu-mode)` | args:object=null | `null`  | write | ✓ |  | 未実装（パッケージ管理は予約） |
+| `package-menu-mark-upgrades` | `U (package-menu-mode)` | args:object=null | `null`  | write | ✓ |  | 未実装（パッケージ管理は予約） |
+| `package-menu-mode` |  |  | `null`  | write | ✓ |  | Packages モードにする。パッケージの一覧。RET か ? でその行の説明、g で読み直し、q で閉じる |
+| `package-menu-refresh` | `g (package-menu-mode)` | args:object=null | `null`  | write | ✓ |  | package-menu: 一覧を読み直す |
 | `point` |  |  | `integer` 0 始まりの文字位置 | read |  |  | ポイントの位置を返す |
 | `point-to-register` | `C-x r SPC` | **register**:string | `null`  | write | ✓ | ✓ | ポイントの位置をレジスタに覚える（C-x r SPC） |
 | `preview-buffer` | `C-c C-c p (markdown-mode)` |  | `boolean` プレビューできたか | write |  |  | バッファのプレビューを別の窓に出す（Markdown など。打つと追従する） |
@@ -179,7 +197,7 @@
 | `pwd` |  |  | `string` ディレクトリ | read |  |  | いまのバッファのカレントディレクトリを示す |
 | `query-replace` | `M-%` | **from**:string<br>**to**:string<br>answers:string=null | `integer` 置き換えた数 | write |  | ✓ | 一致を一つずつ確かめながら置き換える（M-%。領域があれば領域の中だけ） |
 | `query-replace-regexp` | `C-M-%` | **from**:string<br>**to**:string<br>answers:string=null | `integer` 置き換えた数 | write |  | ✓ | 正規表現の一致を一つずつ確かめながら置き換える（C-M-%） |
-| `quit-window` | `q (special-mode)` |  | `null`  | write | ✓ |  | この窓から今のバッファを外し、前のバッファを出す（q） |
+| `quit-window` | `q (package-menu-mode)` `q (special-mode)` |  | `null`  | write | ✓ |  | この窓から今のバッファを外し、前のバッファを出す（q） |
 | `re-search-backward` |  | **regexp**:string<br>count:integer=`1` | `integer` 移った位置 | write | ✓ | ✓ | ポイントから前へ正規表現 regexp を探し、count 個目の一致の頭へ移る |
 | `re-search-forward` |  | **regexp**:string<br>count:integer=`1` | `integer` 移った位置 | write | ✓ | ✓ | ポイントから後ろへ正規表現 regexp を探し、count 個目の一致の後ろへ移る |
 | `read-only-mode` | `C-x C-q` | arg:integer=null | `null`  | write | ✓ |  | read-only-mode を入り切りする（arg: 1 で入れる、0 で切る、省略で反転）。バッファを読み取り専用にする・戻す（C-x C-q） |
@@ -226,6 +244,16 @@
 | `terminal-screen` |  |  | `object` {lines, cursor: {row, col}, rows, cols, title, alt_screen, running} | read |  |  | 端末の画面を読む |
 | `terminal-send-key` |  | **key**:string | `null`  | write | ✓ |  | 端末へキーを送る（Emacs の表記: RET、C-c、<up>、M-f など） |
 | `terminal-send-string` |  | **text**:string | `null`  | write | ✓ |  | 端末へ文字列をそのまま送る（打鍵と同じ） |
+| `tetris` |  | args:object=null | `null`  | write | ✓ |  | Play Tetris |
+| `tetris-down` | `<down> (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-hard-drop` | `SPC (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-left` | `<left> (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-mode` |  |  | `null`  | write | ✓ |  | Tetris モードにする。 |
+| `tetris-new` | `n (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-pause` | `p (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-quit` | `q (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-right` | `<right> (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-rotate` | `<up> (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
 | `text-mode` |  |  | `null`  | write | ✓ |  | Text モードにする。文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる |
 | `toggle-truncate-lines` | `C-x x t` |  | `any` 横スクロール（truncate-lines）になったら true | write | ✓ |  | 長い行の見せ方を、折り返しと横スクロールで切り替える（このバッファ。C-x x t） |
 | `transpose-chars` | `C-t` |  | `null`  | write |  |  | （未実装）未実装 |

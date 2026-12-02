@@ -98,6 +98,7 @@ extension Editor {
 
     /// 全体の値のうち既定値と違うものを JSON で書く（customize の画面が書く。手書きの init.js は後から読んで上書きする）
     public func saveCustomOptions(to url: URL) throws {
+        if let r = customFileRefusal { throw EditorError(r) }
         // 読めないファイルは上書きしない（利用者の中身を失わない。nem.win と同じ文言。S-30）
         if unreadableCustomFile?.standardizedFileURL == url.standardizedFileURL {
             throw EditorError("custom.json に書けません: 起動のときに読めなかったので上書きしません（直して nem を起動し直す）")
@@ -165,6 +166,9 @@ extension Editor {
     }
 
     func registerOptionCommands() {
+        // nem.generate（js-api §3.11）。宣言はコア（同梱の JS が撃つ瞬間にも在るように）
+        try? defineOption(Option("js-generate", .bool, default: .bool(true),
+                                 doc: "JS の nem.generate（LLM を 1 回呼ぶ）を許す。nil なら棄却する。送るたびにエコーと *Generate* に出る", group: "ai"))
         define("save-options", doc: "設定（全体の値のうち既定と違うもの）を custom ファイル（~/.nem/custom.json）に保存する",
                returns: "保存したパス") { e, _ in
             guard let url = e.customFile else { throw EditorError("custom ファイルの場所が決まっていません") }
