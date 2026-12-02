@@ -14,7 +14,7 @@
   const v = f && typeof f.face === "string" ? f.face.split(".").map(Number) : [0, 0];
   if (!(v[0] > 1 || (v[0] === 1 && v[1] >= 1))) return;
 
-  // 32 件。名前の順（generated/registry.json の faces と同じ順）
+  // 36 件。名前の順（generated/registry.json の faces と同じ順）
   const faces = [
     ["bold", {bold: true}],
     ["bold-italic", {bold: true, italic: true}],
@@ -32,6 +32,10 @@
     ["heading-2", {fg: "@purple", bold: true}],
     ["heading-3", {fg: "@teal", bold: true}],
     ["heading-4", {fg: "@indigo", bold: true}],
+    ["hi-blue", {fg: "#000000", bg: "#87cefa"}],  // hi-lock の顔（highlight-regexp。ad1-commands §6.7）
+    ["hi-green", {fg: "#000000", bg: "#98fb98"}],
+    ["hi-pink", {fg: "#000000", bg: "#ffb6c1"}],
+    ["hi-yellow", {fg: "#000000", bg: "#ffff00"}],
     ["hr", {fg: "@tertiary", strike: true}],
     ["italic", {italic: true}],
     ["keyword", {fg: 5}],
