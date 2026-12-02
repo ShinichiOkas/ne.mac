@@ -224,7 +224,7 @@ Editor（1 つ）
 
 ### 4.1 持ち方
 
-- **必須**: マークはバッファごとに 1 つ（窓ごとではない）。マークの履歴（mark ring）は無い。
+- **必須**: マークはバッファごとに 1 つ（窓ごとではない）。マークの履歴（mark ring）は §4.2 のとおり持つ。
 - **必須**: 領域はポイントとマークの間。`start = min(point, mark)`・`end = max(point, mark)`。
 - **必須**: 領域が「有効」（`markActive`、強調して見せる）かどうかを別に持つ。**transient-mark-mode は常に入っている**（切る設定は無い）。
 
@@ -244,6 +244,7 @@ Editor（1 つ）
 | `insert-register` | 入れた文字列の後ろ（ポイントは頭） | ならない |
 
 - **必須**（mark ring。2026-12-03 に決定: Emacs と同じに作る）: バッファごとに **mark ring**（直前までのマークの履歴。最大 16。Emacs の `mark-ring`・`mark-ring-max`）を持つ。上の表の「マークを置く」うち `set-mark-command`・`mark-whole-buffer`・`beginning-of-buffer`・`end-of-buffer`・`search-*`（対話）・isearch を抜けたとき・`yank` は、Emacs の `push-mark` と同じに、**置く前のマーク（あれば）を ring の先頭に積んでから**置く。`set-mark`・`exchange-point-and-mark` は積まない（Emacs の `set-mark`・`exchange-point-and-mark` と同じ）。ring の位置は編集に追従する目印で持つ。
+- **必須**（2026-12-03 に決定: Emacs の `set-mark-command`〔simple.el〕と同じに作る）: **直前のコマンドも `set-mark-command` のとき**（`C-SPC` を続けて打ったとき）、`set-mark-command` はマークを積まず置き直さず、**領域の有効・無効を切り替えるだけ**にする（有効→無効は `Mark deactivated`、無効→有効は `Mark activated` をエコーする。マークが無ければ通常どおり置く）。同じ位置で 2 回打っても mark ring に同じ位置が重ならず、`Mark set` も出ない。
 - **必須**: `set-mark-command {arg}`（`C-u C-SPC`）: `arg`（integer。省略可。前置引数の数）が与えられたら、マークを置かず、**マークへ戻って ring を 1 つ戻す**（Emacs の `pop-to-mark-command`。lisp/simple.el）: マークが無ければ誤り `No mark set in this buffer`。ポイントがマークと同じ位置なら `Mark popped` を出す。ポイントをマークへ動かし、ring の先頭をマークにして、いまのマークを ring の末尾へ回す（ring が空ならマークはそのまま）。領域の有効・無効は変えない。`C-u C-u C-SPC`（グローバルマークリング）と `set-mark-command-repeat-pop` は無い。
 
 ### 4.3 領域が有効でなくなる条件（必須）
