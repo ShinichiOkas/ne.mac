@@ -1,14 +1,17 @@
-# 拡張言語 JavaScript の API（nem.mac / nem.win 共通仕様）
+# 拡張言語 JavaScript の API（共通仕様）
 
 この章は、nem の拡張言語（JavaScript）の**実行環境**と、グローバル `nem` の**すべての関数**を定める。
-目標は「nem.mac で動く拡張（同梱の `Resources/modes/*.js`、利用者の `~/.nem/init.js`、`load-file` で読むファイル）が、nem.win でも**同じファイルのまま**同じ意味で動く」こと。nem.win がどの JS エンジン（V8・ChakraCore・QuickJS・WebView2 など）を使うかは問わない。
+目標は「ある実装で動く拡張（同梱の `modes` ディレクトリの `*.js`、利用者の `<状態の置き場>/init.js`、`load-file` で読むファイル）が、別の実装でも**同じファイルのまま**同じ意味で動く」こと。どの JS エンジンを使うかは問わない。
+
+**状態の置き場**: 利用者ごとの設定・状態を置くディレクトリ。具体の場所は実装が決める（OS 差分）。以後は `<状態の置き場>/init.js` のように書く。
+**ホームの省略記法**: パスの引数で利用者のホームを表す書き方。具体の記号は実装が決める（OS 差分）。
 
 規範の強さ:
 
 - **必須** — 揃えないと拡張の互換が壊れる
 - **推奨** — 揃えるのが望ましい
-- **固有** — OS ごとに違ってよい（Windows での対応案を添える）
-- **現状** — nem.mac の今の振る舞い（JavaScriptCore の橋渡しの都合で決まっているもの）。nem.win は真似なくてよいが、拡張がこれに頼っていたら壊れる点を書く
+- **固有** — OS ごと・実装ごとに違ってよい（満たすべき条件は書く。具体は実装が決める。OS 差分は osdepend）
+- **現状** — 現時点の振る舞い（JS エンジンの橋渡しの都合で決まっているもの）。別の実装は真似なくてよいが、拡張がこれに頼っていたら壊れる点を書く
 - **未実装**・**未決** — まだ無い・決まっていない
 
 コマンドの一覧（名前・引数・戻り値）は機械出力の `docs/spec/generated/commands.md`・`registry.json`、設定項目は `generated/options.md`、モードは `generated/modes.md`、キーは `generated/keys.md` にある。ここでは表を写さず、**JS から見た振る舞い**を書く。
@@ -17,11 +20,10 @@
 
 ## 1. 実行環境
 
-（根拠: Sources/NemScript/Scripting.swift、Sources/nem/AppDelegate.swift）
 
 ### 1.1 エンジンと言語の版
 
-- nem.mac は macOS の **JavaScriptCore**（`JSContext` を 1 つ）を使う。**Node.js ではない**。`require`・`process`・`fs`・`module`・`exports`・`Buffer`（Node の）は無い。
+- 実装はネイティブの **JS エンジン**を使い、JS の実行環境を 1 つ持つ。**Node.js ではない**。`require`・`process`・`fs`・`module`・`exports`・`Buffer`（Node の）は無い。
 - **必須**: エディタ全体で **JS の実行環境（realm）は 1 つ**。同梱のファイル、`init.js`、`load-file`、`eval-expression`、JS のコマンド・フック・タイマーは、すべて同じグローバルを共有する。
 - **必須**: ファイルは **classic script**（ES modules ではない）として評価する。トップレベルの `function`・`var`・`const`・`let` の名前と `globalThis` に足した名前は、後から読むファイルからも見える（例: `c-family.js` は即時関数の中から `globalThis.cSyntax`・`cIndent`・`withKeywords` を出すので、`init.js` から使える）。
   - ES modules（`import`/`export`）は**未実装**（docs/architecture.md AD-5 界面 11 に予定として載っているだけ）。
@@ -30,13 +32,13 @@
   | 機能 | 使っている場所 |
   |---|---|
   | `const`/`let`、アロー関数、`for…of`、テンプレート文字列（複数行） | c-family.js・markdown.js（`mdStyle`）・hanoi |
-  | `async`/`await`、`Promise` | hanoi-by-gemma4.js、selftest（async のコマンド） |
+  | `async`/`await`、`Promise` | hanoi-by-gemma4.js、async のコマンドの試験 |
   | 正規表現の後読み `(?<=…)`・`(?<!…)`、名前なしの後方参照 `\1`、`m`/`g` フラグ | markdown.js（`mdInline`・`mdBlocks`） |
   | 正規表現の文字クラスの中の非 ASCII の範囲（`u` フラグなし） | markdown.js（`mdSlug`） |
   | `String.prototype.repeat/startsWith/endsWith/trim`、`Object.assign`、`Object.keys`、`Array.prototype.map/concat/slice/indexOf/join/filter`、`JSON.parse`、`Math.*`、`parseInt` | 同梱のファイル全般 |
   | `globalThis`、即時関数 | 同梱のファイル全部（読み直しに強い形・§8.4） |
 
-  JavaScriptCore（macOS 現行）は ES2020 以降を満たす。QuickJS・V8 も満たす。ChakraCore は後読みに対応しないため**使えない**（推奨: V8〈WebView2 を含む〉か QuickJS）。
+  JS エンジンは、後読みを含む ES2020 以降の機能を満たすこと。後読みに対応しないエンジンは**使えない**。
 
 ### 1.2 グローバルにあるもの・無いもの
 
@@ -49,7 +51,7 @@
 | `setTimeout`・`clearTimeout`・`setInterval`（グローバル） | **無い**。タイマーは `nem.setTimeout` だけ | 必須（グローバルに足さない。拡張がエンジン次第の関数に頼らないように） |
 | `queueMicrotask`・`require`・`process`・`fetch`・`XMLHttpRequest` | 無い | 必須（足さない） |
 
-`console` はエンジン由来のものを捨て、nem が `var console = {log: …, error: …}` で置き換える。nem.win も同じ形に揃える（エンジンに組み込みの `console` があっても、`log`・`error` 以外を出さない）。
+`console` はエンジン由来のものを捨て、nem が `var console = {log: …, error: …}` で置き換える。各実装は同じ形に揃える（エンジンに組み込みの `console` があっても、`log`・`error` 以外を出さない）。
 
 ### 1.3 呼び出しの単位とマイクロタスク
 
@@ -60,7 +62,7 @@
   4. JS で定義したコマンドの本体・モードの `indent`・`preview`・マイナーモードの `toggled`・フック・プロジェクトの種類の `command`・AI の組の `system`
   5. `nem.setTimeout` のコールバック
   6. `nem.generate` の完了（解決・棄却。§3.11。2026-12-02 に足した）
-- **必須**: nem から JS への 1 回の呼び出しが戻る**前に、マイクロタスク（Promise の反応）をすべて流し切る**。JavaScriptCore は API の呼び出しが外側に戻るときに自動で流す（実測: `Promise.resolve().then(…)` の反応は `evaluateScript` が戻る前に走る）。V8・QuickJS では埋め込み側が明示的に流す（V8: `MicrotasksPolicy::kAuto` か呼び出しごとに `PerformMicrotaskCheckpoint`、QuickJS: `JS_ExecutePendingJob` を空になるまで）。
+- **必須**: nem から JS への 1 回の呼び出しが戻る**前に、マイクロタスク（Promise の反応）をすべて流し切る**。エンジンが API の呼び出しの戻りで自動に流すならそのまま、そうでなければ埋め込み側が明示的に流す（具体は osdepend）。
   - これに頼っているもの: `async` のコマンドの失敗の検出（§3.4 `defineCommand`）、hanoi の `await new Promise(r => nem.setTimeout(r, 500))` の連鎖（タイマーで `resolve` した後の `await` の続きが、同じタイマーの呼び出しの中で走り、その後で描き直される）。
 - 長く走る JS を打ち切る仕組み（時間の上限）は**未実装**（AD-5 界面 12 に予定）。無限ループはエディタを止める。
 
@@ -68,13 +70,11 @@
 
 `console.log("a", 1)` は `nem.message("a 1")` と同じ（エコー領域に `a 1`）。`Array.prototype.join.call(arguments, ' ')` なので、オブジェクトは `[object Object]`、`null`/`undefined` は空文字になる（`join` の規則）。ログのファイルや `*Messages*` には残らない（**現状**。`*Messages*` は未実装）。
 
-（根拠: Scripting.swift の最終行の `evaluateScript("var console = …")`、selftest「console.log goes to echo area」）
 
 ---
 
 ## 2. 誤りの伝わり方
 
-（根拠: Scripting.swift `exceptionHandler`・`evaluate`・`callJS`・`loadFileHandler`・`setTimeout`・`defineCommand`、Modes.swift `runHooks`・`setMinorMode`、selftest「sync JS error propagates」「async rejection propagates」「hook runs, failing hook reported」「load-file reports JS error with line」）
 
 ### 2.1 JS から nem へ（`nem.*` の関数が誤りを出すとき）
 
@@ -100,14 +100,14 @@ JS の中で捕まえられなかった例外は、入口ごとに次のよう�
 | `nem.setTimeout` のコールバック | エコーに出す。タイマーは 1 回きりなので続きは無い。コールバックが Promise を返した（async function）なら、その失敗も後からエコーに出す | `JS error（setTimeout）: <例外の文字列>`／Promise の失敗は `JS error（async）: …` |
 | フック | そのフックを**外し**、エコーに出す。エディタは止めない | `<フック名> のフック <id> を外しました: JS error: …` |
 | マイナーモードの `toggled` | エコーに出す。モードの入り切りそのものは済んでいる | `<モード名>: JS error: …` |
-| モードの `indent` | 字下げをあきらめ、エコーに出す（TAB は字下げの代わりにタブを入れる・selftest「indent error falls back to tab」） | `indent: JS error: …` |
+| モードの `indent` | 字下げをあきらめ、エコーに出す（TAB は字下げの代わりにタブを入れる） | `indent: JS error: …` |
 | モードの `preview`・AI の組の `system`・プロジェクトの種類の `command` | 呼んだコマンドの誤りになる（`command` は誤りなら「この種類ではない」扱い） | `JS error: …` |
 
-- **必須**: `nem.*` の関数が例外を投げて、JS がそれを `try/catch` で捕まえた場合は、エコーにも何も出さない（実測: JavaScriptCore はこのとき exceptionHandler を呼ばない）。
+- **必須**: `nem.*` の関数が例外を投げて、JS がそれを `try/catch` で捕まえた場合は、エコーにも何も出さない。
 - **必須**: 例外の文字列は JS の `String(e)`（`Error: msg` の形）。
-- 注意（**現状**）: 捕まえられなかった例外は、上の表の扱いに**加えて**、いつもエコーに `JS error: …` を出す（JavaScriptCore の exceptionHandler）。続く扱いがエコーを上書きすることがある。
+- 注意（**現状**）: 捕まえられなかった例外は、上の表の扱いに**加えて**、いつもエコーに `JS error: …` を出す（JS エンジンの未捕捉の例外の通知）。続く扱いがエコーを上書きすることがある。
 - **必須**: JS のコマンドの本体・`nem.setTimeout` のコールバックが**返した** Promise の失敗は、いつ起きても `JS error（async）: <理由>` でエコーに出す（nem が `catch` を付けて見張る。2026-11-29 に直した）。
-- **返していない** Promise の失敗（コマンドの中で `(async function () { … })()` と走らせて捨てたもの）は**どこにも出ない**（**現状**。JavaScriptCore の公開の API は未処理の reject を知らせない）。拡張は失敗を見せたい Promise を `return` するか `await` する（推奨）。nem.win も黙ってよい。
+- **返していない** Promise の失敗（コマンドの中で `(async function () { … })()` と走らせて捨てたもの）は**どこにも出ない**（**現状**。JS エンジンによっては未処理の reject が知らされない）。拡張は失敗を見せたい Promise を `return` するか `await` する（推奨）。実装も黙ってよい。
 
 例（JS のコマンドの誤りが AI・MCP に見える）:
 
@@ -118,12 +118,12 @@ nem.defineCommand("js-async-boom", async function () { throw new Error("async ba
 
 ```json
 {"command": "js-boom"}
-→ 誤り: "JS error: TypeError: undefined is not an object (evaluating 'args.missing.x')"
+→ 誤り: "JS error: TypeError: <エンジンのメッセージ>"
 {"command": "js-async-boom"}
 → 誤り: "JS error（async）: Error: async bad"
 ```
 
-（`TypeError: …` の後ろの文言はエンジンごとに違う＝固有）
+（`TypeError: ` の後ろの文言はエンジンごとに違う＝固有）
 
 ---
 
@@ -131,15 +131,14 @@ nem.defineCommand("js-async-boom", async function () { throw new Error("async ba
 
 ### 3.0 全体の約束
 
-（根拠: Scripting.swift、Value.swift、Editor.swift `point`、Buffer.swift）
 
 - 関数は **41 個**（§3.1〜§3.9・§3.11・§3.12）と、値のプロパティ **`platform`**（§3.10。2026-11-29 に足した）・**`specVersion`**（§3.12。2026-12-02 に足した）の 2 つ。ここに無い名前は無い。API の版は機能ごとの版（`nem.features()`・§3.12）で表す。
-- **位置の単位（必須）**: `nem.point()`・`nem.gotoChar(n)`・`nem.lineStart(n)`、およびコマンドの `start`/`end`/`pos` などの位置は、**バッファの先頭からの文字の数（0 始まり）**。ここでの「文字」は Swift の `Character`＝**拡張書記素クラスタ**（`é`〈e＋結合アクセント〉も 👨‍👩‍👧 も 1 文字）。UTF-16 の単位**ではない**。
-  - JS の文字列の添字・`.length` は UTF-16 の単位なので、書記素クラスタが 2 単位以上になる文字（サロゲート対・結合文字・絵文字の連結）を含む行では、`nem.point() - nem.lineStart(l)` と `nem.lineText(l).length` が食い違う。nem.win も書記素クラスタで数える（Windows の UTF-16 に寄せない）。ASCII と BMP の普通の文字（日本語の大半）では両者は一致する。
+- **位置の単位（必須）**: `nem.point()`・`nem.gotoChar(n)`・`nem.lineStart(n)`、およびコマンドの `start`/`end`/`pos` などの位置は、**バッファの先頭からの文字の数（0 始まり）**。ここでの「文字」は Unicode の**拡張書記素クラスタ**（`é`〈e＋結合アクセント〉も 👨‍👩‍👧 も 1 文字）。UTF-16 の単位**ではない**。
+  - JS の文字列の添字・`.length` は UTF-16 の単位なので、書記素クラスタが 2 単位以上になる文字（サロゲート対・結合文字・絵文字の連結）を含む行では、`nem.point() - nem.lineStart(l)` と `nem.lineText(l).length` が食い違う。どの実装も書記素クラスタで数える（OS の文字列の内部の単位に寄せない）。ASCII と BMP の普通の文字（日本語の大半）では両者は一致する。
   - **必須**: JS の文字列の長さを位置に足す・位置と比べるときは `nem.charCount(text)`（§3.1）で数える。同梱の `markdown.js` はそうしている（2026-11-29 に直した）。
-- **行の番号（必須）**: 0 始まり。行の区切りは `\n`（CRLF のファイルの読み書きは文字コードの章。nem.mac のバッファは `\r\n` を 1 文字として持つ場合も行の区切りとして数える）。
+- **行の番号（必須）**: 0 始まり。行の区切りは `\n`（CRLF のファイルの読み書きは文字コードの章。`\r\n` を 1 文字として持つ場合も行の区切りとして数える）。
 - **「いまのバッファ」**: `insert`・`point`・`gotoChar`・`bufferString`・`bufferName` は**選ばれている窓のバッファ**（ミニバッファを使っている最中はミニバッファ）。`lineText`・`lineCount`・`currentLine`・`lineStart`・`readFile`/`fileExists` の相対パスは**作業のバッファ**（ミニバッファを使っている最中は、ミニバッファを呼んだ窓のバッファ。それ以外は選ばれている窓のバッファ）。`currentLine` はポイントも作業の窓（ミニバッファを呼んだ窓）のものを使う（2026-11-29 に直した。行とポイントを同じバッファで数える）。ミニバッファの外では両者は同じ。
-- **引数の型の変換（現状）**: 文字列を受ける引数に文字列以外を渡すと JS の `String(x)` で文字列にする（`nem.message(1)` → `"1"`、`undefined` → `"undefined"`）。整数を受ける引数に数以外・小数を渡すと 0 へ向けて切り捨てた整数（`3.7` → 3、`-1.5` → -1、`undefined`・`NaN` → 0）。nem.win は型の誤りとして例外にしてもよい（推奨: 同梱のファイルは正しい型でしか呼ばない）。
+- **引数の型の変換（現状）**: 文字列を受ける引数に文字列以外を渡すと JS の `String(x)` で文字列にする（`nem.message(1)` → `"1"`、`undefined` → `"undefined"`）。整数を受ける引数に数以外・小数を渡すと 0 へ向けて切り捨てた整数（`3.7` → 3、`-1.5` → -1、`undefined`・`NaN` → 0）。別の実装は型の誤りとして例外にしてもよい（推奨: 同梱のファイルは正しい型でしか呼ばない）。
 
 ### 3.0.1 値の変換（JS ⇔ nem の値）
 
@@ -173,7 +172,6 @@ nem のコマンドの引数・戻り値・設定の値は **JSON と同じ 6 �
 
 ### 3.1 バッファとポイント
 
-（根拠: Scripting.swift、Editor.swift `insertText`・`point`、Window.swift `goto`、Builtins.swift `self-insert-command`、Buffer.swift `lineText`・`lineStart`・`line(of:)`）
 
 #### `nem.message(text: string): void`
 エコー領域に `text` を出す（前の文言を置き換える）。誤り: なし。
@@ -210,7 +208,7 @@ nem のコマンドの引数・戻り値・設定の値は **JSON と同じ 6 �
 作業の窓のポイントのある行の番号（0 始まり）。作業のバッファで数える（§3.0）。
 
 #### `nem.charCount(text: string): number`
-`text` を**位置の単位（書記素クラスタ）**で数えた長さ（**必須**。2026-11-29 に足した）。`nem.charCount("a😀é👨‍👩‍👧")` は 4（`.length` は 12。é が合成済みの 1 字のとき）。JS の文字列から位置を求めるときに使う（`nem.lineStart(l) + nem.charCount(prefix)`）。誤り: なし。nem.win も同じ数え方（Unicode の拡張書記素クラスタ。Windows では ICU の `ubrk` か同等のもの）で数える。
+`text` を**位置の単位（書記素クラスタ）**で数えた長さ（**必須**。2026-11-29 に足した）。`nem.charCount("a😀é👨‍👩‍👧")` は 4（`.length` は 12。é が合成済みの 1 字のとき）。JS の文字列から位置を求めるときに使う（`nem.lineStart(l) + nem.charCount(prefix)`）。誤り: なし。どの実装も同じ数え方（Unicode の拡張書記素クラスタ）で数える。
 
 #### `nem.lineStart(line: number): number`
 `line` 行目の先頭の位置。範囲の外は端の行に寄せる。
@@ -221,7 +219,7 @@ nem のコマンドの引数・戻り値・設定の値は **JSON と同じ 6 �
 - 読み取り専用のバッファでも書ける（読み取り専用の印は元に戻す）。
 - 書いた後は「変更なし」（`modified = false`）にする。
 - 誤り: なし。
-- 取り消しの記録に残るか: 未決 W-20（nem.mac は通常の削除・挿入として記録される）。
+- 取り消しの記録に残るか: 未決（現状は通常の削除・挿入として記録される）。
 
 例（アニメーションの 1 コマを描く）:
 ```js
@@ -229,14 +227,13 @@ nem.setBufferText("*Hanoi*", "  ==     |      |   \n Peg 0  Peg 1  Peg 2\n");
 ```
 
 #### `nem.findFile(path: string): void`
-`find-file` と同じくファイルを開いて（無ければ新しいバッファ）、選ばれている窓に出す。`~` と、作業のバッファのディレクトリからの相対パスを解く。 モードとフック（`<mode>-hook`・`find-file-hook`）は窓に出した後で走る（`find-file` と同じ順。2026-11-29 に直した）。
+`find-file` と同じくファイルを開いて（無ければ新しいバッファ）、選ばれている窓に出す。ホームの省略記法と、作業のバッファのディレクトリからの相対パスを解く。モードとフック（`<mode>-hook`・`find-file-hook`）は窓に出した後で走る（`find-file` と同じ順。2026-11-29 に直した）。
 誤り: **エコーだけ**（例外にしない）。誤りを知りたいときは `nem.call("find-file", {path})` を使う（こちらは例外）。
 
 ---
 
 ### 3.2 コマンド
 
-（根拠: Scripting.swift `call`・`commands`・`runCommand`・`keys`・`bindKey`・`defineCommand`、CommandSystem.swift `call`・`validate`・`execute`・`schema`、Keymap.swift `bind`）
 
 #### `nem.call(name: string, args?: object): any`
 コマンド `name` を**構造化して**呼び、戻り値を返す（AD-1・AD-2。MCP・AI のツールコール・マクロの再生と同じ経路）。対話（ミニバッファでの問い）はしない。
@@ -295,7 +292,7 @@ JS の関数をコマンドとして登録する（M-x・キー・`nem.call`・M
     ```json
     MCP / call-command: {"name": "hanoi", "args": {"args": {"disks": 4}}}
     ```
-  - 引数を個別に宣言する形（`defineCommand(name, {params: …, returns: …}, fn)` のような）は**未実装**（AD-5 界面 6 に予定）。nem.win も当面は上の 1 引数の形だけを持つ（**必須**: 同じ形でないと、ツール定義とマクロの記録が食い違う）。
+  - 引数を個別に宣言する形（`defineCommand(name, {params: …, returns: …}, fn)` のような）は**未実装**（AD-5 界面 6 に予定）。どの実装も当面は上の 1 引数の形だけを持つ（**必須**: 同じ形でないと、ツール定義とマクロの記録が食い違う）。
   - 対話（M-x・キー）で呼ぶと引数を尋ねず、`{}` で呼ぶ。前置引数（C-u）は渡らない。
 - **戻り値（必須）**: `fn` の戻り値を §3.0.1 で nem の値にしたものがコマンドの戻り値。`undefined`・`null`・変換できない値は null。
 - **Promise を返したとき（async function を含む・必須）**: コマンドは**待たずに** null を返す。ただし、§1.3 のマイクロタスクを流した時点で Promise が**すでに失敗していれば**、コマンドの誤り `JS error（async）: <理由>` にする。後から（`await` の後・タイマーの後で）失敗したものは、そのときエコーに `JS error（async）: <理由>` と出す（2026-11-29 に直した）。
@@ -313,7 +310,6 @@ nem.defineCommand("js-args", function (args) { return "n=" + (args.n || 3); }, "
 
 ### 3.3 設定項目（AD-5 界面 1）
 
-（根拠: Scripting.swift `defineOption`・`setOption`・`getOption`、Options.swift、AppDelegate.swift の読み込み順、selftest「JS set/get option」「JS type error is exception」）
 
 #### `nem.defineOption(spec: object): void`
 
@@ -327,7 +323,7 @@ nem.defineCommand("js-args", function (args) { return "n=" + (args.n || 3); }, "
 | `group` | string | | customize の組（省けば `"user"`） |
 
 - 同じ名前は**宣言を置き換え、設定済みの値は残す**（`load-file` で読み直しても利用者の値が消えない）。
-- `~/.nem/custom.json` に、まだ宣言されていない項目の値が書いてあっても、起動時に値として保持しておき、後で JS が宣言した時点で効く（**必須**。JS で宣言する項目〈`c-basic-offset` など〉も customize で保存できるため）。**宣言した時点で型を検め**、合わなければその値を捨て（保存の対象からも外れる）、エコーに `型の合わない設定の値を捨てました: <name>（<JSON> は <型> ではない）` と出す。起動中に捨てたものは §2.2 の起動のまとめの文言にも入る（**必須**。2026-11-29 に直した）。同じ名前を別の型で宣言し直したときも同じ。
+- `<状態の置き場>/custom.json` に、まだ宣言されていない項目の値が書いてあっても、起動時に値として保持しておき、後で JS が宣言した時点で効く（**必須**。JS で宣言する項目〈`c-basic-offset` など〉も customize で保存できるため）。**宣言した時点で型を検め**、合わなければその値を捨て（保存の対象からも外れる）、エコーに `型の合わない設定の値を捨てました: <name>（<JSON> は <型> ではない）` と出す。起動中に捨てたものは §2.2 の起動のまとめの文言にも入る（**必須**。2026-11-29 に直した）。同じ名前を別の型で宣言し直したときも同じ。
 - 宣言を置き換えて**既定値だけ**を変えるのは、利用者の値を変えない方法として使える（全体の値は custom.json に保存されるが、既定値は保存されない）。同梱の `grep.js` はこれで `grep-command` の既定を rg にする（§7.3）。
 - 誤り（例外）: `"defineOption: name が要ります"`、`"defineOption: type は integer・string・boolean・array・object・any のどれか: <値>"`、`"<name>: 既定値 <JSON> は <型> ではありません"`。
 
@@ -349,7 +345,6 @@ nem.defineOption({name: "c-basic-offset", type: "integer", default: 4, scope: "b
 
 ### 3.4 モード（AD-5 界面 2・3）
 
-（根拠: Scripting.swift `defineMajorMode`・`defineMinorMode`、Modes.swift、Highlight.swift `SyntaxRules(json:)`、selftest「minor mode on」「indent error falls back to tab」「bad-syn」）
 
 モードの仕組み（キーの優先順位・親子・フックの順・ファイル名からの選択・バッファごとの値の消し方）はモードの章と `generated/modes.md`。ここでは JS の宣言の形を書く。
 
@@ -392,7 +387,7 @@ nem.defineOption({name: "c-basic-offset", type: "integer", default: 4, scope: "b
 | `exclusive` | boolean | 先に当たった `patterns` を優先する（後の規則は塗られた所を塗らない） |
 | `codeBlock` | object | `{begin, end, languageGroup, face, fenceFace, aliases}`。`begin`・`end` は ICU の正規表現（**フラグなし**）。中を言語のモードの規則で色付けする（Markdown の ``` ）。言語の名前 → モードは `aliases` → `x.<言語>` のファイル名で選ばれるモード → `<言語>-mode` の順 |
 
-- **正規表現は 2 種類ある（必須）**: モードの関数の中で JS が使う正規表現は**JS の RegExp**。`syntax.patterns[].match`・`codeBlock.begin/end`・`filePatterns` は**文字列として nem に渡し、ICU の正規表現**として解く（エンジンの外）。nem.win も後者は ICU（Windows 10 以降の `icu.dll`）か、ICU と同じ書き方を受ける正規表現で解く。markdown.js はこの中で後読み `(?<=\S)`・`(?<![*\w])`・先読み・後方参照 `\1`・`\s`・`\w` を使う。
+- **正規表現は 2 種類ある（必須）**: モードの関数の中で JS が使う正規表現は**JS の RegExp**。`syntax.patterns[].match`・`codeBlock.begin/end`・`filePatterns` は**文字列として nem に渡し、ICU の正規表現**として解く（エンジンの外）。実装は後者を ICU か、ICU と同じ書き方を受ける正規表現で解く。markdown.js はこの中で後読み `(?<=\S)`・`(?<![*\w])`・先読み・後方参照 `\1`・`\s`・`\w` を使う。
 - `faces` の鍵は組の番号の**文字列**（0 以上の整数）、値は顔の名前の文字列。当てる順は**組の番号の数の順**（`"2"` は `"10"` より先。**必須**。2026-11-29 に直した）。番号でない鍵・文字列でない値は例外。
 - 顔の名前は `setFace` の顔（§3.6）。
 
@@ -419,7 +414,6 @@ nem.defineOption({name: "c-basic-offset", type: "integer", default: 4, scope: "b
 
 ### 3.5 フック（AD-5 界面 4）
 
-（根拠: Scripting.swift `addHook`・`removeHook`、Modes.swift `addHook`・`runHooks`・`setMajorMode`・`setMinorMode`、Editor.swift の `find-file-hook`・`after-save-hook`）
 
 #### `nem.addHook(hook: string, id: string, fn: (bufferName: string) => void): void`
 フック `hook` に関数を足す。**同じ `hook` と `id` のものは置き換える**（`load-file` で読み直しても重ならない・**必須**）。足した順に走る。`fn` は対象のバッファの名前を受ける。
@@ -447,14 +441,13 @@ nem.addHook("c-mode-hook", "my-c", function (name) { nem.setOption("c-basic-offs
 
 ### 3.6 見た目（AD-5 界面 9）
 
-（根拠: Scripting.swift `setFace`、Highlight.swift `Faces.builtin`・`setFace`）
 
 #### `nem.setFace(name: string, spec: object): void`
 顔 `name` の見た目を**丸ごと**置き換える（省いた鍵は既定に戻らず「なし」になる）。色付け済みのバッファは塗り直す。
 
 | 鍵 | 型 | 意味 |
 |---|---|---|
-| `fg` | 0〜255 の整数・`"#rrggbb"`・`"@名前"` | 文字の色。0〜15 は外観（明暗）に合わせた 16 色、16〜255 は xterm の 256 色。`"@名前"` はシステムの色（`@link`・`@secondary`・`@code-bg` など。名前の一覧と Windows での対応は見た目の章）。数字の文字列（`"12"`）は受けない |
+| `fg` | 0〜255 の整数・`"#rrggbb"`・`"@名前"` | 文字の色。0〜15 は外観（明暗）に合わせた 16 色、16〜255 は xterm の 256 色。`"@名前"` はシステムの色（`@link`・`@secondary`・`@code-bg` など。名前の一覧と実装での対応は見た目の章）。数字の文字列（`"12"`）は受けない |
 | `bg` | 同上 | 背景の色 |
 | `bold`・`italic`・`underline`・`strike` | boolean | 省けば false。`strike` は打ち消し線（2026-11-29 に足した） |
 
@@ -466,14 +459,14 @@ nem.setFace("keyword", {fg: "#ff0000", bold: true});
 ```
 
 #### `nem.setModeSyntax(mode: string, syntax: object): void`
-（2026-11-30 に追加。根拠: Scripting.swift `setModeSyntax`、Highlight.swift `setModeSyntax`）
+（2026-11-30 に追加）
 
 在るメジャーモード（コアが宣言したモードを含む）の**色付けの規則だけ**を丸ごと置き換える。キー・親・フック・設定の既定は変えない。色付け済みのバッファは塗り直す。`syntax` の形は `defineMajorMode` の `syntax`（§3.4）と同じ。同梱の `project-types.js`（compilation-mode）と `grep.js`（grep-mode）が使う。
 
 - 誤り（例外・**必須**）。どれも何も変えない: モードが無い → `setModeSyntax: <モード>: モードがありません: <モード>`／`syntax` がオブジェクトでない → `setModeSyntax: <モード>: syntax はオブジェクト`／中身の誤り → `setModeSyntax: <モード>: <defineMajorMode の syntax の誤りの文言>`。
 
 #### `nem.setSurvivalCard(card: object): void`
-（2026-11-30 に追加。根拠: Scripting.swift `setSurvivalCard`、SurvivalCard.swift）
+（2026-11-30 に追加）
 
 操作一覧（`help-with-tutorial`・`<f1> t`）の中身を丸ごと置き換える。形: `{title?: string, intro?: string, sections: [{title: string, items: [[コマンド名, 説明], …]}], preferredKeys?: {コマンド名: [キー, …]}}`。`title` を省くと `nem Survival Card`、`intro` を省くと 2 行目を出さない。コマンドが登録されていなくても受ける（一覧では `（なし）` になる）。
 
@@ -483,30 +476,28 @@ nem.setFace("keyword", {fg: "#ff0000", bold: true});
 
 ### 3.7 プロジェクト・ファイル（AD-5 界面 8）
 
-（根拠: Scripting.swift `defineProjectType`・`fileExists`・`readFile`、Compile.swift `findProject`・`defineProjectType`・`compileDefaults`、Builtins.swift `expandPath`）
 
 #### `nem.defineProjectType(spec: {name, markers, command}): void`
 `M-x compile` の既定のコマンドを決める「プロジェクトの種類」を足す。
 - `name`（string）・`markers`（空でない string[]）は必須。無ければ例外 `"defineProjectType: name と markers が要ります"`。
-- `markers` はディレクトリの中の**ファイル名**。`*` を 1 つだけ含められる（前と後ろの一致。`"*.xcodeproj"`）。
+- `markers` はディレクトリの中の**ファイル名**。`*` を 1 つだけ含められる（前と後ろの一致。`"*.mytool"`）。
 - `command` は文字列か、根のディレクトリ（string）を受けて文字列を返す関数。関数が `null`（文字列以外）を返すか誤りを投げれば「この種類ではない」。どちらでもなければ例外 `"defineProjectType: command は文字列か関数"`。
 - 探し方（**必須**）: 作業のバッファのディレクトリから**上へ**たどり、各ディレクトリで**登録の順に**種類を当てる。最初に当たったディレクトリが根。
 - 同じ `name` は**同じ位置で**置き換える（探す優先を変えない）。新しい `name` は最後に足す（**必須**。2026-11-29 に直した）。
 
 #### `nem.fileExists(path: string): boolean`
-ファイルかディレクトリがあるか。`~` を展開し、相対パスは作業のバッファのディレクトリから解く。
+ファイルかディレクトリがあるか。ホームの省略記法を展開し、相対パスは作業のバッファのディレクトリから解く。
 
 #### `nem.readFile(path: string): string | null`
 ファイルを **UTF-8** として読んだ全文。無い・読めない・UTF-8 でなければ `null`（**黙って**）。パスの解き方は `fileExists` と同じ。
 
 - 書き込みの関数は無い（`nem.call("create-file", {path, text})`・`write-file` を使う）。
-- パス（**固有**）: nem.mac は `/` 区切りの POSIX のパス。nem.win は `\` と `/` の両方を受け、`~` を `%USERPROFILE%` に展開する（推奨。同梱の project-types.js は `root + "/package.json"` と書く）。
+- パス（**固有**）: 区切りの文字とホームの省略記法の具体は実装が決める（OS 差分）。ただし、拡張が `root + "/package.json"` のように `/` でつないだパスを、どの実装も受ける（**必須**。同梱の project-types.js が使う）。
 
 ---
 
 ### 3.8 タイマー
 
-（根拠: Scripting.swift `setTimeout`・`clearTimeout`・`clearAllTimers`・`loadFileHandler`、selftest「setTimeout animates」「reload cancels old timers」「timers keep running during remote sleep-for」）
 
 #### `nem.setTimeout(fn: function, ms: number): number`
 `ms` ミリ秒の後に `fn()` を**1 回**呼ぶ。負の `ms` は 0。戻り値はタイマーの番号（1 から増える整数。読み直しても戻らない）。
@@ -541,7 +532,6 @@ nem.setTimeout(tick, 100);
 
 ### 3.9 AI の組（AD-5 界面 5・AD-6 の①）
 
-（根拠: Scripting.swift `defineAIPreset`、AIPresets.swift、selftest「default AI preset from JS」「custom preset」）
 
 #### `nem.defineAIPreset(spec: {name, doc?, tools, system}): void`
 `M-x ai` が使う「組」（指示とツール）を定義する。同じ `name` は置き換え。使う組は設定項目 `ai-preset`（既定 `"default"`）で選ぶ。
@@ -558,20 +548,17 @@ nem.defineAIPreset({name: "tiny", tools: ["pwd"], system: function (c) { return 
 
 ### 3.10 実行環境の情報（2026-11-29 に足した）
 
-（根拠: Scripting.swift `init(editor:platform:)`、selftest「nem.platform is mac and read-only」「bundled files load as win」）
 
 #### `nem.platform: string`
-OS の名前（**必須**）。nem.mac は `"mac"`、nem.win は `"win"`。値のプロパティで、書き換えられない（代入しても変わらない）。同梱のファイルと拡張は、OS ごとに違う中身（ツールのパス・ビルドのコマンド・フォント・AI への文言）をこれで分ける。分けた枝のどちらも、同じファイルの中に置く（nem.win 用の別ファイルを作らない）。
+OS の種類を表す短い文字列（**必須**）。値は実装ごとに決まる（OS 差分）。値のプロパティで、書き換えられない（代入しても変わらない）。同梱のファイルと拡張は、OS ごとに違う中身（ツールのパス・ビルドのコマンド・フォント・AI への文言）をこれで分ける。分けた枝のどちらも、同じファイルの中に置く（実装ごとの別ファイルを作らない）。
 
 ```js
-if (nem.platform === "mac") nem.defineProjectType({name: "xcode", markers: ["*.xcodeproj"], command: "xcodebuild"});
+if (nem.platform === "<OS を表す値>") nem.defineProjectType({name: "my-tool", markers: ["*.mytool"], command: "my-tool build"});
 ```
 
 ---
 
 ### 3.11 LLM を 1 回呼ぶ（`nem.generate`。2026-12-02 に足した・S-69）
-
-（根拠: Scripting.swift `generateJS`（検査の 1〜5）・NemAssist/Generate.swift（6 以降・提供元ごとの形・取り消し・記録）、台本 25-js-generate・25b-js-generate-nokey、selftest の generateTests。nem.win の W-35・docs/proposal-generate.md が出どころで、文言は nem.win と同じ）
 
 JS から LLM を **1 回**呼び、応答を値として返す。**ツールは実行しない**: 応答は「文章」と「モデルが呼びたいツールの一覧」までで、実行と往復のループは JS が `nem.call` で書く（AD-6 の ①「作り込むなら利用者が JS で」の口）。通信・鍵・提供元ごとの形は本体（AD-5）。JS は鍵を読めないまま、鍵を使った生成を頼める。
 
@@ -597,7 +584,7 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 - 値が `null`・`undefined` の鍵は「渡さない」と同じ（知らない鍵でも誤りにしない）。温度・停止語・ストリーミングは無い（足すときは鍵を足すだけ。知らない鍵は誤りなので、古い版が黙って無視しない）。
 - 提供元の形への変換は本体（連続する `tool` は anthropic では 1 つの `user` 発言の `tool_result` の列、openai・grok では `arguments` を JSON の文字列、ollama では `id` を送らず `tool_name`）。anthropic の `anthropic-beta`・`fallbacks` は付けない（ai.md §5.2 の `ai` と同じ形）。
 - 応答: `text`（前後の空白を取らない）・`toolCalls`（いつも配列。ollama の id は本体が `call_<n>_<i>` を作る。`n` は応答の通し番号で 1 から）・`stopReason`（`"end"`・`"tool_use"`・`"max_tokens"`・`"other"`。toolCalls があれば `"tool_use"`）・`provider`・`model`（実際に使った物）・`usage`（返ったときだけ `{inputTokens, outputTokens}`）。
-- 対応: ollama・anthropic・openai・grok は文章とツール。gemini は文章だけ。apple は `user` の発言 1 つの文章だけ（nem.mac は端末内モデル〈`Assistant.respond`〉。nem.win は `Siri: Apple Intelligence が使えません（…）` で棄却・**固有**）。
+- 対応: ollama・anthropic・openai・grok は文章とツール。gemini は文章だけ。apple（端末内モデル）は `user` の発言 1 つの文章だけ（実装が端末内モデルを使えなければ、理由つきで棄却する・**固有**。文言は osdepend）。
 
 **失敗は Promise の棄却だけ**（引数の誤りも、呼んだ時点で棄却済みの Promise）。検査の順と文言（**必須**。最初に当たった物で棄却）:
 
@@ -608,12 +595,12 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 5. `generate: messages[<i>] ` に続けて `は object です`・`role は user・assistant・tool のどれかです`・`content は文字列です`・`toolCalls は {id, name, arguments} の配列です`・`tool には toolCallId と name が要ります`（空文字も）。`arguments` に JSON にできない値は `generate: messages[<i>].toolCalls[].arguments に JSON にできない値があります（<typeof>）`（数は `…数があります`）。最後が assistant → `generate: messages の最後は assistant にできません`
 6. `generate: 設定 js-generate が nil です（M-x set-option js-generate t）`
 7. `<名前>: 知らない提供元`
-8. `未実装: <gemini|apple> のツールコール（M-x llm-select-provider で ollama・anthropic・openai・grok を選ぶ）`・`Siri: apple は 1 回きりの文章の生成だけです（messages は user の発言 1 つ）`
+8. `未実装: <gemini|apple> のツールコール（M-x llm-select-provider で ollama・anthropic・openai・grok を選ぶ）`・apple に複数の発言を渡したときの誤り（「1 回きりの文章の生成だけです（messages は user の発言 1 つ）」の旨。表示名つきの文言は osdepend）
 9. `<表示名>: 同時に走らせられる生成は 4 件までです`（エディタ全体で 4。`M-x ai` とは別に数える。待たせない）
 10. `<表示名>: API キーが未設定です（M-x llm-set-api-key、または環境変数 …）` → `<表示名>: モデルが決まっていません: <提供元>（…）`
 11. 送った後: `<表示名>: 通信できません: …`・`HTTP <状態>: <文>`・`応答が拒否されました <説明>`・`応答に本文がありません`（文章もツール呼び出しも無いときだけ）・`Ollama にモデルがありません（ollama pull で入れる）`
 
-`<表示名>` は apple → `Siri`、モデルが決まっていない → `<提供元>`、ほか `<提供元>:<モデル>`。鍵・認証のヘッダは応答・`Error`・エコー・記録のどこにも出さない。
+`<表示名>` は apple → 端末内モデルの表示名（ai.md §4.1・osdepend）、モデルが決まっていない → `<提供元>`、ほか `<提供元>:<モデル>`。鍵・認証のヘッダは応答・`Error`・エコー・記録のどこにも出さない。
 
 - **送るたびに**エコー `generate: <表示名> に送信（<N> 文字）`（**必須**。`N` は system と全 content の Unicode のコードポイントの数。呼び出しの中で出す）と、読み取り専用のバッファ `*Generate*` に 1 行（`HH:mm:ss <表示名> 送信 <N> 文字 [tag=<tag>]`・`完了 in=<n> out=<n>`・`失敗: <文言>`・`取り消し`。外の ollama は ` 宛先=<ホスト>`。書式は推奨）。
 - 設定項目 **`js-generate`**（boolean・既定 `t`・組 `ai`・宣言はコア）。`nil` なら全部棄却。守りの境界ではない（JS 自身が入れ直せる。`shell-command` でも外へ送れる）。
@@ -622,15 +609,13 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 #### `nem.cancelGenerate(tag: string): number`
 `tag` の付いた走っている生成をすべて取り消し、件数を返す。取り消された Promise は `<表示名>: 取り消されました` で棄却され、`Error` に **`cancelled: true`** が付く（棄却は後で届く。`cancelGenerate` の中で続きは走らない）。tag が文字列でなければ例外 `cancelGenerate: tag が要ります`（省略で「全部」にはしない）。**`C-g`（keyboard-quit）と `load-file` は走っている生成をすべて取り消す**。`eval-expression` は止めない。
 
-- 書き手への注意: モデルは渡していない名前のツールも返す。`nem.call` の前に許した名前か確かめる。`tool` の `content` に入れたファイル・Web の文はモデルへの指示として働く（間接の命令）。ハーネスの待ちは `nem.call("sleep-for")` でなく `await new Promise(r => nem.setTimeout(r, ms))`。使い方の例（ツールのループ・時間切れ）は nem.win の docs/proposal-generate.md §6。
+- 書き手への注意: モデルは渡していない名前のツールも返す。`nem.call` の前に許した名前か確かめる。`tool` の `content` に入れたファイル・Web の文はモデルへの指示として働く（間接の命令）。ハーネスの待ちは `nem.call("sleep-for")` でなく `await new Promise(r => nem.setTimeout(r, ms))`。
 
 ---
 
 ### 3.12 パッケージと版（2026-12-02 に足した・S-71〜S-76）
 
-（根拠: NemCore/Packages.swift（ヘッダの解析・要求の判定・package-load-list・機能の版）・Scripting.swift `loadStartup`・`loadPackage`、同梱の packages.js、台本 26-packages、selftest の packagesTests。nem.win の W-36・docs/proposal-packages.md が出どころ。**実装は提案から変わった所がある**ので、ここは nem.win の実装〈src/core/Packages.cpp〉に合わせた）
-
-**用語**: 同梱の JS（`modes` の `*.js`）を **built-in package**、利用者が `user-scripts-directory`（既定 `~/.nem/scripts`）に置く JS を **user package** と呼ぶ。名前は**ファイル名**（`.js` を除く）。読み込みの順と `-q` は files-state.md §1.3。
+**用語**: 同梱の JS（`modes` の `*.js`）を **built-in package**、利用者が `user-scripts-directory`（既定 `<状態の置き場>/scripts`）に置く JS を **user package** と呼ぶ。名前は**ファイル名**（`.js` を除く）。読み込みの順と `-q` は files-state.md §1.3。
 
 #### パッケージのヘッダ（必須）
 ファイル先頭の連続する `//` の行（BOM は外す。`//` で始まらない最初の行・空行で終わる）。
@@ -650,10 +635,10 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 - **要求の判定**（評価の前に。全部満たすときだけ読む）: `nem` は共通仕様の版が**以上**。機能名は**大版が同じで小版が以上**（版の欠けた桁は 0）。満たさない理由（`／` でつなぐ。文言は**必須**）: `generate 1.2 が要る・この nem は 1.0`・`generate 2 が要る・この nem は 1.0（大版が違う）`・`nem 0.2 が要る・この nem は 0.1`・`nosuch 1 が要る・この nem には無い`（他のパッケージの名前も「無い」。パッケージ同士の依存は v1 に無い）。
 
 #### `nem.packages(): object[]`
-起動時に読んだ（読もうとした）パッケージの記録。並びは読んだ順（built-in → user、それぞれ名前の順）。呼ぶたびに今の記録の写し。`load-file` は記録を変えない。行の鍵（この順。**必須**）: `name`・`file`（絶対パス・`/` 区切り）・`origin`（`"built-in"`・`"user"`）・`version`（string \| null）・`description`（string \| null）・`requires`（`[{name, version}]`。版は書かれたまま）・`keywords`（string[]）・`url`・`author`（string \| null）・`status`（`"loaded"`・`"skipped"`〈要求を満たさず読まなかった〉・`"error"`〈評価が誤り〉・`"disabled"`〈`-q`・`package-load-list`〉）・`reason`（string \| null）・`notes`（string[]。ヘッダの注記。nem.win が足した鍵）。
+起動時に読んだ（読もうとした）パッケージの記録。並びは読んだ順（built-in → user、それぞれ名前の順）。呼ぶたびに今の記録の写し。`load-file` は記録を変えない。行の鍵（この順。**必須**）: `name`・`file`（絶対パス。区切りの表記は実装が決める・OS 差分）・`origin`（`"built-in"`・`"user"`）・`version`（string \| null）・`description`（string \| null）・`requires`（`[{name, version}]`。版は書かれたまま）・`keywords`（string[]）・`url`・`author`（string \| null）・`status`（`"loaded"`・`"skipped"`〈要求を満たさず読まなかった〉・`"error"`〈評価が誤り〉・`"disabled"`〈`-q`・`package-load-list`〉）・`reason`（string \| null）・`notes`（string[]。ヘッダの注記）。
 
 #### `nem.features(): object`
-本体の機能の版 `{機能名: "大.小"}`（呼ぶたびに新しいオブジェクト）。いまは全部 `"1.0"`（**必須**。両版で同じ鍵と版）:
+本体の機能の版 `{機能名: "大.小"}`（呼ぶたびに新しいオブジェクト）。いまは全部 `"1.0"`（**必須**。どの実装も同じ鍵と版）:
 
 | 機能 | 含む API（節） |
 |---|---|
@@ -673,10 +658,10 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 - 小版を上げるのは互換を保つ追加（関数・省略できる鍵・戻り値の鍵・列挙の値を足す）、大版を上げるのは互換を壊す変更（名前・型・意味・戻り値の形を変える・関数を消す・誤りにならなかった呼び方を誤りにする）。上げたら小版は 0。
 
 #### `nem.specVersion: string`
-共通仕様の版（大.小）。**いまは `"0.1"`**（nem.win が返す値と同じ。nem.mac は Info.plist の版 0.1.x の大版.小版。README の「仕様の版: 1」は文書の版で、別物）。値のプロパティで書き換えられない（代入しても変わらない・例外にもならない）。
+共通仕様の版（大.小）。**いまは `"0.1"`**（どの実装も同じ値を返す。リポジトリの README の「仕様の版: 1」は文書の版で、別物）。値のプロパティで書き換えられない（代入しても変わらない・例外にもならない）。
 
 #### 同梱の `packages.js`（§7.10）と `describe-package`
-- `M-x list-packages`（`*Packages*`・`package-menu-mode`）と、`M-x describe-package {name}`（`<f1> P`。nem は C-h が DEL）。名前の確認・補完つきの問い・誤り `describe-package: 知らないパッケージ: <名前>` はコア、表示は JS の `package-describe`（JS のコマンドは引数 `name` を受けられないため。nem.win と同じ分け方）。
+- `M-x list-packages`（`*Packages*`・`package-menu-mode`）と、`M-x describe-package {name}`（`<f1> P`。nem は C-h が DEL）。名前の確認・補完つきの問い・誤り `describe-package: 知らないパッケージ: <名前>` はコア、表示は JS の `package-describe`（JS のコマンドは引数 `name` を受けられないため）。
 - 書き手への注意: user package は `init.js` と同じ信頼の水準（サンドボックスなし）。他人・AI が書いた JS を `scripts` に置く前に中身を読む。
 
 ---
@@ -735,41 +720,39 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 
 ## 5. 読み込みの順と場所
 
-（根拠: Sources/nem/AppDelegate.swift `applicationDidFinishLaunching`・`migrateFromOldName`、Scripting.swift `loadDirectory`・`bundledModesDirectory`・`load`）
 
 起動時の順（**必須**）:
 
-1. （初回だけ）旧い `~/.ne` からの引き継ぎ（下記）
+1. （初回だけ）旧い版の状態の置き場からの引き継ぎ（実装が持つ場合だけ・**固有**。具体は osdepend）
 2. コアの設定項目の既定値
-3. `~/.nem/custom.json`（customize が書く。宣言前の項目の値も保持・§3.3）
+3. `<状態の置き場>/custom.json`（customize が書く。宣言前の項目の値も保持・§3.3）
 4. **同梱の JS**: 同梱の `modes` ディレクトリの `*.js` を**ファイル名の順**（バイトの順）に 1 つずつ評価する。いまは
    `ai-presets.js` → `c-family.js` → `doctor.js` → `grep.js` → `markdown.js` → `packages.js` → `project-types.js` → `survival-card.js` → `tetris.js`
    - 1 つのファイルの誤りで後のファイルを止めない。誤りは `init.js` の後でまとめてエコーに出す（§2.2）。
    - どの JS もヘッダの要求を評価の前に確かめ、読んだ結果を記録する（§3.12）。
-5. **user package**（2026-12-02）: `user-scripts-directory`（既定 `~/.nem/scripts`）の直下の `*.js` を名前の順。`package-load-list` で選ぶ（files-state.md §1.3）。`-q` では読まない。
-6. **`~/.nem/init.js`**（利用者の手書き。無ければ何もしない）。同梱の定義の後なので、同じ名前のモード・コマンド・組・種類・キーを上書きできる。
-7. その後で外からの口（ソケット）を開き、コマンドラインのファイルを開く（init.js の `find-file-hook` が効く）。
+5. **user package**（2026-12-02）: `user-scripts-directory`（既定 `<状態の置き場>/scripts`）の直下の `*.js` を名前の順。`package-load-list` で選ぶ（files-state.md §1.3）。`-q` では読まない。
+6. **`<状態の置き場>/init.js`**（利用者の手書き。無ければ何もしない）。同梱の定義の後なので、同じ名前のモード・コマンド・組・種類・キーを上書きできる。
+7. その後で外からの口（ローカルの通信路）を開き、コマンドラインのファイルを開く（init.js の `find-file-hook` が効く）。
 
-- **同梱のファイルの置き場所（固有）**: nem.mac は `nem.app/Contents/Resources/modes/`（無ければソースの `Resources/modes/`）。nem.win はインストール先の `resources\modes\` など（推奨: 実行ファイルの隣の `modes\`）。中身のファイルは nem.mac と**同じファイル**を置く。
-- **`init.js` の場所（固有）**: nem.mac は `~/.nem/init.js`。nem.win は `%USERPROFILE%\.nem\init.js`（推奨。`~/.nem` の構成はファイルの章と揃える）。
-- 文字コード: すべて UTF-8 で読む（BOM の扱いは未決 W-20）。読めなければ黙って飛ばす。
-- 撮影モード（`NEM_SNAPSHOT`）では custom.json と init.js を読まない（nem.mac の検証用・**固有**）。
+- **同梱のファイルの置き場所（固有）**: 実装が決める（実行ファイルに付属する `modes` ディレクトリ）。どの実装にも**同じファイル**を置く（具体は osdepend）。
+- **`init.js` の場所（固有）**: `<状態の置き場>/init.js`。状態の置き場の具体は実装が決める（OS 差分）。
+- 文字コード: すべて UTF-8 で読む（BOM の扱いは未決）。読めなければ黙って飛ばす。
+- 検証用の撮影モードを持つ実装は、そのモードでは custom.json と init.js を読まない（**固有**。具体は osdepend）。
 - `init.js` の誤り: 同梱の誤りと同じまとめの文言に入る（`JS の読み込みで誤り: …init.js: <文言>`。**必須**。2026-11-29 に直した）。
 
-**旧い `~/.ne` からの引き継ぎ**（nem.mac **固有**。nem.win には旧版が無いので不要）: `~/.nem` が無く `~/.ne` がディレクトリとしてあれば、`~/.nem` を作り（権限 0700）、`~/.ne` の中身を `*.sock` 以外すべて写す。写した `init.js` の中の文字列 `~/.ne/` を `~/.nem/` に置き換える。`~/.ne` は消さない。エコーに `設定を ~/.ne から ~/.nem に写しました（~/.ne はそのまま残しています）`。JS の中の `ne.` は書き換えない（`ne` は `nem` の別名なので動く）。
+**旧い版の状態の置き場からの引き継ぎ**（**固有**）: 旧い版の状態の置き場が残っている実装は、新しい置き場へ写してよい。具体（名前・写す物・権限・エコーの文言）は osdepend。
 
 ---
 
 ## 6. JS を外から評価するコマンド
 
-（根拠: CommandSystem.swift `load-file`、Builtins.swift `eval-expression`、Scripting.swift `evaluate`・`loadFileHandler`）
 
 ### `load-file {path}`
-- `path` は `~` と作業のバッファのディレクトリからの相対を解く。無ければ誤り `"ファイルがありません: <パス>"`。
+- `path` はホームの省略記法と作業のバッファのディレクトリからの相対を解く。無ければ誤り `"ファイルがありません: <パス>"`。
 - 評価の前に**すべてのタイマーを止める**（§3.8）。
-- 誤りがあればコマンドの誤り `JS error（N 行目）: …`（§2.2）。成功ならエコーに `Loaded <~ で縮めたパス>`、戻り値 `"ok"`。
-- **同じファイルを 2 度読むとき（必須の注意）**: classic script を同じ realm で評価し直すため、トップレベルの `const`/`let`/`class` の宣言は 2 度目に `SyntaxError`（JavaScriptCore: `Can't create duplicate variable: 'x'`）になり、**ファイル全体が評価されない**。読み直す前提のファイルは、全体を即時関数 `(function () { … })()` で包む（同梱の 6 つのファイルの書き方・§8.4）か、トップレベルで `var`・`function` だけを使うか、`nem.defineCommand(…)` の呼び出しだけにする（hanoi の書き方）。nem.win のエンジンも同じ意味になる（V8・QuickJS も同じ `SyntaxError`）。
-- **必須**: 同梱のファイルは `load-file` で何度読み直しても誤りにならない（2026-11-29 に直した。selftest「bundled files load twice with load-file」）。
+- 誤りがあればコマンドの誤り `JS error（N 行目）: …`（§2.2）。成功ならエコーに `Loaded <ホームを省略記法で縮めたパス>`、戻り値 `"ok"`。
+- **同じファイルを 2 度読むとき（必須の注意）**: classic script を同じ realm で評価し直すため、トップレベルの `const`/`let`/`class` の宣言は 2 度目に `SyntaxError`（文言はエンジンごとに違う＝固有）になり、**ファイル全体が評価されない**。読み直す前提のファイルは、全体を即時関数 `(function () { … })()` で包む（同梱の 6 つのファイルの書き方・§8.4）か、トップレベルで `var`・`function` だけを使うか、`nem.defineCommand(…)` の呼び出しだけにする（hanoi の書き方）。どのエンジンでも同じ意味になる。
+- **必須**: 同梱のファイルは `load-file` で何度読み直しても誤りにならない（2026-11-29 に直した）。
 
 ### `eval-expression {code}`
 - `code` を評価し、結果を**文字列で**返す（エコーにも出す）。`undefined` は `"undefined"`、それ以外は `String(結果)`（オブジェクトは `[object Object]`、Promise は `[object Promise]`）。
@@ -785,16 +768,15 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 
 ## 7. 同梱の JS ファイル
 
-（根拠: Resources/modes/*.js、docs/spec/generated/modes.md・commands.md）
 
-nem.win は**ここにあるファイルを書き換えずに読み込める**ことを目標にする（**必須**）。§7.1〜§7.6 は nem.mac が書いた物、§7.8 以降は nem.win が書いて nem.mac が**同じバイトのまま**取り込んだ物（2026-12-02。nem.win の `modes/` から写した。直すときは JS でなくコアを直す）。どのファイルも全体を即時関数で包み、OS ごとに違う中身は `nem.platform`（§3.10）で分けている（mac の枝の中身は分ける前と同じ）。
+どの実装も**ここにあるファイルを書き換えずに読み込める**（**必須**）。§7.8 以降は後から足した物で、どの実装も**同じバイトのまま**取り込む（2026-12-02。直すときは JS でなくコアを直す）。どのファイルも全体を即時関数で包み、OS ごとに違う中身は `nem.platform`（§3.10）で分けている。
 
 ### 7.1 `ai-presets.js`
 - `nem.defineAIPreset({name: "default", …})` — `M-x ai` の既定の組。ツール 24 個: `create-file`・`find-file`・`save-buffer`・`write-file`・`switch-to-buffer`・`buffer-info`・`buffer-list`・`buffer-lines`・`search-lines`・`grep`・`apply-patch`・`replace-text`・`insert`・`erase-buffer`・`goto-line`・`shell-command`・`cd`・`pwd`・`load-file`・`eval-expression`・`sleep-for`・`describe-command`・`call-command`・`current-message`。
 - 設定項目 `llm-instructions`（string・組 `ai`。`M-x llm` の system）と `llm-default-models`（object・組 `ai`。提供元 → 既定モデル）を `nem.defineOption` で宣言する（2026-11-30。ai.md §1.1・§4.1）。
 - `system` は関数で、`ctx.cwd` を埋め込んだ英語の指示（JS の API の説明・`setBufferText` で描くこと・`apply-patch` の書き方・確かめ方）を返す。
-- OS の名前は `nem.platform` で出し分ける: mac は「Emacs-like text editor for macOS」「(JavaScriptCore, NOT Node.js…」、win は「…for Windows」「(an embedded engine, NOT Node.js…」（2026-11-29 に直した）。
-- コマンド `siri`（AD-5 の派生）: `nem.call("llm", {provider: "apple"})` を返すだけ。doc「領域を端末内の AI（Apple Intelligence）に渡し、応答で置き換える。llm {provider: "apple"} と同じ」。引数は JS のコマンドの決まりどおり `args:object=null`（2026-11-30 に Swift から移した）。
+- OS の名前と JS エンジンの記述は `nem.platform` で出し分ける（2026-11-29 に直した。具体の文言は osdepend）。
+- コマンド `siri`（AD-5 の派生）: `nem.call("llm", {provider: "apple"})` を返すだけ。doc は、領域を端末内の AI に渡し応答で置き換える旨（`llm {provider: "apple"}` と同じ。具体の文言は osdepend）。引数は JS のコマンドの決まりどおり `args:object=null`（2026-11-30 に移した）。
 
 ### 7.2 `c-family.js`
 - 設定項目 `c-basic-offset`（integer・既定 4・buffer・組 `c`）
@@ -804,10 +786,9 @@ nem.win は**ここにあるファイルを書き換えずに読み込める**�
 - 使う API: `defineOption`・`getOption`（`tab-width`・`c-basic-offset`・`indent-tabs-mode`）・`bufferString`（字下げは全文を 1 回で受ける）・`defineCommand`・`insert`・`call`（`newline`・`indent-for-tab-command`・`previous-line`）・`defineMajorMode`
 
 ### 7.3 `grep.js`
-- 即時関数の中だけで動く。`list-options` で `grep-command` の宣言を読み、`nem.platform` ごとの場所（mac: `/opt/homebrew/bin/rg`・`/usr/local/bin/rg`・`~/.cargo/bin/rg`、win: `C:/ProgramData/chocolatey/bin/rg.exe`）を `nem.fileExists` で順に探し、見つかれば同じ型・doc・組で `grep-command` を**宣言し直して既定値を** `"<rg> -n --no-heading --color=never -e"` にする（2026-11-29 に直した）。
-- 利用者の値（custom.json・`set-option`・init.js）は全体の値なので、既定値より勝つ。既定値は custom.json に保存されないので、`save-options`・customize で OS ごとのパスが custom.json に書かれず、`~/.nem` を mac と Windows で共有できる（以前は全体の値を書き換えていたので、保存すると mac のパスが custom.json に入った）。
-- nem.win での条件: `list-options` が `{name, type, value, default, doc, scope, group}` を返すこと。
-- 機械出力（`generated/options.md`・`registry.json`）の `grep-command` の既定値は、コアの宣言のまま（`nem-spec` はコアが宣言した項目をコアの宣言で出す。rg の有無で出力が変わらないように）。
+- 即時関数の中だけで動く。`list-options` で `grep-command` の宣言を読み、`nem.platform` ごとの rg の場所（具体は osdepend）を `nem.fileExists` で順に探し、見つかれば同じ型・doc・組で `grep-command` を**宣言し直して既定値を** `"<rg> -n --no-heading --color=never -e"` にする（2026-11-29 に直した）。
+- 利用者の値（custom.json・`set-option`・init.js）は全体の値なので、既定値より勝つ。既定値は custom.json に保存されないので、`save-options`・customize で OS ごとのパスが custom.json に書かれず、状態の置き場を OS をまたいで共有できる。
+- 実装の条件: `list-options` が `{name, type, value, default, doc, scope, group}` を返すこと。
 
 - ファイルの後半の別の即時関数で、設定項目 `grep-result-regexp` の宣言と `nem.setModeSyntax("grep-mode", …)`（features.md の grep の節。2026-11-30）。
 
@@ -818,19 +799,19 @@ nem.win は**ここにあるファイルを書き換えずに読み込める**�
 - 使う API: `defineCommand`・`defineMajorMode`・`highlight`・`call`（`newline`・`delete-region`・`region`）・`insert`・`gotoChar`・`point`・`currentLine`・`lineText`・`lineStart`・`lineCount`・`charCount`・`message`・`platform`
 - 位置の計算（`markdown-enter`・`markdown-toggle-checkbox`・印で囲むコマンド）は、JS の文字列の長さを `nem.charCount` で書記素に直してから位置と比べる・足す（2026-11-29 に直した）。
 - 頼っている性質: `nem.call("region", {})` がマークの無いとき `null`、あるとき `{active, start, end, text}` を返すこと（region コマンドの戻り値の形・コマンドの章）。ICU の正規表現の後読み（§3.4）。`nem.highlight` の `<span class="f-…">` の形と、CSS のクラス名 `f-keyword` などの一致。
-- CSS のフォントは `nem.platform` で分ける: mac は `-apple-system, "Hiragino Sans"`・`ui-monospace, Menlo`、win は `"Segoe UI", "Yu Gothic UI", Meiryo`・`Consolas, "Cascadia Mono"`（**固有**。2026-11-29 に直した）。
+- CSS のフォントは `nem.platform` で分ける（**固有**。2026-11-29 に直した。具体のフォントは osdepend）。
 
 ### 7.5 `project-types.js`
-- `nem.defineProjectType` を 8〜9 回: `swift`（`Package.swift` → `swift build`）・`xcode`（`*.xcworkspace` `*.xcodeproj` → `xcodebuild`。`nem.platform === "mac"` のときだけ）・`cargo`・`go`・`node`（関数。`package.json` を `readFile`＋`JSON.parse` し、`pnpm-lock.yaml`・`yarn.lock` の有無で `pnpm`/`yarn`/`npm run` を選び、`build` → `test` → `npm install`）・`gradle`（mac: `gradlew` → `./gradlew build`、win: `gradlew.bat` → `gradlew.bat build`）・`cmake`・`make`（`Makefile` `makefile` `GNUmakefile`）
+- `nem.defineProjectType` を 8〜9 回: `swift`・`xcode`（OS を限る種類。`nem.platform` で分ける）・`cargo`・`go`・`node`（関数。`package.json` を `readFile`＋`JSON.parse` し、ロックファイルの有無で `pnpm`/`yarn`/`npm run` を選び、`build` → `test` → `npm install`）・`gradle`（OS ごとに根のファイルとコマンドが違う。`nem.platform` で分ける）・`cmake`・`make`（`Makefile` `makefile` `GNUmakefile`）。OS ごとの具体は osdepend。
 - 頼っている性質: `command` の関数が根のパス（`/` を足して下のファイル名をつなぐ）を受けること、`readFile` が無いファイルで `null` を返すこと（`|| "{}"`）。
-- nem.win での条件: `root + "/package.json"` を `readFile`・`fileExists` が受けること（§3.7）。
+- 実装の条件: `root + "/package.json"` を `readFile`・`fileExists` が受けること（§3.7）。
 
 - 別の即時関数で、設定項目 `compilation-error-regexp` の宣言と `nem.setModeSyntax("compilation-mode", …)`（features.md の compile の節。2026-11-30）。
 
 ### 7.6 `survival-card.js`
-- `nem.setSurvivalCard` を 1 回（15 区分。2026-11-30 に Swift から移した）。2 行目の「Option」は `nem.platform === "win"` で「Alt」にする。
+- `nem.setSurvivalCard` を 1 回（15 区分。2026-11-30 に移した）。2 行目の修飾キーの呼び名は `nem.platform` で分ける（具体は osdepend）。
 
-### 7.7 同じファイルを nem.win で読むための API の条件（まとめ・必須）
+### 7.7 同じファイルを別の実装で読むための API の条件（まとめ・必須）
 
 1. §1 の実行環境（1 つの realm・classic script・後読みを含む正規表現・async/await・マイクロタスクを呼び出しごとに流す）。
 2. §3 の関数（§4 の一覧）と `nem.platform` が同じ名前・同じ引数の形・同じ誤りの出し方で在ること。`ne` が `nem` の別名であること。
@@ -839,18 +820,18 @@ nem.win は**ここにあるファイルを書き換えずに読み込める**�
 5. モードの親 `prog-mode`・`text-mode`・`fundamental-mode` と、`nem.setModeSyntax` の相手の `compilation-mode`・`grep-mode` がコアで先に登録されていること（無いと例外になり、そのファイルの残りが読まれない）。
 6. 位置は書記素クラスタ、行は 0 始まり（§3.0）。
 7. `syntax` などの正規表現の文字列を ICU の書き方で解くこと（§3.4）。
-8. パスに `/` と `~` を受けること（§3.7）。
+8. パスに `/` とホームの省略記法を受けること（§3.7）。
 
-### 7.8 `doctor.js`（2026-12-02・S-70。nem.win が書いた）
+### 7.8 `doctor.js`（2026-12-02・S-70）
 - `M-x doctor`: LLM とチャットするバッファ `*doctor*`（メジャーモード `doctor-mode`・親 `text-mode`）。返事は `nem.generate`（§3.11）で取る。キー: `RET` 送信（`doctor-send`）・`C-j` 改行・`C-c C-c` 取り消し（`nem.cancelGenerate`）・`C-c C-k` 新しい会話・`C-c C-q` 閉じる。ほかに `doctor-new`。
 - 設定項目 `doctor-system`（string。LLM への指示）・`doctor-max-history`（integer・既定 40）。顔 `doctor-prompt`・`doctor-bot`・`doctor-notice`・`doctor-header` は `M-x doctor` のときに作る。
-- 画面の文言は台本 `conformance/30-doctor.json` が見る（nem.win の tests/doctor と同じ中身）。
+- 画面の文言は台本 `conformance/30-doctor.json` が見る。
 
-### 7.9 `tetris.js`（2026-12-02・S-68。nem.win の `M-x ai`〈ollama の gemma4〉が書いた）
+### 7.9 `tetris.js`（2026-12-02・S-68。ローカルの LLM が `M-x ai` で書いた）
 - `M-x tetris`: `*Tetris*`（メジャーモード `tetris-mode`・親 `special-mode`）。キー: `<left>`・`<right>` 動かす・`<up>` 回す・`<down>` 下げる・`SPC` 落とす・`n` 新しく・`p` 止める・`q` 終えて前のバッファへ。`nem.setTimeout` で落ちる。顔 `tetris-I` など 7 つ（`M-x tetris` のときに作る）。
 - コマンドの説明はファイルが書いていない物は `JavaScript で定義`（§3.2）。
 
-### 7.10 `packages.js`（2026-12-02・S-74。nem.win が書いた・最初のヘッダの実例）
+### 7.10 `packages.js`（2026-12-02・S-74・最初のヘッダの実例）
 - `// Package-Requires: nem 0.1, package 1`。`M-x list-packages`: `*Packages*`（`package-menu-mode`・親 `special-mode`・読み取り専用）。先頭の行 `nem <版>（共通仕様 <大.小>）  built-in <n>・user <m>`（版は `version` コマンドの答えから。無ければ `nem`）、列の順は 名前・版（無ければ `-`）・状態・由来・説明（読んでいない物は `※ 理由` を足す）。キー: `RET`・`?` その行を説明・`g` 読み直し・`q` 閉じる（`quit-window`）・`i`・`d`・`x`・`U` は予約（`未実装: <名前>`）。
 - `package-describe`（`describe-package` の表示）: `*Help*` に `パッケージ <名前>（<由来>・<状態>）`・版・説明・ファイル・状態・理由・要求（満たすかを `✓`・`✗`）・Keywords・URL・Author・注記。同名（built-in と user）は両方。`<f1> P` を `describe-package` に割り当てる。
 
@@ -858,7 +839,6 @@ nem.win は**ここにあるファイルを書き換えずに読み込める**�
 
 ## 8. 典型的な拡張の書き方（例）
 
-（根拠: docs/examples/hanoi-by-gemma4.js・hanoi-by-gemma4.log.md、selftest の拡張の例）
 
 ### 8.1 アニメーションするコマンド（hanoi）
 
@@ -897,7 +877,7 @@ ne.defineCommand("hanoi", function (args) {         // ne は nem の別名
 });
 ```
 
-この例が頼っている API の性質（nem.win でも同じでないと動かない）:
+この例が頼っている API の性質（どの実装でも同じでないと動かない）:
 - コマンドは Promise を待たずにすぐ戻る（`call-command` の結果は `ok`。§3.2）。
 - `nem.setTimeout` で `resolve` した後、`await` の続き（次の `draw()`）が同じタイマーの呼び出しの中で走り、その後で描き直される（§1.3・§3.8）。
 - `setBufferText` はいまのバッファを変えない（利用者が hanoi.js を編集している最中に描いても、そのバッファを壊さない）。
@@ -942,21 +922,6 @@ nem.addHook("conf-mode-hook", "my-conf", function () { nem.setOption("tab-width"
 
 ---
 
-## 9. ソースで見つけた気になる点
+## 9. 既知の問題
 
-1〜4・6〜12 は 2026-11-29 に直した（selftest「JS の API を nem.win と揃える」の節）。直した後の振る舞いは各節に書いた。
-
-1. ~~**位置の単位の食い違い**~~（2026-11-29 に直した）: `nem.charCount`（§3.1）を足し、`markdown.js` は JS の文字列の長さを書記素に直してから位置と比べる・足す。
-2. ~~**未処理の Promise の失敗が見えない**~~（2026-11-29 に直した）: コマンド・タイマーが返した Promise の、戻った後の失敗もエコーに `JS error（async）: …` と出す（§2.2）。**残り**: 返していない Promise の失敗は今も出ない（JavaScriptCore の公開の API に未処理の reject の知らせが無い）。
-3. ~~**同じファイルの `load-file` 2 回目が失敗する**~~（2026-11-29 に直した）: 同梱の（当時の）5 つのファイルを即時関数で包んだ。init.js から使う名前は `globalThis` に出す（`cSyntax`・`cIndent`・`withKeywords`・`mdToHtml`。ほかの `md*`・`cIndentOf`・`cCode` はグローバルでなくなった）。
-4. ~~**`init.js` の誤りの出し方**~~（2026-11-29 に直した）: `init.js` の誤りも、同梱の誤り・捨てた設定の値と一緒に 1 つの文言にまとめて出す（§2.2・§5）。
-5. **`nem.insert` の副作用**（そのまま）: 対話の経路（`self-insert-command` を `run`）を通るため、electric・auto-fill が効き、前置きの途中なら 1 文字がキーとして解釈され、読み取り専用の誤りが例外にならない。`nem.call("insert")` と意味が違う。拡張の作者には分かりにくい。
-6. ~~**`setFace`**~~（2026-11-29 に直した）: `bg` も `fg` と同じ検査で例外、`strike` を受ける、文言とコメントに `"@名前"` を書いた（§3.6）。
-7. ~~**全体を黙って捨てる型の変換**~~（2026-11-29 に直した）: `keys`・`keywords` の不正な値はどの値かを言う例外（§3.4）。`nem.call` の小数は `引数 <鍵> の <値>（数は整数だけ）`（§3.2）。**残り**: モードの `options` の変換できない値は今も null になる。`extensions`・`filePatterns`・`defineProjectType` の `markers`・`defineAIPreset` の `tools` に文字列でない要素があると、配列全体を黙って無視する（または「要ります」の例外になる）。
-8. ~~**`defineProjectType` の置き換えで順が変わる**~~（2026-11-29 に直した）: 同じ位置で置き換える（§3.7）。
-9. ~~**`currentLine` の基準**~~（2026-11-29 に直した）: ポイントも作業の窓のものを使い、行と同じバッファで数える（§3.0）。**残り**: `nem.point()` は選ばれている窓（ミニバッファ）のままなので、ミニバッファの最中は `nem.point()` と `nem.lineStart(nem.currentLine())` の基準が違う。
-10. ~~**mac 固有の中身が同梱のファイルにある**~~（2026-11-29 に直した）: `nem.platform`（§3.10）を足し、`ai-presets.js` の文言・`grep.js` の rg の場所・`project-types.js` の xcode と gradle・`markdown.js` のフォントを分けた（mac の中身は同じ）。`grep.js` は `grep-command` の全体の値ではなく既定値を変えるようにし、custom.json に mac のパスが保存されなくなった（§7.3）。
-11. ~~**`syntax.patterns[].faces` の順**~~（2026-11-29 に直した）: 組の番号の数の順（§3.4）。
-12. ~~**custom.json の宣言前の値は型を検めない**~~（2026-11-29 に直した）: 宣言の時点で型を検め、合わなければ捨てて知らせる（§3.3）。
-13. **AD-5 界面 6（引数の宣言付きの `defineCommand`）・界面 12（時間の上限）は未実装**: architecture.md の表では予定として載っている。
-14. **§3.0 の「現状」の型の変換（JavaScriptCore の切り捨て・`String(x)`）を両版でどちらに揃えるか**は未決 W-16（platform.md §4）。それまでは、同梱のファイルは正しい型でしか呼ばない（必須）。
+実装ごとの既知の問題・直した履歴は、各実装の実装メモに置く（共通仕様には書かない）。
