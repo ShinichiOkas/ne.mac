@@ -638,6 +638,7 @@ extension Editor {
         registerPartialEdit()
         registerRemoteOptions()
         registerGrep()
+        registerVersion()
         let menu = MajorMode(name: "buffer-menu-mode", lighter: "Buffer Menu",
                              doc: "C-x C-b のバッファの一覧。RET・f でその行のバッファへ、g 作り直す、q 閉じる", parent: "special-mode")
         menu.keymap.bind("RET", "buffer-menu-this-window")

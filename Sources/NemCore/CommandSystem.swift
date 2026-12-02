@@ -321,7 +321,7 @@ extension Editor {
         "shell": "string", "shell-command": "object|string", "shell-command-on-region": "object",
         "switch-to-buffer": "string", "switch-to-buffer-other-frame": "string", "terminal": "string",
         "terminal-mouse": "boolean", "terminal-screen": "object", "where-is": "string|null", "window-list": "array",
-        "buffer-menu-this-window": "string",
+        "buffer-menu-this-window": "string", "version": "string",
     ]
 
     /// コマンドの戻り値の型（returnTypes ＋ 既定の規則）

@@ -188,6 +188,7 @@ nem.mac の実行器は `swift run nem-spec --conformance [ディレクトリ]` 
 | 21-search-case | 大文字小文字: 小文字だけなら区別しない・大文字があれば区別する・エスケープの文字（`\S`・`\W`）は数えない |
 | `22-display` | 画面（display.md）: 折り返しの上下の移動・保つ桁は表示の桁・`truncate-lines`・`line-move-visual`・行番号の切り替え。表の桁揃えと印は画面だけなので台本に入らない（§3 で確かめる） |
 | `23-indent` | C 系の字下げ（options-modes.md §4.2）: C・C++・Java・「;」の無い JavaScript・Swift の字下げを消して 1 行ずつ TAB、打つ流れの `electricWhen`（`:`・`{`）と `C-u 3 :` |
+| `24-version` | `version`（features.md §22）: 引数なしで呼べて戻り値が `string`。文は commit・日時・場所でビルドごとに違うので expect を書かない |
 
 ### これから足す台本（未着手）
 

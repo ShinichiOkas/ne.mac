@@ -101,6 +101,8 @@ public final class Editor {
     public var optionChanged: ((String) -> Void)?
     /// customize の書き先（アプリが ~/.nem/custom.json を与える。検証では与えない）
     public var customFile: URL?
+    /// 起動のときに読めなかった custom.json（上書きしない。options-modes §1.6・S-30）
+    public internal(set) var unreadableCustomFile: URL?
     /// 再起動しても残すもの（名前を付けたマクロ・compile のコマンド）の置き場（アプリが ~/.ne を与える。検証では与えない）
     public var stateDirectory: URL?
 

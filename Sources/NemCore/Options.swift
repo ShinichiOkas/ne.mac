@@ -98,6 +98,13 @@ extension Editor {
 
     /// 全体の値のうち既定値と違うものを JSON で書く（customize の画面が書く。手書きの init.js は後から読んで上書きする）
     public func saveCustomOptions(to url: URL) throws {
+        // 読めないファイルは上書きしない（利用者の中身を失わない。nem.win と同じ文言。S-30）
+        if unreadableCustomFile?.standardizedFileURL == url.standardizedFileURL {
+            throw EditorError("custom.json に書けません: 起動のときに読めなかったので上書きしません（直して nem を起動し直す）")
+        }
+        if case .unreadable = Editor.readCustomFile(url) {
+            throw EditorError("custom.json に書けません: いまのファイルが読めないので上書きしません")
+        }
         var out: [String: Value] = [:]
         for (k, v) in globalOptions where options[k].map({ $0.defaultValue != v }) ?? true { out[k] = v }
         // 顔は既定と違うものだけ "@faces" に
@@ -113,8 +120,12 @@ extension Editor {
     /// 保存した値を読む（知らない項目は取っておき、後で登録されたときに効く）
     @discardableResult
     public func loadCustomOptions(from url: URL) -> [String] {
-        guard let d = try? Data(contentsOf: url), let j = try? JSONSerialization.jsonObject(with: d),
-              case .object(let o)? = Value(any: j) else { return [] }
+        let o: [String: Value]
+        switch Editor.readCustomFile(url) {
+        case .missing: return []
+        case .unreadable: unreadableCustomFile = url; return []
+        case .object(let x): o = x
+        }
         var errors: [String] = []
         for (k, v) in o where !k.hasPrefix("@") {
             if let opt = options[k], !opt.type.accepts(v) { errors.append(k); continue }
@@ -130,6 +141,19 @@ extension Editor {
             }
         }
         return errors
+    }
+
+    enum CustomFileContent { case missing, unreadable, object([String: Value]) }
+
+    /// custom.json を読む。無ければ missing。UTF-8 の JSON のオブジェクトでなければ unreadable（先頭の BOM は読み飛ばし、空白だけは空のオブジェクト）
+    static func readCustomFile(_ url: URL) -> CustomFileContent {
+        guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
+        guard var d = try? Data(contentsOf: url) else { return .unreadable }
+        if d.starts(with: [0xEF, 0xBB, 0xBF]) { d = d.dropFirst(3) }
+        guard let text = String(data: d, encoding: .utf8) else { return .unreadable }
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .object([:]) }
+        guard let j = try? JSONSerialization.jsonObject(with: Data(text.utf8)), case .object(let o)? = Value(any: j) else { return .unreadable }
+        return .object(o)
     }
 
     // MARK: - コマンド
