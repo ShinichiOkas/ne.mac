@@ -29,6 +29,8 @@ RULES = [
 # 仕様の語として許す語（最小）
 ALLOW = [
     r"Multiple Windows",  # GNU Emacs の refcard の見出し
+    r"ESC \[[ 0-9;nm]*~",
+    r"`~` で終わるキー",  # 端末の制御列（VT の仕様）
     r"SPC \.\. ~",        # ASCII の印字できる文字の範囲（U+0020 〜 U+007E）
 ]
 
