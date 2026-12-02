@@ -470,6 +470,7 @@ Param {
 
 - registry.json の各コマンドは `returnType` を持つ。値は型の名前 `integer`・`string`・`boolean`・`array`・`object`・`any`・`null` のどれか、または `|` でつないだもの（例 `"string|null"`＝文字列か null、`"object|string"`＝`shell-command` の通常の実行は object・末尾 `&` は端末のバッファ名）。
 - 個別に型を決めていないコマンドは、`returns`（説明）が空なら `null`、あれば `any`。
+- **JS の `defineCommand` で定義したコマンド**（追跡表 S-56）は、宣言の既定が `any`（`options.returnType` で絞れる。js-api §3.4）。登録簿に同じ名前があれば（同梱の JS）その型のまま。
 - 仕様の突き合わせ（`spec-diff.py`）は `returnType` を必須として比べる。台本の実行器は、どの `call` の段でも、実際の戻り値が `returnType` に合わなければ FAIL にする（conformance.md）。実装の検査も全コマンドの戻り値を照らす。
 - 2026-11-29: `goto-char`・`goto-line`・`insert` などは整数を返すのに `returns` が空だったので直した（いまは `integer`）。
 
