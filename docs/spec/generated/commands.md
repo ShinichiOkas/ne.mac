@@ -1,11 +1,12 @@
 <!-- 生成物: 各実装の登録簿を出す道具で作る。手で直さない -->
 
-# コマンドの登録簿（330 個）
+# コマンドの登録簿（345 個）
 
 列の意味は docs/spec/commands.md。remote: read＝既定で外から呼べる／write＝remote-allow-write のときだけ／never＝外からは呼べない。rec＝キーボードマクロに記録する。int＝対話で引数を集める。
 
 | コマンド | キー | 引数 | 戻り値 | remote | rec | int | 説明 |
 |---|---|---|---|---|---|---|---|
+| `abort-recursive-edit` | `C-] (recursive-edit)` |  | `null`  | write |  |  | 再帰編集の間だけ。再帰編集を取りやめて、元の操作ごとやめる（C-]） |
 | `ai` |  | **task**:string<br>provider:string=null<br>model:string=null<br>preset:string=null | `boolean` 始めたか | write |  | ✓ | AI にやってほしいことを渡し、nem のコマンドをツールとして呼びながら進めてもらう（経過は *AI*。C-g か M-x ai-stop で止める） |
 | `ai-status` |  |  | `object` {running, steps, provider, model} | read |  |  | M-x ai の状態を返す |
 | `ai-stop` |  |  | `null`  | write |  |  | 走っている M-x ai を止める |
@@ -105,6 +106,7 @@
 | `exchange-point-and-mark` | `C-x C-x` |  | `null`  | write | ✓ |  | ポイントとマークを入れ替える |
 | `execute-extended-command` | `M-x` | **command**:string<br>prefix:integer=null | `null`  | write |  | ✓ | 名前でコマンドを実行する（M-x） |
 | `exit-minibuffer` | `C-j (minibuffer)` `C-m (minibuffer)` `RET (minibuffer)` |  | `null`  | write |  |  | ミニバッファの入力を確定する |
+| `exit-recursive-edit` | `C-M-c (recursive-edit)` |  | `null`  | write |  |  | 再帰編集の間だけ。再帰編集を終えて、元の操作（query-replace の質問）に戻る（C-M-c） |
 | `fill-paragraph` | `M-q` |  | `null`  | write | ✓ |  | 段落を fill-column の幅に詰め直す（M-q。行頭の // や # はそろえる） |
 | `find-file` | `C-x C-f` | **path**:string<br>line:integer=null<br>column:integer=null | `string` バッファ名 | write | ✓ | ✓ | ファイルを開いて表示する（無ければ新しいバッファ）。line があればその行（column があればその桁）へ移り、窓の中央に寄せる（OS から行つきで開く・ジャンプリスト・コマンドラインの +行 もこのコマンドを呼ぶ） |
 | `find-file-other-frame` | `C-x 5 C-f` `C-x 5 f` | **path**:string | `string` バッファ名 | write | ✓ | ✓ | ファイルを新しいフレームで開く（C-x 5 f） |
@@ -120,6 +122,7 @@
 | `grep-mode` |  |  | `null`  | write | ✓ |  | Grep モードにする。M-x grep の結果。RET・C-c C-c で場所へ、n / p で次・前の結果、g でもう一度 |
 | `help-for-help` | `<f1> <f1>` `<f1> ?` `<help>` |  | `null`  | write |  |  | ヘルプのキーの一覧（<f1> <f1>） |
 | `help-mode` |  |  | `null`  | write | ✓ |  | Help モードにする。*Help*・*Apropos* など |
+| `help-quit` | `q (isearch-help)` |  | `null`  | write |  |  | ヘルプの画面（isearch-help-for-help）の間だけ。画面を閉じて検索に戻る（isearch-help-map の q） |
 | `help-with-tutorial` | `<f1> t` |  | `null`  | write |  |  | nem の基本の操作の一覧（Survival Card と同じ粒度・<f1> t。本格的なチュートリアルは後で） |
 | `highlight-lines-matching-regexp` | `M-s h l` | **regexp:string**<br>face:string=null | `string`  | write | ✓ |  | 正規表現に合う行を丸ごと顔（既定 hi-yellow）で強調したままにする（バッファごと。unhighlight-regexp で外す）。戻り値は正規表現 |
 | `highlight-regexp` | `M-s h r` | **regexp:string**<br>face:string=null | `string`  | write | ✓ |  | 正規表現に合う所を顔（既定 hi-yellow）で強調したままにする（バッファごと。unhighlight-regexp で外す）。戻り値は正規表現 |
@@ -254,11 +257,23 @@
 | `query-replace-act-and-show` | `, (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。置換して、その一致に留まる（,。query-replace-map の act-and-show） |
 | `query-replace-automatic` | `! (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。残りを全部置換する（!。query-replace-map の automatic） |
 | `query-replace-backup` | `^ (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。1 つ前の一致へ戻る（^。query-replace-map の backup） |
+| `query-replace-delete-and-edit` | `C-w (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。この一致を消して再帰編集に入る（C-M-c で質問に戻る。書いた物が置換になる）（C-w。query-replace-map の delete-and-edit） |
+| `query-replace-diff` | `d (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。これからの置換を diff の形で *Diff* に出す（置換はしない）（d。query-replace-map の diff） |
+| `query-replace-edit` | `C-r (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。再帰編集に入る（バッファを自由に編集できる。C-M-c で質問に戻り、C-] で質問ごとやめる）（C-r。query-replace-map の edit） |
+| `query-replace-edit-replacement` | `e (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。置換する文字列をミニバッファで編集し、この一致をそれで置換して次へ（e。以降もその文字列。query-replace-map の edit-replacement） |
+| `query-replace-edit-replacement-exact-case` | `E (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。query-replace-edit-replacement と同じ（nem に大小の置き換え case-replace は無い。E。query-replace-map の edit-replacement-exact-case） |
 | `query-replace-exit` | `C-m (query-replace)` `RET (query-replace)` `q (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。終わる（変更は残す。RET・q。query-replace-map の exit） |
 | `query-replace-help` | `<f1> (query-replace)` `? (query-replace)` `C-h (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。答えの一覧をエコーに出す（?・C-h・<f1>。query-replace-map の help） |
 | `query-replace-quit` | `C-] (query-replace)` `C-g (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。やめる（Quit。C-g・C-]。query-replace-map の quit） |
+| `query-replace-recenter` | `C-l (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。いまの行を窓の中央・上・下へ（recenter-top-bottom。C-l。query-replace-map の recenter） |
 | `query-replace-regexp` | `C-M-%` | **from**:string<br>**to**:string<br>answers:string=null | `integer` 置き換えた数 | write |  | ✓ | 正規表現の一致を一つずつ確かめながら置き換える（C-M-%） |
+| `query-replace-scroll-down` | `<prior> (query-replace)` `M-v (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。窓を 1 画面分戻す（M-v・<prior>。query-replace-map の scroll-down） |
+| `query-replace-scroll-other-window` | `C-M-v (query-replace)` `M-<next> (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。ほかの窓を 1 画面分進める（C-M-v・M-<next>。query-replace-map の scroll-other-window） |
+| `query-replace-scroll-other-window-down` | `C-M-S-v (query-replace)` `M-<prior> (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。ほかの窓を 1 画面分戻す（C-M-S-v・M-<prior>。query-replace-map の scroll-other-window-down） |
+| `query-replace-scroll-up` | `<next> (query-replace)` `C-v (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。窓を 1 画面分進める（C-v・<next>。query-replace-map の scroll-up） |
 | `query-replace-skip` | `DEL (query-replace)` `N (query-replace)` `n (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。置換せず次へ（DEL・n・N。query-replace-map の skip） |
+| `query-replace-undo` | `u (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。直前の置換を取り消して、その一致をもう一度尋ねる（u。query-replace-map の undo） |
+| `query-replace-undo-all` | `U (query-replace)` |  | `null`  | write |  |  | query-replace の質問の途中だけ。これまでの置換を全部取り消す（U。query-replace-map の undo-all） |
 | `quit-window` | `q (special-mode)` |  | `null`  | write | ✓ |  | この窓から今のバッファを外し、前のバッファを出す（q） |
 | `re-search-backward` |  | **regexp**:string<br>count:integer=`1` | `integer` 移った位置 | write | ✓ | ✓ | ポイントから前へ正規表現 regexp を探し、count 個目の一致の頭へ移る |
 | `re-search-forward` |  | **regexp**:string<br>count:integer=`1` | `integer` 移った位置 | write | ✓ | ✓ | ポイントから後ろへ正規表現 regexp を探し、count 個目の一致の後ろへ移る |
