@@ -4665,7 +4665,25 @@
       "returnType" : "null"
     },
     {
-      "doc" : "名前 name のバッファの中身を text で丸ごと置き換える（無ければ作る。いまのバッファ・窓・ポイントの選択は変えない。読み取り専用でも書き、書いた後は変更なしにする）。nem.setBufferText の本体",
+      "doc" : "いまのバッファの変更の印を flag にする（true で変更あり・false で変更なし）。戻り値は flag。Emacs の set-buffer-modified-p",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "set-buffer-modified-p",
+      "params" : [
+        {
+          "doc" : "変更の印（true で変更あり・false で変更なし）",
+          "name" : "flag",
+          "required" : true,
+          "type" : "boolean"
+        }
+      ],
+      "recordable" : false,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "boolean"
+    },
+    {
+      "doc" : "名前 name のバッファの中身を text で丸ごと置き換える（無ければ作る。いまのバッファ・窓・ポイントの選択は変えない。読み取り専用でも書く。書いた後の変更の印は、ファイルを訪れているバッファは変更あり・ファイルの無い特殊なバッファは変更なし）。nem.setBufferText の本体",
       "implemented" : true,
       "interactive" : false,
       "name" : "set-buffer-text",

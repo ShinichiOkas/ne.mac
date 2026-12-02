@@ -553,7 +553,8 @@ Param {
 | `find-file {path, line?, column?}` | string: バッファ名 | ディレクトリなら Dired のバッファ名。無いファイルは新しいバッファ（`(New file)`）。`line`（1 始まり。範囲の外は端に丸める）があればその行の `column`（1 始まり。省略で 1。行の端に丸める）へ移り、窓の中央に寄せる。**OS から行つきで開く・ジャンプリスト・コマンドラインのファイルの口が呼ぶ**（ad1-commands §8.1。`line`・`column` は Emacs の `find-file` に無い**追加**の引数） |
 | `switch-to-buffer {name}` | string: バッファ名 | 無ければ作る |
 | `message {text}` | null | エコー領域に text を出す（前の文言を置き換える）。`nem.message` の本体（AD-1。ad1-commands §8.1）。`rec: false`・`int: false`。Emacs の `message` は format 文字列を取るが、nem は文字列をそのまま出す（追加） |
-| `set-buffer-text {name, text}` | null | 名前 name のバッファの中身を text で丸ごと置き換える。無ければ作る（新しいバッファのディレクトリは作業のバッファから）。いまのバッファ・窓・ポイントの選択を変えない。読み取り専用でも書き、書いた後は変更なし。`nem.setBufferText` の本体（AD-1。ad1-commands §8.1）。`rec: false`。Emacs に無い名前（追加） |
+| `set-buffer-text {name, text}` | null | 名前 name のバッファの中身を text で丸ごと置き換える。無ければ作る（新しいバッファのディレクトリは作業のバッファから）。いまのバッファ・窓・ポイントの選択を変えない。読み取り専用でも書く。書いた後の変更の印は、ファイルを訪れているバッファは変更あり・ファイルの無い特殊なバッファは変更なし（S-48。js-api §3.1）。`nem.setBufferText` の本体（AD-1。ad1-commands §8.1）。`rec: false`。Emacs に無い名前（追加） |
+| `set-buffer-modified-p {flag}` | boolean: flag | いまのバッファの変更の印を flag（true で変更あり・false で変更なし）にする。Emacs の `set-buffer-modified-p`（S-48）。`rec: false`・`int: false` |
 | `cd {directory}` | string: 新しいディレクトリ | |
 | `query-replace {from, to, answers}` | integer: 置き換えた数 | §9.3 |
 | `replace-text`・`apply-patch`・`create-file` | string: `ok: …` | concepts.md §13.2 |
