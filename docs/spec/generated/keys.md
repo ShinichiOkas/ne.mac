@@ -336,8 +336,10 @@
 
 | キー | コマンド |
 |---|---|
+| `C-]` | `keyboard-quit` |
 | `C-g` | `keyboard-quit` |
 | `DEL` | `y-or-n-p-insert-n` |
+| `ESC` | `keyboard-quit` |
 | `SPC` | `y-or-n-p-insert-y` |
 | `n` | `y-or-n-p-insert-n` |
 | `y` | `y-or-n-p-insert-y` |
