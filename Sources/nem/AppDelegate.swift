@@ -125,9 +125,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let custom = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nem/custom.json")
             editor.customFile = custom
             editor.stateDirectory = custom.deletingLastPathComponent()
-            let badState = editor.loadPersistentState()
-            if !badState.isEmpty { notices.append("読めなかったもの: \(badState.joined(separator: ", "))") }
+            var badState = editor.loadPersistentState()
             let bad = editor.loadCustomOptions(from: custom)
+            // 読めない custom.json は上書きせず、読めなかったものに並べる（S-30）
+            if editor.unreadableCustomFile != nil { badState.append("custom.json") }
+            if !badState.isEmpty { notices.append("読めなかったもの: \(badState.joined(separator: ", "))") }
             if !bad.isEmpty { notices.append("custom.json: 型の合わない値を飛ばしました: \(bad.joined(separator: ", "))") }
         }
         allViews.forEach { $0.applyFontOptions() }

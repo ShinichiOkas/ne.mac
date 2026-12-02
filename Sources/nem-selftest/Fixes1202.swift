@@ -6,6 +6,58 @@ func fixes1202Tests() {
     versionTests()
     isearchRepeatTests()
     closeTests()
+    unreadableCustomTests()
+}
+
+// S-30: 読めない custom.json は上書きしない（options-modes §1.6・files-state §1.3・§1.4）
+private func unreadableCustomTests() {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nem-custom-\(getpid())-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    func editor(_ name: String, _ bytes: Data?) -> (Editor, URL) {
+        let u = dir.appendingPathComponent(name)
+        if let bytes { FileManager.default.createFile(atPath: u.path, contents: bytes) }
+        let e = fresh()
+        e.customFile = u
+        return (e, u)
+    }
+    func saveError(_ e: Editor) -> String? {
+        do { _ = try e.call("save-options"); return nil } catch { return (error as? EditorError)?.message ?? "\(error)" }
+    }
+    for (name, text) in [("broken.json", "{\"tab-width\": 4,"), ("array.json", "[1, 2]"), ("string.json", "\"x\"")] {
+        let (e, u) = editor(name, Data(text.utf8))
+        check(e.loadCustomOptions(from: u).isEmpty && e.unreadableCustomFile == u, "unreadable custom.json is marked (\(name))")
+        _ = try? e.call("set-option", ["name": "tab-width", "value": .int(3)])
+        check(saveError(e) == "custom.json に書けません: 起動のときに読めなかったので上書きしません（直して nem を起動し直す）",
+              "save-options refuses to overwrite an unreadable custom.json (\(name))")
+        check((try? String(contentsOf: u, encoding: .utf8)) == text, "unreadable custom.json is kept (\(name))")
+    }
+    // UTF-8 でない
+    do {
+        let (e, u) = editor("latin1.json", Data([0x7B, 0x22, 0xFF, 0x22, 0x3A, 0x31, 0x7D]))
+        e.loadCustomOptions(from: u)
+        check(e.unreadableCustomFile == u, "non-UTF-8 custom.json is unreadable")
+    }
+    // 無い・空白だけ・BOM つきは読める
+    do {
+        let (e, u) = editor("missing.json", nil)
+        check(e.loadCustomOptions(from: u).isEmpty && e.unreadableCustomFile == nil, "missing custom.json is not an error")
+        _ = try? e.call("set-option", ["name": "tab-width", "value": .int(3)])
+        check(saveError(e) == nil && FileManager.default.fileExists(atPath: u.path), "save-options writes a new custom.json")
+        let (e2, u2) = editor("blank.json", Data(" \n\t".utf8))
+        e2.loadCustomOptions(from: u2)
+        check(e2.unreadableCustomFile == nil && saveError(e2) == nil, "blank custom.json is an empty object")
+        let (e3, u3) = editor("bom.json", Data([0xEF, 0xBB, 0xBF] + Array("{\"tab-width\": 5}".utf8)))
+        e3.loadCustomOptions(from: u3)
+        check(e3.unreadableCustomFile == nil && (try? e3.call("get-option", ["name": "tab-width"])) == .int(5), "custom.json with a BOM is read")
+    }
+    // 起動の後に壊れたファイルも上書きしない
+    do {
+        let (e, u) = editor("later.json", Data("{}".utf8))
+        e.loadCustomOptions(from: u)
+        try? Data("{oops".utf8).write(to: u)
+        check(saveError(e) == "custom.json に書けません: いまのファイルが読めないので上書きしません", "save-options refuses a custom.json broken after start")
+        check((try? String(contentsOf: u, encoding: .utf8)) == "{oops", "custom.json broken after start is kept")
+    }
 }
 
 /// ファイルを持つ未保存のバッファがあるエディタ
