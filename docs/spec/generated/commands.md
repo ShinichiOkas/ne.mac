@@ -108,7 +108,7 @@
 | `exit-minibuffer` | `C-j (minibuffer)` `C-m (minibuffer)` `RET (minibuffer)` |  | `null`  | write |  |  | ミニバッファの入力を確定する |
 | `exit-recursive-edit` | `C-M-c (recursive-edit)` |  | `null`  | write |  |  | 再帰編集の間だけ。再帰編集を終えて、元の操作（query-replace の質問）に戻る（C-M-c） |
 | `fill-paragraph` | `M-q` |  | `null`  | write | ✓ |  | 段落を fill-column の幅に詰め直す（M-q。行頭の // や # はそろえる） |
-| `find-file` | `C-x C-f` | **path**:string<br>line:integer=null<br>column:integer=null | `string` バッファ名 | write | ✓ | ✓ | ファイルを開いて表示する（無ければ新しいバッファ）。line があればその行（column があればその桁）へ移り、窓の中央に寄せる（OS から行つきで開く・ジャンプリスト・コマンドラインの +行 もこのコマンドを呼ぶ） |
+| `find-file` | `C-x C-f` | **path**:string<br>line:integer=null<br>column:integer=null | `string` バッファ名 | write | ✓ | ✓ | ファイルを開いて表示する（無ければ新しいバッファ）。line があればその行（column があればその桁）へ移り、窓の中央に寄せる（OS の「開く」の操作・コマンドラインの +行 もこのコマンドを呼ぶ） |
 | `find-file-other-frame` | `C-x 5 C-f` `C-x 5 f` | **path**:string | `string` バッファ名 | write | ✓ | ✓ | ファイルを新しいフレームで開く（C-x 5 f） |
 | `forward-char` | `<right>` `C-f` | count:integer=`1` | `null`  | write | ✓ |  | ポイントを count 文字進める |
 | `forward-word` | `M-f` | count:integer=`1` | `null`  | write | ✓ |  | count 語進める |

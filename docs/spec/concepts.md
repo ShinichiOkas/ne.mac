@@ -84,7 +84,7 @@ Editor（1 つ）
   | `*AI*`・`*LLM Models*` | M-x ai・llm-list-models | （ai.md） |
   | `*nem Survival Card*` | help-with-tutorial | （features.md） |
 
-- **必須**: `*Messages*`（メッセージの履歴）はある（§10。2026-12-03 に決定: W-20 の「作らない」を取り下げ、Emacs と同じに作る。S-88）。読み取り専用（special-mode）・取り消しの記録なし・変更の印なし。
+- **必須**: `*Messages*`（メッセージの履歴）はある（§10。2026-12-03 に決定: Emacs と同じに作る）。読み取り専用（special-mode）・取り消しの記録なし・変更の印なし。
 
 ### 2.3 起動時のバッファ
 
@@ -122,7 +122,7 @@ Editor（1 つ）
 
 
 - **必須**: 文字の挿入・削除で `modified` が立つ。保存（`save-buffer`・`write-file`）で下りる。読み直し（`revert-buffer`）でも下りる。
-- **必須**: 取り消し（`undo`）で、保存した（または読み込んだ）ときの本文に戻ったら、`modified` は**下りる**（Emacs と同じ。`primitive-undo` が `(t . TIME)` の記録に当たると `set-buffer-modified-p nil` する。lisp/simple.el）。保存した状態より前へ取り消せば、また立つ。保存・読み直し・特別なバッファの作り直しで下りるたびに、その時点の本文が「下りた状態」になる。2026-12-03 に決定（W-16・S-90 の 1。nem.win が先に実装）。
+- **必須**: 取り消し（`undo`）で、保存した（または読み込んだ）ときの本文に戻ったら、`modified` は**下りる**（Emacs と同じ。`primitive-undo` が `(t . TIME)` の記録に当たると `set-buffer-modified-p nil` する。lisp/simple.el）。保存した状態より前へ取り消せば、また立つ。保存・読み直し・特別なバッファの作り直しで下りるたびに、その時点の本文が「下りた状態」になる。2026-12-03 に決定。
 - **必須**: 色付け（文字の見た目）を変えても `modified` は立たない。
 - **必須**: nem 自身が中身を作る特別なバッファ（`*Help*` など）は、作り直すたびに `modified` を下ろす。
 - **推奨**: モードラインの印は Emacs と同じ 2 文字: 書けるバッファは `--`（変更なし）・`**`（変更あり）、読み取り専用は `%%`・`%*`。端末のバッファは読み取り専用でも `--`／`**` の側で出す。
@@ -243,7 +243,7 @@ Editor（1 つ）
 | `yank` | 貼った文字列の頭 | ならない |
 | `insert-register` | 入れた文字列の後ろ（ポイントは頭） | ならない |
 
-- **必須**（mark ring。2026-12-03 に決定: W-20 の「作らない」を取り下げ、Emacs と同じに作る。S-88。nem.win が先に実装）: バッファごとに **mark ring**（直前までのマークの履歴。最大 16。Emacs の `mark-ring`・`mark-ring-max`）を持つ。上の表の「マークを置く」うち `set-mark-command`・`mark-whole-buffer`・`beginning-of-buffer`・`end-of-buffer`・`search-*`（対話）・isearch を抜けたとき・`yank` は、Emacs の `push-mark` と同じに、**置く前のマーク（あれば）を ring の先頭に積んでから**置く。`set-mark`・`exchange-point-and-mark` は積まない（Emacs の `set-mark`・`exchange-point-and-mark` と同じ）。ring の位置は編集に追従する目印で持つ。
+- **必須**（mark ring。2026-12-03 に決定: Emacs と同じに作る）: バッファごとに **mark ring**（直前までのマークの履歴。最大 16。Emacs の `mark-ring`・`mark-ring-max`）を持つ。上の表の「マークを置く」うち `set-mark-command`・`mark-whole-buffer`・`beginning-of-buffer`・`end-of-buffer`・`search-*`（対話）・isearch を抜けたとき・`yank` は、Emacs の `push-mark` と同じに、**置く前のマーク（あれば）を ring の先頭に積んでから**置く。`set-mark`・`exchange-point-and-mark` は積まない（Emacs の `set-mark`・`exchange-point-and-mark` と同じ）。ring の位置は編集に追従する目印で持つ。
 - **必須**: `set-mark-command {arg}`（`C-u C-SPC`）: `arg`（integer。省略可。前置引数の数）が与えられたら、マークを置かず、**マークへ戻って ring を 1 つ戻す**（Emacs の `pop-to-mark-command`。lisp/simple.el）: マークが無ければ誤り `No mark set in this buffer`。ポイントがマークと同じ位置なら `Mark popped` を出す。ポイントをマークへ動かし、ring の先頭をマークにして、いまのマークを ring の末尾へ回す（ring が空ならマークはそのまま）。領域の有効・無効は変えない。`C-u C-u C-SPC`（グローバルマークリング）と `set-mark-command-repeat-pop` は無い。
 
 ### 4.3 領域が有効でなくなる条件（必須）
@@ -306,7 +306,7 @@ Editor（1 つ）
 
 - **必須**: 取り消しの記録はバッファごと。挿入と削除を 1 件ずつ記録し、その間に「区切り」を入れる。区切りから区切りまでが**取り消し 1 回分**。
 - **必須**: コマンドを実行する前に、いまのバッファに区切りを入れる。したがって**コマンド 1 回が取り消し 1 回**。
-  - 例外（連続入力の結合）: `self-insert-command`・`delete-char`・`delete-backward-char` は、**直前のコマンドが同じ名前**なら区切りを入れない。続けて打った文字・続けて消した文字は 1 回でまとめて戻る。1 つの束にまとめるのは **20 コマンドまで**（Emacs の `amalgamating-undo-limit` の既定。lisp/simple.el の `undo-auto-amalgamate`）。21 個目からは新しい束になる（区切りを入れる）。2026-12-03 に決定（W-16・S-90 の 4。nem.win が先に実装）。
+  - 例外（連続入力の結合）: `self-insert-command`・`delete-char`・`delete-backward-char` は、**直前のコマンドが同じ名前**なら区切りを入れない。続けて打った文字・続けて消した文字は 1 回でまとめて戻る。1 つの束にまとめるのは **20 コマンドまで**（Emacs の `amalgamating-undo-limit` の既定。lisp/simple.el の `undo-auto-amalgamate`）。21 個目からは新しい束になる（区切りを入れる）。2026-12-03 に決定。
   - 例: `hello` と打って `C-/` → `hello` が全部消える。`DEL DEL` の後の `C-x u` → 2 文字とも戻る。
   - 文字を打ってから `DEL` を押すと、名前が違うので別の回になる。
 - **必須**: コマンドの外から来る書き換え（AI の応答の置き換え・`apply-patch`・`replace-text`）は、前後に区切りを入れて**1 回で戻せる**ようにする。
@@ -502,7 +502,7 @@ Editor（1 つ）
   | `point-to-register {register}` | `C-x r SPC` | ポイントの位置を覚える。`Saved position in register <r>` |
   | `jump-to-register {register}` | `C-x r j` | 覚えたバッファへ切り替えて位置へ。位置でなければ誤り `Register doesn't contain a buffer position`、バッファが無ければ `That register's buffer no longer exists` |
 
-- **必須**: 位置のレジスタは、バッファそのもの（名前ではなくバッファの同一性）と目印で覚える（Emacs の `point-to-register` はマーカーを持つ。lisp/register.el）。そのバッファを閉じたら位置を失い、`jump-to-register` は誤り `That register's buffer no longer exists`（同じ名前のバッファを作り直しても、新しいバッファには飛ばない。バッファの名前を変えても飛べる）。2026-12-03 に決定（W-16・S-90 の 2。nem.win が先に実装）。
+- **必須**: 位置のレジスタは、バッファそのもの（名前ではなくバッファの同一性）と目印で覚える（Emacs の `point-to-register` はマーカーを持つ。lisp/register.el）。そのバッファを閉じたら位置を失い、`jump-to-register` は誤り `That register's buffer no longer exists`（同じ名前のバッファを作り直しても、新しいバッファには飛ばない。バッファの名前を変えても飛べる）。2026-12-03 に決定。
 - **推奨**: レジスタは保存しない（再起動で消える）。
 
 ---
