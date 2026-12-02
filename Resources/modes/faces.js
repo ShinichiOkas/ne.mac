@@ -47,7 +47,7 @@
     ["type", {fg: 6}],
     ["url", {fg: "@secondary"}],
     ["variable", {fg: 4}],
-    ["warning", {fg: 3}],
+    ["warning", {fg: "@orange", bold: true}],  // Emacs の warning は橙の太字（S-27。2026-12-03）
   ];
   for (const [name, spec] of faces) nem.setFace(name, spec);
 })();
