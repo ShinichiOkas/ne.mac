@@ -227,6 +227,16 @@
 | `u` | `dired-unmark` |
 | `x` | `dired-do-flagged-delete` |
 
+## メジャーモード doctor-mode
+
+| キー | コマンド |
+|---|---|
+| `C-c C-c` | `doctor-cancel` |
+| `C-c C-k` | `doctor-clear` |
+| `C-c C-q` | `doctor-quit` |
+| `C-j` | `doctor-newline` |
+| `RET` | `doctor-send` |
+
 ## メジャーモード markdown-mode
 
 | キー | コマンド |
@@ -253,3 +263,16 @@
 | `g` | `revert-buffer` |
 | `h` | `describe-mode` |
 | `q` | `quit-window` |
+
+## メジャーモード tetris-mode
+
+| キー | コマンド |
+|---|---|
+| `<down>` | `tetris-down` |
+| `<left>` | `tetris-left` |
+| `<right>` | `tetris-right` |
+| `<up>` | `tetris-rotate` |
+| `SPC` | `tetris-hard-drop` |
+| `n` | `tetris-new` |
+| `p` | `tetris-pause` |
+| `q` | `tetris-quit` |

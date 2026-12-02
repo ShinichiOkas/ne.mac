@@ -685,7 +685,7 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 2. コアの設定項目の既定値
 3. `~/.nem/custom.json`（customize が書く。宣言前の項目の値も保持・§3.3）
 4. **同梱の JS**: 同梱の `modes` ディレクトリの `*.js` を**ファイル名の順**（バイトの順）に 1 つずつ評価する。いまは
-   `ai-presets.js` → `c-family.js` → `grep.js` → `markdown.js` → `project-types.js` → `survival-card.js`
+   `ai-presets.js` → `c-family.js` → `doctor.js` → `grep.js` → `markdown.js` → `project-types.js` → `survival-card.js` → `tetris.js`
    - 1 つのファイルの誤りで後のファイルを止めない。誤りは `init.js` の後でまとめてエコーに出す（§2.2）。
 5. **`~/.nem/init.js`**（利用者の手書き。無ければ何もしない）。同梱の定義の後なので、同じ名前のモード・コマンド・組・種類・キーを上書きできる。
 6. その後で外からの口（ソケット）を開き、コマンドラインのファイルを開く（init.js の `find-file-hook` が効く）。
@@ -727,7 +727,7 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 
 （根拠: Resources/modes/*.js、docs/spec/generated/modes.md・commands.md）
 
-nem.win は**この 6 つのファイルを書き換えずに読み込める**ことを目標にする（**必須**）。どのファイルも全体を即時関数で包み、OS ごとに違う中身は `nem.platform`（§3.10）で分けている（mac の枝の中身は分ける前と同じ）。
+nem.win は**ここにあるファイルを書き換えずに読み込める**ことを目標にする（**必須**）。§7.1〜§7.6 は nem.mac が書いた物、§7.8 以降は nem.win が書いて nem.mac が**同じバイトのまま**取り込んだ物（2026-12-02。nem.win の `modes/` から写した。直すときは JS でなくコアを直す）。どのファイルも全体を即時関数で包み、OS ごとに違う中身は `nem.platform`（§3.10）で分けている（mac の枝の中身は分ける前と同じ）。
 
 ### 7.1 `ai-presets.js`
 - `nem.defineAIPreset({name: "default", …})` — `M-x ai` の既定の組。ツール 24 個: `create-file`・`find-file`・`save-buffer`・`write-file`・`switch-to-buffer`・`buffer-info`・`buffer-list`・`buffer-lines`・`search-lines`・`grep`・`apply-patch`・`replace-text`・`insert`・`erase-buffer`・`goto-line`・`shell-command`・`cd`・`pwd`・`load-file`・`eval-expression`・`sleep-for`・`describe-command`・`call-command`・`current-message`。
@@ -780,6 +780,15 @@ nem.win は**この 6 つのファイルを書き換えずに読み込める**�
 6. 位置は書記素クラスタ、行は 0 始まり（§3.0）。
 7. `syntax` などの正規表現の文字列を ICU の書き方で解くこと（§3.4）。
 8. パスに `/` と `~` を受けること（§3.7）。
+
+### 7.8 `doctor.js`（2026-12-02・S-70。nem.win が書いた）
+- `M-x doctor`: LLM とチャットするバッファ `*doctor*`（メジャーモード `doctor-mode`・親 `text-mode`）。返事は `nem.generate`（§3.11）で取る。キー: `RET` 送信（`doctor-send`）・`C-j` 改行・`C-c C-c` 取り消し（`nem.cancelGenerate`）・`C-c C-k` 新しい会話・`C-c C-q` 閉じる。ほかに `doctor-new`。
+- 設定項目 `doctor-system`（string。LLM への指示）・`doctor-max-history`（integer・既定 40）。顔 `doctor-prompt`・`doctor-bot`・`doctor-notice`・`doctor-header` は `M-x doctor` のときに作る。
+- 画面の文言は台本 `conformance/30-doctor.json` が見る（nem.win の tests/doctor と同じ中身）。
+
+### 7.9 `tetris.js`（2026-12-02・S-68。nem.win の `M-x ai`〈ollama の gemma4〉が書いた）
+- `M-x tetris`: `*Tetris*`（メジャーモード `tetris-mode`・親 `special-mode`）。キー: `<left>`・`<right>` 動かす・`<up>` 回す・`<down>` 下げる・`SPC` 落とす・`n` 新しく・`p` 止める・`q` 終えて前のバッファへ。`nem.setTimeout` で落ちる。顔 `tetris-I` など 7 つ（`M-x tetris` のときに作る）。
+- コマンドの説明はファイルが書いていない物は `JavaScript で定義`（§3.2）。
 
 ---
 

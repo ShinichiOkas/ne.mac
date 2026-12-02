@@ -1,6 +1,6 @@
 <!-- 生成物: swift run nem-spec で作る。手で直さない -->
 
-# 設定項目（22 個）
+# 設定項目（24 個）
 
 | 名前 | 型 | 既定値 | 範囲 | 群 | 説明 |
 |---|---|---|---|---|---|
@@ -10,6 +10,8 @@
 | `compilation-error-regexp` | string | `"^(?:\s*-->\s*)?([^\s:][^:\n]*?):(\d+)(?::(\d+))?(?::|\s|$)"` | global | compile | *compilation* でエラーの場所の行を見分ける正規表現（ICU）。組 1 ファイル・2 行・3 桁（任意） |
 | `delete-by-moving-to-trash` | boolean | `true` | global | dired | Dired の x で消すとき、ゴミ箱へ移す（nil ならすぐ消す） |
 | `display-line-numbers` | boolean | `false` | buffer | display | 左の欄に行番号を出す（M-x display-line-numbers-mode はいまのバッファだけを切り替える） |
+| `doctor-max-history` | integer | `40` | global | doctor | M-x doctor が覚えておく発言の数の上限（利用者と AI の発言の合計）。超えた古い発言から落とす |
+| `doctor-system` | string | `"あなたはテキストエディタ nem の中で会話する聞き役のアシスタントです。日本語で、短く簡潔に、親しみやすく答えてください。"` | global | doctor | M-x doctor が LLM へ渡す指示（system）。空なら渡さない |
 | `fill-column` | integer | `70` | buffer | editing | M-q で詰め直す幅（桁数） |
 | `font-family` | string | `""` | global | display | フォントの名前（空ならシステムの等幅フォント。例: Menlo、Osaka-Mono） |
 | `font-size` | integer | `13` | global | display | 文字の大きさ（ポイント） |

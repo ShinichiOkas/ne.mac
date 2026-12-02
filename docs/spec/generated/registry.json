@@ -1485,6 +1485,167 @@
       "returnType" : "null"
     },
     {
+      "doc" : "doctor: LLM とチャットする *doctor* を開く（あれば移る）。新しい会話は doctor-new",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "doctor",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: 送信中の生成を取り消す",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "C-c C-c (doctor-mode)"
+      ],
+      "name" : "doctor-cancel",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: 会話を消して新しく始める",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "C-c C-k (doctor-mode)"
+      ],
+      "name" : "doctor-clear",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "Doctor モードにする。LLM とチャットする。RET で送信、C-j で改行",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "doctor-mode",
+      "params" : [
+
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: 会話を消して *doctor* を新しく始める",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "doctor-new",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: 入力欄で改行する（RET は送信）",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "C-j (doctor-mode)"
+      ],
+      "name" : "doctor-newline",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: 会話を終えて *doctor* を閉じる",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "C-c C-q (doctor-mode)"
+      ],
+      "name" : "doctor-quit",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "doctor: 入力欄の文を LLM へ送る",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "RET (doctor-mode)"
+      ],
+      "name" : "doctor-send",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
       "doc" : "未実装",
       "implemented" : false,
       "interactive" : false,
@@ -4190,6 +4351,214 @@
       "returnType" : "null"
     },
     {
+      "doc" : "Play Tetris",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "tetris",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "<down> (tetris-mode)"
+      ],
+      "name" : "tetris-down",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "SPC (tetris-mode)"
+      ],
+      "name" : "tetris-hard-drop",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "<left> (tetris-mode)"
+      ],
+      "name" : "tetris-left",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "Tetris モードにする。",
+      "implemented" : true,
+      "interactive" : false,
+      "name" : "tetris-mode",
+      "params" : [
+
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "n (tetris-mode)"
+      ],
+      "name" : "tetris-new",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "p (tetris-mode)"
+      ],
+      "name" : "tetris-pause",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "q (tetris-mode)"
+      ],
+      "name" : "tetris-quit",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "<right> (tetris-mode)"
+      ],
+      "name" : "tetris-right",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
+      "doc" : "JavaScript で定義",
+      "implemented" : true,
+      "interactive" : false,
+      "keys" : [
+        "<up> (tetris-mode)"
+      ],
+      "name" : "tetris-rotate",
+      "params" : [
+        {
+          "default" : null,
+          "doc" : "コマンドに渡す引数（JS の関数の第 1 引数）",
+          "name" : "args",
+          "required" : false,
+          "type" : "object"
+        }
+      ],
+      "recordable" : true,
+      "remote" : "write",
+      "returns" : "",
+      "returnType" : "null"
+    },
+    {
       "doc" : "Text モードにする。文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる",
       "implemented" : true,
       "interactive" : false,
@@ -4670,6 +5039,7 @@
     "customize-mode-hook",
     "dired-mode-hook",
     "display-line-numbers-mode-hook",
+    "doctor-mode-hook",
     "find-file-hook",
     "fundamental-mode-hook",
     "grep-mode-hook",
@@ -4681,6 +5051,7 @@
     "read-only-mode-hook",
     "special-mode-hook",
     "swift-mode-hook",
+    "tetris-mode-hook",
     "text-mode-hook"
   ],
   "implementation" : "nem.mac",
@@ -5581,6 +5952,47 @@
       "syntax" : true
     },
     {
+      "doc" : "LLM とチャットする。RET で送信、C-j で改行",
+      "electricChars" : [
+
+      ],
+      "filePatterns" : [
+
+      ],
+      "indent" : false,
+      "keymap" : [
+        {
+          "command" : "doctor-cancel",
+          "key" : "C-c C-c"
+        },
+        {
+          "command" : "doctor-clear",
+          "key" : "C-c C-k"
+        },
+        {
+          "command" : "doctor-quit",
+          "key" : "C-c C-q"
+        },
+        {
+          "command" : "doctor-newline",
+          "key" : "C-j"
+        },
+        {
+          "command" : "doctor-send",
+          "key" : "RET"
+        }
+      ],
+      "lighter" : "Doctor",
+      "name" : "doctor-mode",
+      "optionDefaults" : {
+
+      },
+      "parent" : "text-mode",
+      "preview" : false,
+      "readOnly" : false,
+      "syntax" : true
+    },
+    {
       "doc" : "特別な扱いの無いモード",
       "electricChars" : [
 
@@ -5853,6 +6265,59 @@
       "syntax" : true
     },
     {
+      "doc" : "",
+      "electricChars" : [
+
+      ],
+      "filePatterns" : [
+
+      ],
+      "indent" : false,
+      "keymap" : [
+        {
+          "command" : "tetris-down",
+          "key" : "<down>"
+        },
+        {
+          "command" : "tetris-left",
+          "key" : "<left>"
+        },
+        {
+          "command" : "tetris-right",
+          "key" : "<right>"
+        },
+        {
+          "command" : "tetris-rotate",
+          "key" : "<up>"
+        },
+        {
+          "command" : "tetris-hard-drop",
+          "key" : "SPC"
+        },
+        {
+          "command" : "tetris-new",
+          "key" : "n"
+        },
+        {
+          "command" : "tetris-pause",
+          "key" : "p"
+        },
+        {
+          "command" : "tetris-quit",
+          "key" : "q"
+        }
+      ],
+      "lighter" : "Tetris",
+      "name" : "tetris-mode",
+      "optionDefaults" : {
+
+      },
+      "parent" : "special-mode",
+      "preview" : false,
+      "readOnly" : false,
+      "syntax" : true
+    },
+    {
       "doc" : "文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる",
       "electricChars" : [
 
@@ -5956,6 +6421,22 @@
       "name" : "display-line-numbers",
       "scope" : "buffer",
       "type" : "boolean"
+    },
+    {
+      "default" : 40,
+      "doc" : "M-x doctor が覚えておく発言の数の上限（利用者と AI の発言の合計）。超えた古い発言から落とす",
+      "group" : "doctor",
+      "name" : "doctor-max-history",
+      "scope" : "global",
+      "type" : "integer"
+    },
+    {
+      "default" : "あなたはテキストエディタ nem の中で会話する聞き役のアシスタントです。日本語で、短く簡潔に、親しみやすく答えてください。",
+      "doc" : "M-x doctor が LLM へ渡す指示（system）。空なら渡さない",
+      "group" : "doctor",
+      "name" : "doctor-system",
+      "scope" : "global",
+      "type" : "string"
     },
     {
       "default" : 70,

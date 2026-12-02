@@ -1,6 +1,6 @@
 <!-- 生成物: swift run nem-spec で作る。手で直さない -->
 
-# コマンドの登録簿（231 個）
+# コマンドの登録簿（249 個）
 
 列の意味は docs/spec/commands.md。remote: read＝既定で外から呼べる／write＝remote-allow-write のときだけ／never＝外からは呼べない。rec＝キーボードマクロに記録する。int＝対話で引数を集める。
 
@@ -86,6 +86,14 @@
 | `dired-unmark` | `u (dired-mode)` | count:integer=`1` | `null`  | write | ✓ |  | ポイントの行の印を外して次の行へ（u） |
 | `dired-up-directory` | `^ (dired-mode)` |  | `null`  | write | ✓ |  | 一つ上のディレクトリの Dired へ（^） |
 | `display-line-numbers-mode` |  | arg:integer=null | `null`  | write | ✓ |  | display-line-numbers-mode を入り切りする（arg: 1 で入れる、0 で切る、省略で反転）。左の欄に行番号を出す・消す（このバッファ。全部のバッファは設定項目 display-line-numbers） |
+| `doctor` |  | args:object=null | `null`  | write | ✓ |  | doctor: LLM とチャットする *doctor* を開く（あれば移る）。新しい会話は doctor-new |
+| `doctor-cancel` | `C-c C-c (doctor-mode)` | args:object=null | `null`  | write | ✓ |  | doctor: 送信中の生成を取り消す |
+| `doctor-clear` | `C-c C-k (doctor-mode)` | args:object=null | `null`  | write | ✓ |  | doctor: 会話を消して新しく始める |
+| `doctor-mode` |  |  | `null`  | write | ✓ |  | Doctor モードにする。LLM とチャットする。RET で送信、C-j で改行 |
+| `doctor-new` |  | args:object=null | `null`  | write | ✓ |  | doctor: 会話を消して *doctor* を新しく始める |
+| `doctor-newline` | `C-j (doctor-mode)` | args:object=null | `null`  | write | ✓ |  | doctor: 入力欄で改行する（RET は送信） |
+| `doctor-quit` | `C-c C-q (doctor-mode)` | args:object=null | `null`  | write | ✓ |  | doctor: 会話を終えて *doctor* を閉じる |
+| `doctor-send` | `RET (doctor-mode)` | args:object=null | `null`  | write | ✓ |  | doctor: 入力欄の文を LLM へ送る |
 | `downcase-word` | `M-l` |  | `null`  | write |  |  | （未実装）未実装 |
 | `end-kbd-macro` | `C-x )` |  | `integer` 記録したコマンドの数 | write |  |  | キーボードマクロの記録を終える（C-x )） |
 | `end-of-buffer` | `M->` `> (special-mode)` |  | `null`  | write | ✓ |  | バッファの末尾へ（元の位置にマークを置く） |
@@ -226,6 +234,16 @@
 | `terminal-screen` |  |  | `object` {lines, cursor: {row, col}, rows, cols, title, alt_screen, running} | read |  |  | 端末の画面を読む |
 | `terminal-send-key` |  | **key**:string | `null`  | write | ✓ |  | 端末へキーを送る（Emacs の表記: RET、C-c、<up>、M-f など） |
 | `terminal-send-string` |  | **text**:string | `null`  | write | ✓ |  | 端末へ文字列をそのまま送る（打鍵と同じ） |
+| `tetris` |  | args:object=null | `null`  | write | ✓ |  | Play Tetris |
+| `tetris-down` | `<down> (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-hard-drop` | `SPC (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-left` | `<left> (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-mode` |  |  | `null`  | write | ✓ |  | Tetris モードにする。 |
+| `tetris-new` | `n (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-pause` | `p (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-quit` | `q (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-right` | `<right> (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
+| `tetris-rotate` | `<up> (tetris-mode)` | args:object=null | `null`  | write | ✓ |  | JavaScript で定義 |
 | `text-mode` |  |  | `null`  | write | ✓ |  | Text モードにする。文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる |
 | `toggle-truncate-lines` | `C-x x t` |  | `any` 横スクロール（truncate-lines）になったら true | write | ✓ |  | 長い行の見せ方を、折り返しと横スクロールで切り替える（このバッファ。C-x x t） |
 | `transpose-chars` | `C-t` |  | `null`  | write |  |  | （未実装）未実装 |

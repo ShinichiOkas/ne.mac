@@ -3,6 +3,29 @@ import NemCore
 import NemScript
 import NemAssist
 
+// 同梱の tetris.js（S-68）: nem.win と同じバイトのファイルが nem.mac のコアで動く（台本 30-doctor は doctor.js を見る）
+func bundledTetrisTests() {
+    let e = Editor()
+    let js = Scripting(editor: e)
+    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    Assistant.install(on: e)
+    check(js.loadErrors.isEmpty, "bundled JS loads without errors (\(js.loadErrors))")
+    for c in ["tetris", "tetris-quit", "doctor", "doctor-send", "doctor-cancel"] { check(e.commands[c] != nil, "bundled command \(c)") }
+    _ = try? e.call("tetris")
+    check(e.currentBuffer.name == "*Tetris*" && e.currentBuffer.majorMode == "tetris-mode" && e.currentBuffer.readOnly,
+          "M-x tetris opens *Tetris* in tetris-mode (\(e.currentBuffer.name) \(e.currentBuffer.majorMode))")
+    let first = e.currentBuffer.string
+    check(first.hasPrefix("  Tetris - Level: 1 Score: 0 Lines: 0\n") && first.contains("Next:"), "tetris draws the board")
+    e.feedKeys("SPC")   // 落とす
+    let end = Date().addingTimeInterval(1.0)
+    while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    check(e.currentBuffer.string != first, "tetris moves (keys and timer)")
+    e.feedKeys("p")
+    check(e.currentBuffer.string.contains("--- PAUSED ---"), "tetris p pauses")
+    e.feedKeys("q")
+    check(e.currentBuffer.name == "*scratch*", "tetris q returns to the previous buffer (\(e.currentBuffer.name))")
+}
+
 // nem.generate（js-api §3.11・S-69）の検査。偽の提供元（FakeLLM）で、本体が提供元へ送った形を見る
 // （nem.win の tests/generate/fake/check_requests.py と同じ確かめ）。JS から見える応答は台本 25-js-generate が見る。
 func generateTests() {
