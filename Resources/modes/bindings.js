@@ -199,7 +199,7 @@
     "C-c C-k": "terminal-char-mode"
   }});
 
-  // terminal-char（6 件。端末のバッファが char モードのときだけ、terminal の前に引くキーマップ。ad1-commands §8・段 4。Emacs の
+  // terminal-char（6 件。端末のバッファが char モードのときだけ、terminal の前に引くキーマップ。ad1-commands §5.2・§9 段 4。Emacs の
   // term-raw-map・vterm-mode-map に当たる）。どのキーをエディタが取り、どのキーを端末へ渡すかを書く。null は「エディタが取る」印
   // （この map では割り当てを持たず下位のキーマップへ譲る。vterm-keymap-exceptions に当たる）。ここに無いキーは端末へ送る
   // （文字・SPC は terminal-send-string・ほかは terminal-send-key。C-g も ESC も C-v も端末へ）。
