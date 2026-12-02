@@ -12,7 +12,7 @@
 (function () {
   if (typeof nem.defineKeymap !== "function") return;
 
-  // global（158 件。マウスの事象 18 件を含む。ad1-commands §8.1）
+  // global（162 件。マウスの事象 18 件を含む。ad1-commands §8.1）
   nem.defineKeymap("global", {keys: {
     "<deletechar>": "delete-char",
     "<double-down-mouse-1>": "mouse-drag-region",
@@ -161,6 +161,10 @@
     "M-h": "mark-paragraph",
     "M-l": "downcase-word",
     "M-q": "fill-paragraph",
+    "M-s h l": "highlight-lines-matching-regexp",
+    "M-s h r": "highlight-regexp",
+    "M-s h u": "unhighlight-regexp",
+    "M-s o": "occur",
     "M-u": "upcase-word",
     "M-v": "scroll-down-command",
     "M-w": "kill-ring-save",
