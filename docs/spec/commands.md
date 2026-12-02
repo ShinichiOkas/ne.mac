@@ -16,11 +16,10 @@
 
 ## 1. 原則
 
-（根拠: docs/architecture.md AD-1・AD-2、Sources/NemCore/CommandSystem.swift）
 
-- **必須**: エディタの操作はすべて**名前付きのコマンド**として登録簿に置く。キー・`M-x`・JS（`nem.call`）・外部の口（ソケット・MCP）・`M-x ai` のツールコール・キーボードマクロの再生は、どれも**コマンドを名前で呼ぶだけ**で、口ごとに別の実装を持たない。
+- **必須**: エディタの操作はすべて**名前付きのコマンド**として登録簿に置く。キー・`M-x`・JS（`nem.call`）・外部の口（ローカルの通信路・MCP）・`M-x ai` のツールコール・キーボードマクロの再生は、どれも**コマンドを名前で呼ぶだけ**で、口ごとに別の実装を持たない。
 - **必須**: 状態を読む操作（`point`・`buffer-info`・`region`・`window-list` など）もコマンドにする（ツールが見るため）。
-- **必須**: すべてのコマンドに説明（doc）を付ける。空の doc は持たない（nem-selftest「every command has doc」）。doc はそのままツールの description になる。
+- **必須**: すべてのコマンドに説明（doc）を付ける。空の doc は持たない（検査で確かめる）。doc はそのままツールの description になる。
 - **必須**: コマンドは**対話なしでも呼べる**形にする。対話（ミニバッファで尋ねる）は、引数を集めるだけの薄い層として別に持つ（§6）。
 - **必須**: キーボードマクロと AI のツールは同じコマンドの集合（AD-2）。マクロは `{name, args}` の列（§9）。
 
@@ -28,7 +27,6 @@
 
 ## 2. コマンドの構造
 
-（根拠: Sources/NemCore/CommandSystem.swift `Command`・`define`・`defineCommand`・`defineUnimplemented`、Value.swift `Param`）
 
 ```
 Command {
@@ -59,12 +57,12 @@ Param {
   | `count` | integer | 繰り返し回数。前置引数（C-u）が入る。多くは既定 `1`。**0 と負の扱いはコマンドごと**（下の注） |
   | `position`・`start`・`end` | integer | 0 始まりの書記素の位置（concepts.md §3） |
   | `line` | integer | 1 始まりの行番号 |
-  | `path`・`directory` | string | パス（`~` 可・相対ならいまのディレクトリから） |
+  | `path`・`directory` | string | パス（ホームを指す記法を使える・相対ならいまのディレクトリから） |
   | `name` | string | バッファ名・コマンド名・マクロ名など |
   | `buffer` | string | 対象のバッファ名。既定 `null`＝いまのバッファ |
   | `text`・`string`・`regexp` | string | 挿入する文字列・探す文字列・正規表現（ICU） |
 
-  `count` の 0 と負（**必須**。Emacs に合わせる。2026-11-29 に直した。根拠: Sources/NemCore/Builtins.swift・Commands.swift・RegexSearch.swift・EditingExtras.swift・Macros.swift・Frames.swift）:
+  `count` の 0 と負（**必須**。Emacs に合わせる。2026-11-29 に直した）:
 
   | 扱い | コマンド |
   |---|---|
@@ -72,8 +70,6 @@ Param {
   | 0 なら何もしない・負は誤り `Negative repetition argument <n>` | `self-insert-command`・`newline`・`open-line`（引数の説明もそう書く） |
   | 1 未満は 1（逆向きは無い） | `undo`（引数の説明もそう書く） |
   | 0 以下は「誤りが出るまで」 | `call-last-kbd-macro`・`kmacro-end-or-call-macro`・名前を付けたマクロ |
-
-  以前（2026-11-29 より前）は `kill-word`・`backward-kill-word`・検索が負を 1 に、`self-insert-command`・`newline`・`open-line` が負を 0 にしていた。
 
 ### 2.1 定義の三つの形
 
@@ -94,7 +90,6 @@ Param {
 
 ## 3. 値（Value）と型
 
-（根拠: Sources/NemCore/Value.swift）
 
 ### 3.1 値の種類と JSON の対応
 
@@ -116,18 +111,17 @@ Param {
 
     | 口 | 文言 |
     |---|---|
-    | ソケット（MCP） | `<name>: args が読めません（オブジェクトで、数は整数だけ）`（remote-mcp.md） |
+    | ローカルの通信路（MCP） | `<name>: args が読めません（オブジェクトで、数は整数だけ）`（remote-mcp.md） |
     | JS の `nem.call` | `<name>: 引数 <鍵> の <値>（数は整数だけ）`（入れ子は `a.b[0]`。js-api.md §3.2）。オブジェクトでなければ `<name>: 引数はオブジェクトで渡す` |
     | `M-x ai` のツール | ツールの結果 `ERROR: 引数が読めません（数は整数だけ）: <引数>`（is_error。ai.md） |
-- **必須**: boolean と integer は別の型。`true` を integer の引数に、`1` を boolean の引数に渡すと型違い（§4）。JSON の真偽値と数を区別して読む（nem.mac は `CFBoolean` で区別している）。
-- **必須**: 値を JSON の文字列にするとき（`jsonString`。マクロの表示・ツールの宣言・誤りの文言に出る）は、**オブジェクトの鍵を並べ替え**、`/` をエスケープしない。
+- **必須**: boolean と integer は別の型。`true` を integer の引数に、`1` を boolean の引数に渡すと型違い（§4）。JSON の真偽値と数を区別して読む。
+- **必須**: 値を JSON の文字列にするとき（正規形。マクロの表示・ツールの宣言・誤りの文言に出る）は、**オブジェクトの鍵を並べ替え**、`/` をエスケープしない。
   ```
-  Value.object(["b": 1, "a": "x/y"]).jsonString  →  {"a":"x/y","b":1}
+  {"b": 1, "a": "x/y"} の正規形  →  {"a":"x/y","b":1}
   ```
 
 ### 3.2 ツールの宣言（schema）
 
-（根拠: Sources/NemCore/CommandSystem.swift `schema`・`commandSchemas`）
 
 - **必須**: コマンドの宣言から、LLM のツール定義・MCP のツールの宣言をそのまま作る。形は次のとおり。
 
@@ -150,23 +144,22 @@ Param {
     ```
   - 引数ごとに `description`。型が `any` でなければ `type`。既定値が null でなければ `default`。
   - `required` は既定値の無い引数の名前（宣言の順）。
-- **必須**: 一覧（`commandSchemas`）は名前の順に並べ、**未実装のコマンドは既定で含めない**。
+- **必須**: 一覧は名前の順に並べ、**未実装のコマンドは既定で含めない**。
 - MCP でのツール名の読み替え（`c++-mode` → `cplusplus-mode`）と、外から呼べるコマンドの絞り込み（remote）は remote-mcp.md。
 
 ### 3.3 JSON の正規形 — 書き方の定義（この仕様の 1 か所）
 
-（根拠: Sources/NemCore/Value.swift `jsonString`、CommandSystem.swift `schema`、RemoteServer.swift `reply`、nem-mcp/main.swift、nem-spec/main.swift）
 
 ほかの章は JSON の並べ方をここで指す。**比べるときはいつも JSON の値として比べる**（鍵の順・空白は問わない）。並べ方が文字列として外に出る所（describe-command の文・マクロの表示・誤りの文言の中の値・ツールの結果の文字列）だけは、文言として必須（§0）になる。
 
 | 形 | 空白 | 鍵の順 | `/` | 非 ASCII | 使う所 | 強さ |
 |---|---|---|---|---|---|---|
-| **正規形**（`jsonString`） | なし（1 行に詰める） | 鍵の文字（Unicode のスカラー値）の順 | エスケープしない | エスケープしない（そのまま UTF-8） | describe-command の「ツール定義」・マクロの表示・誤りの文言の中の値・`M-x ai` のツールの結果・custom.json などの `~/.nem` の JSON | 文字列として外に出る所は**必須**、ファイルは**参考**（読む側は形に依存しない） |
-| ソケット・nem-mcp の 1 行 | なし | 決めない（nem.mac は順を決めずに出す） | エスケープしない | エスケープしない | remote-mcp.md の応答 | 値が同じなら可（**必須**は値だけ） |
-| registry.json | 整形（2 字の字下げ・`"鍵" : 値`） | 鍵の文字の順 | `\/` にエスケープする（Foundation の既定） | エスケープしない | `generated/registry.json` | 参考（spec-diff は値で比べる） |
+| **正規形** | なし（1 行に詰める） | 鍵の文字（Unicode のスカラー値）の順 | エスケープしない | エスケープしない（そのまま UTF-8） | describe-command の「ツール定義」・マクロの表示・誤りの文言の中の値・`M-x ai` のツールの結果・custom.json などの状態の置き場の JSON | 文字列として外に出る所は**必須**、ファイルは**参考**（読む側は形に依存しない） |
+| 通信路・MCP サーバーの 1 行 | なし | 決めない（実装は順を決めずに出してよい） | エスケープしない | エスケープしない | remote-mcp.md の応答 | 値が同じなら可（**必須**は値だけ） |
+| registry.json | 整形（2 字の字下げ・`"鍵" : 値`） | 鍵の文字の順 | `\/` にエスケープする | エスケープしない | `generated/registry.json` | 参考（spec-diff は値で比べる） |
 
 - 正規形での値の書き方: 文字列は JSON の文字列（`"`・`\`・制御文字だけをエスケープ）、整数は十進、真偽は `true`／`false`、null は `null`。
-- 例外（一番外が配列・オブジェクトでない値の正規形）: 文字列は JSON の文字列（`"…"`）、整数は十進、**真偽は `t`／`nil`、null は `nil`**（§3.1 の `description` と同じ）。配列・オブジェクトの中の真偽・null は `true`／`false`／`null`。describe-command の既定値の表示（§11.4）はこの規則に従う。**ツールの結果の文字列**（nem-mcp の text と `M-x ai` のツールの結果。同じ規則）は別で、文字列はそのまま（引用しない）、null は `ok`、一番外の真偽は `true`／`false`、ほかは詰めた JSON（remote-mcp.md・ai.md）。2026-11-30 に直した（以前は `M-x ai` だけ一番外の真偽を `t`／`nil` と書いていた）。
+- 例外（一番外が配列・オブジェクトでない値の正規形）: 文字列は JSON の文字列（`"…"`）、整数は十進、**真偽は `t`／`nil`、null は `nil`**（§3.1 の `description` と同じ）。配列・オブジェクトの中の真偽・null は `true`／`false`／`null`。describe-command の既定値の表示（§11.4）はこの規則に従う。**ツールの結果の文字列**（MCP サーバーの text と `M-x ai` のツールの結果。同じ規則）は別で、文字列はそのまま（引用しない）、null は `ok`、一番外の真偽は `true`／`false`、ほかは詰めた JSON（remote-mcp.md・ai.md）。2026-11-30 に直した（以前は `M-x ai` だけ一番外の真偽を `t`／`nil` と書いていた）。
 - **ツールの宣言（schema）**（§3.2）: `required` は**空でも必ず付ける**（`"required": []`）。既定値が null の引数は `default` を**省く**。型が `any` の引数は `type` を省く。`description` は doc（`returns` があれば `\n戻り値: <returns>` を足す）。これらは必須（ツール定義が describe-command の文と MCP の tools/list にそのまま出るため）。
 - registry.json の `params[].default` は、宣言に既定値があれば null でも出す（`"default": null`＝省略可で値なし）。既定値の無い必須の引数は `default` の鍵を持たず `"required": true`。
 
@@ -189,7 +182,6 @@ Param {
 
 ## 4. 引数の検査
 
-（根拠: Sources/NemCore/CommandSystem.swift `validate`、nem-selftest「unknown arg rejected」「type checked」「required arg」）
 
 - **必須**: どの口から呼んでも、本体の前に同じ検査を通す。検査で誤りなら本体を実行しない。順序は次のとおり。
   1. **知らない引数**: 宣言に無い名前が一つでもあれば誤り。
@@ -216,17 +208,16 @@ Param {
 
 ## 5. call と run（二つの呼び方）
 
-（根拠: Sources/NemCore/CommandSystem.swift `call`・`run`・`execute`、Editor.swift `handleKey`・`insertText`）
 
 ### 5.1 違い
 
 | | **call**（構造化） | **run**（対話） |
 |---|---|---|
-| 使う口 | JS の `nem.call(name, args)`・ソケット / MCP・`M-x ai` のツール・マクロの再生・`call-command`・コマンドの中から別のコマンド | キー・`M-x`・JS の `nem.runCommand(name)`・メニュー（根拠: Sources/nem/AppDelegate.swift `runCommand`） |
+| 使う口 | JS の `nem.call(name, args)`・通信路 / MCP・`M-x ai` のツール・マクロの再生・`call-command`・コマンドの中から別のコマンド | キー・`M-x`・JS の `nem.runCommand(name)`・メニュー |
 | 引数 | 呼ぶ側が `args`（object）で全部渡す | 前置引数と、対話の処理（ミニバッファ）で集める |
 | 前置引数（C-u） | 使わない | 使う（concepts.md §12.2） |
 | ミニバッファ | 開かない（※） | 足りない引数を尋ねる |
-| 誤り | 呼んだ側へ投げる（JS は例外、ソケットは `{"ok": false, "error": …}`、AI にはツールの誤りとして返す） | エコー領域に文言を出し、ビープ |
+| 誤り | 呼んだ側へ投げる（JS は例外、通信路は `{"ok": false, "error": …}`、AI にはツールの誤りとして返す） | エコー領域に文言を出し、ビープ |
 | 戻り値 | 呼んだ側へ返す | 捨てる |
 | マクロへの記録 | しない | する（§9.2 の条件で） |
 
@@ -239,31 +230,30 @@ Param {
   2. いまのバッファが読み取り専用で、コマンドが「書き換えるコマンド」（§7）なら誤り `Buffer is read-only: <バッファ名>`。
   3. 取り消しの区切りを入れる（連続入力の結合を除く。concepts.md §6.1）。区切りは**入れ子の call でも入る**（いまのバッファに。ただし「対話でない・記録しない〈`recordable: false`〉・書き換えるコマンドの一覧〈§7〉に無い」の 3 つがそろう呼び出しでは入れない）。したがって、本体の中で書き換えた後に記録するコマンドを call する本体は、取り消しが 2 回に分かれる（「外側 1 回＝取り消し 1 回」は保証しない。`apply-patch`・`replace-text`・`create-file` は本体の中で前後に区切りを打つので 1 回で戻る）。直前が区切りか、記録が空なら区切りは足さない。
   4. マクロの記録の口に流す（run で、条件を満たすときだけ。§9.2）。**本体の前に**記録する。
-  5. 本体を実行する。本体の間は「対話で呼ばれたか」（`calledInteractively`。run とマクロの再生は真、call・外の口・JS は偽）を本体から見られる。
+  5. 本体を実行する。本体の間は「対話で呼ばれたか」（run とマクロの再生は真、call・外の口・JS は偽）を本体から見られる。
   5a. **読み取り専用の見張り**（2026-11-29 に直した）: 見張るのは**実行の始めのいまのバッファだけ**（`buffer` 引数で指した別のバッファは見張らない。それを書き換えるコマンド〈`apply-patch`・`replace-text`・`create-file`〉は本体で自分で拒む。§7）。本体の実行中に、そのバッファが読み取り専用のまま書き換えられたら（端末のバッファを除く）、書き換えを全部元に戻して（本文・見た目・取り消しの記録・変更の印・目印）誤り `Buffer is read-only: <バッファ名>` にする。本体が別の誤りを出したときも同じ。入れ子の内側で破ったときは内側が戻して誤りにする（外側の本体がその誤りを飲み込めば、外側は誤りにならない）。名前の一覧（§7）に無いコマンド（JS のコマンドなど）も、これで漏れない。
-     - 正当な書き換え（表示のための作り直し）は見張りの外: ① 中身の作り直し（`setText`。Dired・*Help*・*Customize*・*Completions* の生成）、② 書く間だけ読み取り専用を外すもの（`nem.setBufferText`・`help-with-tutorial`）、③ `withInhibitReadOnly` で包んだ書き換え（Emacs の `inhibit-read-only`。Dired の印・*compilation* と *AI* への追記）。nem.win も同じ三つを用意する。
+     - 正当な書き換え（表示のための作り直し）は見張りの外: ① 中身の作り直し（Dired・*Help*・*Customize*・*Completions* の生成）、② 書く間だけ読み取り専用を外すもの（`nem.setBufferText`・`help-with-tutorial`）、③ 読み取り専用を一時的に無視する仕組み（Emacs の `inhibit-read-only`）で包んだ書き換え（Dired の印・*compilation* と *AI* への追記）。各実装は同じ三つを用意する。
   6. いまのバッファの本文が変わっていれば領域を無効にする、など（concepts.md §4.3）。
-  7. いちばん外側の実行なら「直前のコマンド」（`lastCommand`）をこのコマンドの名前にする。ただし `keyboard-quit`・`universal-argument`・`digit-argument`・`negative-argument` は変えない。
+  7. いちばん外側の実行なら「直前のコマンド」をこのコマンドの名前にする。ただし `keyboard-quit`・`universal-argument`・`digit-argument`・`negative-argument` は変えない。
 - **必須**: 「いちばん外側」とは、別のコマンドの本体の中から呼ばれたのではないこと。コマンドの中から `call` した内側のコマンドは、「直前のコマンド」を変えない。
 - **必須**: call も「直前のコマンド」を変える（外の口からの `kill-line` の後の `kill-line` は kill ring でつながる）。
 
 ### 5.3 キーから run まで
 
-- **必須**: キーが割り当てに当たると、そのコマンドを run する。割り当てが無く、キー名が**書記素 1 つ**（修飾の無い 1 文字。`C-a`・`TAB`・`<f5>` のような名前は長さで外れる。印字できるかは検めない）なら `self-insert-command {text: その文字}` を run する。`SPC` は空白 1 文字として入れる。IME で確定した文字列も 1 回の `self-insert-command {text: 文字列}`（ミニバッファの外で 1 文字なら、先にモードのキーマップを引く。keys.md §2.4）。読み取り専用のバッファでは §5.2 の 2 で誤り `Buffer is read-only: <バッファ名>`（エコーとビープ）。
+- **必須**: キーが割り当てに当たると、そのコマンドを run する。割り当てが無く、キー名が**書記素 1 つ**（修飾の無い 1 文字。`C-a`・`TAB`・`<f5>` のような名前は長さで外れる。印字できるかは検めない）なら `self-insert-command {text: その文字}` を run する。`SPC` は空白 1 文字として入れる。入力メソッドで確定した文字列も 1 回の `self-insert-command {text: 文字列}`（ミニバッファの外で 1 文字なら、先にモードのキーマップを引く。keys.md §2.4）。読み取り専用のバッファでは §5.2 の 2 で誤り `Buffer is read-only: <バッファ名>`（エコーとビープ）。
 - **必須**: `C-g` は割り当てが無くても `keyboard-quit`。それ以外の割り当ての無いキーは `<キー列> is undefined` とビープ。
 - キーの書き方・キーマップの引き順は keys.md。
 
 ### 5.4 外の口から来たときの文脈
 
-- **必須**: 外の口（ソケット・JS の `nem.call`・`M-x ai` のツール）からの call は、対話の状態（打ちかけのキー列・前置引数・isearch・対話の query-replace・開いているミニバッファ）に**触れない**。打ちかけのキー列と前置引数は残り、利用者の次のキーで続く。
-- **必須**: 「いまのバッファ」は選んでいる窓のバッファ。ミニバッファが開いて選ばれていれば**ミニバッファ（` *Minibuf*`）**がいまのバッファになる（`buffer` 引数を持つコマンドで名前を渡せば避けられる）。パス・ディレクトリの基準（`expandPath`・`pwd`・`project-info`・`grep`・端末の作業ディレクトリ）は「使っているバッファ」（ミニバッファを開いた窓のバッファ。concepts.md §2.8）。
+- **必須**: 外の口（通信路・JS の `nem.call`・`M-x ai` のツール）からの call は、対話の状態（打ちかけのキー列・前置引数・isearch・対話の query-replace・開いているミニバッファ）に**触れない**。打ちかけのキー列と前置引数は残り、利用者の次のキーで続く。
+- **必須**: 「いまのバッファ」は選んでいる窓のバッファ。ミニバッファが開いて選ばれていれば**ミニバッファ（` *Minibuf*`）**がいまのバッファになる（`buffer` 引数を持つコマンドで名前を渡せば避けられる）。パス・ディレクトリの基準（パスの展開・`pwd`・`project-info`・`grep`・端末の作業ディレクトリ）は「使っているバッファ」（ミニバッファを開いた窓のバッファ。concepts.md §2.8）。
 - **必須**: 外からの call も、記録するコマンドなら「直前のコマンド」を変え、取り消しの区切りを入れ、エコーを書き換えることがある（§5.2）。
 
 ---
 
 ## 6. 対話（interactive）
 
-（根拠: Sources/NemCore/CommandSystem.swift `run(_:prefix:)`、Builtins.swift `ask`・`prefixOrAsk`）
 
 ### 6.1 対話の処理を持つコマンド
 
@@ -275,8 +265,8 @@ Param {
   - 応答のキー（`y`・`n`・`!` …）は手順の外で受ける。取り消しは対話の全体で 1 回（Emacs と同じ）。直前に打った文字とはまとまらない。
   - （2026-11-29 に直した。以前は始まりも共通の手順を通らず、読み取り専用の検査と取り消しの区切りが無かった）
 - **推奨**: よくある型:
-  - 文字列を 1 つ尋ねる（`ask`）。尋ねた文字列を値に変えられなければ誤り `値が読めません: <入力>`。
-  - 前置引数があればそれを、無ければ数を尋ねる（`prefixOrAsk`。`goto-line`・`goto-char`）。数でなければ誤り `数ではありません: <入力>`。
+  - 文字列を 1 つ尋ねる。尋ねた文字列を値に変えられなければ誤り `値が読めません: <入力>`。
+  - 前置引数があればそれを、無ければ数を尋ねる（`goto-line`・`goto-char`）。数でなければ誤り `数ではありません: <入力>`。
   - 引数が揃っていれば尋ねない（`save-buffer` はファイルのあるバッファでは尋ねない）。
   - 空の入力は既定を使う（`switch-to-buffer`・`kill-buffer` は `(default <名前>)` をプロンプトに出し、空なら既定の名前を渡す）。
 
@@ -297,7 +287,6 @@ Param {
 
 ## 7. 読み取り専用のバッファで拒むコマンド
 
-（根拠: Sources/NemCore/CommandSystem.swift `modifyingCommands`、Builtins.swift `yank`・`erase-buffer`、PartialEdit.swift、ShellCommand.swift）
 
 - **必須**: 次のコマンドは、いまのバッファ（`buffer` 引数を持つものはそのバッファ）が読み取り専用なら、何もせずに誤り `Buffer is read-only: <バッファ名>` を返す。
   - 共通の手順（§5.2 の 2）で、本体の前に拒むもの: `self-insert-command`・`insert`・`newline`・`open-line`・`indent-for-tab-command`・`delete-char`・`delete-backward-char`・`delete-region`・`kill-line`・`kill-word`・`backward-kill-word`・`kill-region`・`undo`・`llm`・`query-replace`・`query-replace-regexp`・`yank-pop`・`insert-register`・`fill-paragraph`・`comment-line`・`comment-dwim`・`dabbrev-expand`・`erase-buffer`
@@ -309,22 +298,20 @@ Param {
 
 ## 8. 未実装
 
-（根拠: Sources/NemCore/CommandSystem.swift `defineUnimplemented`・`execute`、Builtins.swift、nem-selftest「unimplemented answers」「unimplemented throws」）
 
-- **必須**: UI ファースト（CLAUDE.md）。口（キー・名前）だけ先に作り、中身の無いコマンドは**登録簿に載せたまま** `implemented: false` にする。
+- **必須**: UI ファースト（口を先に作る）。口（キー・名前）だけ先に作り、中身の無いコマンドは**登録簿に載せたまま** `implemented: false` にする。
 - **必須**: 未実装のコマンドは:
   - 引数を持たない。doc は `未実装`（または与えた説明）。マクロに記録しない。
   - call では誤り `未実装: <name>` を投げる。run（キー・M-x）ではエコー領域に `未実装: <name>` を出してビープ。落ちない・黙らない。
   - `M-x` の補完の候補に出さない（一致が要るので `M-x transpose-chars RET` は ` [No match]` になり、M-x からは届かない。届くのはキー〈`C-t` など〉と call）。ツールの一覧（schema）に出さない。`call-command` で呼ぶと誤り `未実装: <name>`。
   - `describe-command` では名前の後ろに `（未実装）` を付けて説明する。
 - 現在の未実装（registry.json の `implemented: false`）: `transpose-chars`（`C-t`）・`capitalize-word`（`M-c`）・`upcase-word`（`M-u`）・`downcase-word`（`M-l`）・`redo`。キーは割り当ててある。
-- **必須**: 外の依存が無いときに動けないコマンドも、同じ文言で答える: `eval-expression`（拡張言語が無い）→ `未実装: eval-expression`、`load-file` → `未実装: load-file（拡張言語が無い）`、`llm`（AI の口が無い）→ `未実装: llm`（同梱の JS の `siri` から呼んでも同じ）。
+- **必須**: 外の依存が無いときに動けないコマンドも、同じ文言で答える: `eval-expression`（拡張言語が無い）→ `未実装: eval-expression`、`load-file` → `未実装: load-file（拡張言語が無い）`、`llm`（AI の口が無い）→ `未実装: llm`（同梱の JS から呼んでも同じ）。
 
 ---
 
 ## 9. キーボードマクロ
 
-（根拠: Sources/NemCore/Macros.swift・Persist.swift・CommandSystem.swift `execute`・`emit`、ISearch.swift `isearchExit`、QueryReplace.swift `qrFinish`、nem-selftest「キーボードマクロ」の節）
 
 ### 9.1 形
 
@@ -339,7 +326,7 @@ Param {
     {"name": "move-beginning-of-line", "args": {}}
   ]
   ```
-  （`C-x ( - SPC C-e ! C-n C-a C-x )` の記録。nem-selftest で確かめている）
+  （`C-x ( - SPC C-e ! C-n C-a C-x )` の記録。検査で確かめている）
 
 ### 9.2 何を記録するか（記録の口）
 
@@ -348,7 +335,7 @@ Param {
   2. コマンドが `recordable`（registry.json の `recordable`、generated の rec 列）。
   3. いちばん外側の実行（記録するコマンドの本体の中から呼ばれた内側のコマンドは記録しない）。
   4. 実行の時点でミニバッファが開いていない（ミニバッファの中での文字入力・編集は記録しない）。
-- **必須**: ミニバッファで集めた引数は、**解決済みの値として**記録する。ミニバッファは確定の時点で閉じてから続きを呼ぶので、`C-x C-f ~/a.txt RET` は `find-file {"path": "~/a.txt"}`、`M-x goto-line RET 5 RET` は `goto-line {"line": 5}` として記録される。再生ではミニバッファを開かない。
+- **必須**: ミニバッファで集めた引数は、**解決済みの値として**記録する。ミニバッファは確定の時点で閉じてから続きを呼ぶので、`C-x C-f {tmp}/a.txt RET` は `find-file {"path": "{tmp}/a.txt"}`、`M-x goto-line RET 5 RET` は `goto-line {"line": 5}` として記録される。再生ではミニバッファを開かない。
 - **必須**: `M-x` 自体（`execute-extended-command`）は記録しない。`M-x` で選んだコマンドが上の条件で記録される。`M-x` を `C-g` でやめたら何も記録しない。
 - **必須**: 前置引数は引数として記録する: `C-u 3 C-f` → `forward-char {"count": 3}`。
 - **必須**: **既定値と等しい引数は記録しない**（読みやすく、AI のツールコールと同じ形に）。`C-f` は `forward-char {}`（`{"count": 1}` ではない）。既定値が null の引数は、渡さなければもともと無い。
@@ -362,7 +349,7 @@ Param {
   - インクリメンタル検索の開始（`isearch-*`）と `query-replace`・`query-replace-regexp` の直接の実行（どちらも下の「結果」で記録する）
   - `call-command`・未実装のコマンド
   正確な一覧は registry.json の `recordable`。
-- **必須**: 記録中（定義中）でなくても、記録の口に流れた呼び出しは外の観測者（`invocationObserver`）にも渡す。マクロの再生中は、マクロの列には足さない。
+- **必須**: 記録中（定義中）でなくても、記録の口に流れた呼び出しは外の観測者（呼び出しの観測の口）にも渡す。マクロの再生中は、マクロの列には足さない。
 
 ### 9.3 モードのある操作の記録（結果として記録する）
 
@@ -373,7 +360,7 @@ Param {
     1. 抜けた時点の向き d で、始めた位置から n 回探すとポイントに着くなら、`d の名前 {string, count: n}` の 1 つ（n が 1 なら `count` を省く）。
     2. 着かない（向きを替えて始めた位置の反対側の一致にいる・端で一周した）なら、逆の向きで、いまの一致の向こうの端（d が後ろ向きなら一致の後ろ、前向きなら一致の頭）まで k 回探し、そこから d で 1 回探してポイントに着くなら、`逆の向きの名前 {count: k}` と `d の名前 {}` の 2 つ。
     3. どちらでも着かなければ、d で `count: n + 1`（n は同じ向きで重ねた回数。打鍵のまま。重なる一致〈`aaaa` で `aa`〉を isearch が 1 文字ずつ進んだときなど、再生では着かないことがある）。
-  - 2 の形を再生すると、2 つ目の検索が自分の前の位置にマークを置く（再生は対話で呼んだのと同じ扱い。§9.5）ので、マークは対話の isearch（始めた位置）と違い、一致の向こうの端になる（nem.mac の現状。マークまで揃えるなら W-16 と一緒に）。
+  - 2 の形を再生すると、2 つ目の検索が自分の前の位置にマークを置く（再生は対話で呼んだのと同じ扱い。§9.5）ので、マークは対話の isearch（始めた位置）と違い、一致の向こうの端になる（既知の問題。マークまで揃えるなら誤りを出したコマンドの記録・再生の中の「直前のコマンド」の問題と一緒に）。
   - 引数: 文字列は `string`（正規表現は `regexp`）。
   - 例: `C-s two RET` → `search-forward {"string": "two"}`。`C-s two C-s C-s RET` → `search-forward {"count": 3, "string": "two"}`。`C-M-s t.o RET` → `re-search-forward {"regexp": "t.o"}`。`x foo y foo z foo` の頭で `C-s foo C-s C-r RET`（ポイントは 2 つ目の foo の頭）→ `search-forward {"count": 2, "string": "foo"}`・`search-backward {"string": "foo"}`。
   - 検索を `C-a` などのコマンドのキーで抜けたときは、検索の結果を記録してから、そのコマンドを記録する。
@@ -381,7 +368,7 @@ Param {
   - `query-replace {"from": "two", "to": "2", "answers": "!"}`。`answers` は打った応答を 1 文字ずつ並べたもの: `y`（`SPC`・`y`）・`n`（`DEL`・`n`）・`!`・`.`・`,`・`^`・`q`（`RET`・`q`）。
   - 一致が一つも無くて始まらなかったとき・`C-g` でやめたときは記録しない。
   - 構造化して呼ぶと、`answers` の文字を順に応答として流す。省くと `!`（残りすべて）。応答を流し終えても置換が続いていれば、そこで終える。戻り値は置き換えた数。
-  - 例（nem-selftest）: `C-s two RET`、`M-% two RET 2 RET !` を記録 → `[search-forward {string: "two"}, query-replace {from: "two", to: "2", answers: "!"}]`。`"one two three two"` で再生すると `"one two three 2"`。
+  - 例（検査）: `C-s two RET`、`M-% two RET 2 RET !` を記録 → `[search-forward {string: "two"}, query-replace {from: "two", to: "2", answers: "!"}]`。`"one two three two"` で再生すると `"one two three 2"`。
 
 ### 9.4 記録のコマンド
 
@@ -401,8 +388,8 @@ Param {
   - `count` が 0 以下（`C-u 0 C-x e`）なら誤りが出るまでくり返す（上限 100000 回）。誤りで止まっても、それ自体は誤りにしない。
   - `count` が 1 以上なら、誤りが出たらそこで止め、誤りを返す。
   - マクロが空なら誤り `No kbd macro has been defined`。記録中に呼ぶと誤り `Can't execute anonymous macro while defining one`。
-  - 終えたら `(Type e to repeat macro)` を出し、**直後に `e` を打つと同じマクロをもう一度流す**。待ちの間の `e` は `call-last-kbd-macro` を run するが、記録しない（`recordable: false`）。ほかのキーは待ちを解くだけで飲み込まず、そのキーとして普通に処理・記録する。待ちとエコーは**対話で呼んだとき**（キー・M-x。本体から見て calledInteractively）だけ立てる。外の口・JS・call（`kmacro-end-or-call-macro` の中を含む）から呼んだときは立てないので、利用者が次に打つ `e` は普通の文字になる（2026-11-30 に直した。以前は本体が常に立て、ソケットから呼んだ後に利用者の `e` でマクロが流れた）。
-- **必須**: 再生の中の呼び出しは call なので、前置引数・ミニバッファを使わず、記録もしない。また「直前のコマンド」（`lastCommand`）を変えない（いちばん外側は `call-last-kbd-macro`）。そのため、再生の中では連続 kill の結合・`yank-pop`・上下移動の桁の保持が、対話で打ったときと違う結果になりうる（nem.mac の現状。未決 W-16）。
+  - 終えたら `(Type e to repeat macro)` を出し、**直後に `e` を打つと同じマクロをもう一度流す**。待ちの間の `e` は `call-last-kbd-macro` を run するが、記録しない（`recordable: false`）。ほかのキーは待ちを解くだけで飲み込まず、そのキーとして普通に処理・記録する。待ちとエコーは**対話で呼んだとき**（キー・M-x。本体から見て「対話で呼ばれた」）だけ立てる。外の口・JS・call（`kmacro-end-or-call-macro` の中を含む）から呼んだときは立てないので、利用者が次に打つ `e` は普通の文字になる（2026-11-30 に直した。以前は本体が常に立て、ソケットから呼んだ後に利用者の `e` でマクロが流れた）。
+- **必須**: 再生の中の呼び出しは call なので、前置引数・ミニバッファを使わず、記録もしない。また「直前のコマンド」を変えない（いちばん外側は `call-last-kbd-macro`）。そのため、再生の中では連続 kill の結合・`yank-pop`・上下移動の桁の保持が、対話で打ったときと違う結果になりうる（既知の問題。未決）。
 - **必須**: 再生の中の各呼び出しの前に取り消しの区切りが入る（呼び出しごとに 1 回）。
 
 ### 9.6 名前を付けたマクロ（保存）
@@ -412,7 +399,7 @@ Param {
   - 実装済みの組み込み（または JS）のコマンドと同じ名前は誤り `<name> は既にあるコマンドです`。未実装のコマンドの名前・既にある名前付きマクロの名前は上書きできる。
   - 登録したコマンドは引数 `count: integer = 1` を持ち、マクロを count 回流す（再生の規則は §9.5）。doc は `キーボードマクロ（<n> 個のコマンド）: <名前1> → <名前2> → …`。`recordable: true`・対話の処理なし・remote は `write`（外からは `remote-allow-write` が t のときだけ）。利用者のマクロなので registry.json には出ない。
   - したがって `M-x` で呼べ、キーにも割り当てられ、AI のツール・MCP のツールにもなる。
-- **必須**: 名前を付けるたびに、名前付きマクロ全体を `~/.nem/macros.json` に書く（保存先が無い検証の環境では書かない）。形:
+- **必須**: 名前を付けるたびに、名前付きマクロ全体を `<状態の置き場>/macros.json` に書く（保存先が無い検証の環境では書かない）。形:
 
   ```json
   {
@@ -420,7 +407,7 @@ Param {
     "comment-line-js": [{"args": {}, "name": "comment-line"}, {"args": {}, "name": "next-line"}]
   }
   ```
-  起動時に読み、各マクロをコマンドとして登録する。読むときは `args` が無い要素を `{}` とみなし、`name` の無い要素は捨てる。組み込みのコマンドと同じ名前のマクロは登録しない（読めなかったものとして報告する）。macros.json は同梱の JS・init.js より先に読むので、JS のコマンドと同じ名前のマクロはここでは弾かれず、後から JS の定義が黙って置き換える（未決 W-21）。読めないファイルは報告して飛ばす（files-state.md）。
+  起動時に読み、各マクロをコマンドとして登録する。読むときは `args` が無い要素を `{}` とみなし、`name` の無い要素は捨てる。組み込みのコマンドと同じ名前のマクロは登録しない（読めなかったものとして報告する）。macros.json は同梱の JS・init.js より先に読むので、JS のコマンドと同じ名前のマクロはここでは弾かれず、後から JS の定義が黙って置き換える（既知の問題。未決）。読めないファイルは報告して飛ばす（files-state.md）。
 - **必須**: `delete-kbd-macro {name}` は名前付きマクロを消し、コマンドも登録簿から除き、ファイルを書き直す。無い名前は誤り `そのマクロはありません: <name>`。
 - **必須**: `kbd-macro-contents {name}` は中身を `[{name, args}]` で返す（`name` を省くと最後のマクロ）。`list-kbd-macros` は `{名前: [{name, args}]}` を返し、`*Help*` にも出す。`describe-kbd-macro` は最後のマクロを `*Help*` に出す。
 - **推奨**: 表示の形（`describe-kbd-macro`・`list-kbd-macros`）は 1 行 1 呼び出しで `<name> <args の JSON>`（args が空なら名前だけ）。例 `self-insert-command {"text":"ab!"}`。
@@ -429,9 +416,8 @@ Param {
 
 ## 10. 名前の付け方の約束
 
-（根拠: Sources/NemCore 全体の命名、Sources/nem-mcp/main.swift `mcpName`）
 
-- **必須**: **名前は GNU Emacs に従う**（2026-12-01 師匠と確認）。GNU Emacs に同じ働きのコマンドがあるものは、**同じ名前**にする。設定項目（Emacs の変数）と顔の名前も同じ（`truncate-lines`・`display-line-numbers`・`line-move-visual`・`bold-italic`）。既定のキーも GNU Emacs のキーにする。まだ合っていない名前は §10.1。（例: `forward-char`・`kill-region`・`find-file`・`switch-to-buffer`・`query-replace`・`start-kbd-macro`・`describe-key` …）。引数の名前は Emacs の引数の意味を写すが、型と既定値は登録簿に従う。
+- **必須**: **名前は GNU Emacs に従う**（2026-12-01 に確認）。GNU Emacs に同じ働きのコマンドがあるものは、**同じ名前**にする。設定項目（Emacs の変数）と顔の名前も同じ（`truncate-lines`・`display-line-numbers`・`line-move-visual`・`bold-italic`）。既定のキーも GNU Emacs のキーにする。まだ合っていない名前は §10.1。（例: `forward-char`・`kill-region`・`find-file`・`switch-to-buffer`・`query-replace`・`start-kbd-macro`・`describe-key` …）。引数の名前は Emacs の引数の意味を写すが、型と既定値は登録簿に従う。
 - **必須**: nem 独自のコマンドは、小文字の英語の語を `-` でつなぐ（`buffer-lines`・`search-lines`・`apply-patch`・`replace-text`・`call-command`・`terminal-send-key`）。機能のまとまりは頭の語をそろえる（`terminal-*`・`dired-*`・`customize-*`・`llm-*`・`markdown-*`）。
 - **必須**: モードを入り切りするコマンドはモードの名前そのもの（`c-mode`・`read-only-mode`。options-modes.md）。
 - **必須**: コマンド名に使う字は、ツールの名前にそのまま使えるよう `[a-z0-9-]` を基本にする。それ以外の字（`c++-mode` の `+`）を使った名前は、MCP では読み替える（`+` → `plus`、`[A-Za-z0-9_-]` 以外 → `_`、64 字で切る。remote-mcp.md）。新しく作る名前では `+` などを使わない（**推奨**）。
@@ -440,7 +426,7 @@ Param {
 
 ### 10.1 GNU Emacs の名前とまだ違うもの
 
-両版でいまはこの名前を使う（片方だけを変えない）。直すかは未決。
+各実装でいまはこの名前を使う（片方だけを変えない）。直すかは未決。
 
 | nem の名前 | GNU Emacs の名前 |
 |---|---|
@@ -454,15 +440,14 @@ Param {
 
 ## 11. 主なコマンドの振る舞いと戻り値
 
-（根拠: Sources/NemCore/Builtins.swift・Frames.swift・PartialEdit.swift・Macros.swift・Persist.swift・Completion.swift・MinibufferHistory.swift、nem-selftest「バッファとミニバッファ」ほか）
 
-例はどれも、`*scratch*` を空にして `insert {"text": "hello world"}` をした後の状態から。JSON の鍵の順序は意味を持たない（nem.mac は並べ替えて出す）。
+例はどれも、`*scratch*` を空にして `insert {"text": "hello world"}` をした後の状態から。JSON の鍵の順序は意味を持たない。
 
 ### 11.0 戻り値の型（returnType）— 必須
 
 - registry.json の各コマンドは `returnType` を持つ。値は型の名前 `integer`・`string`・`boolean`・`array`・`object`・`any`・`null` のどれか、または `|` でつないだもの（例 `"string|null"`＝文字列か null、`"object|string"`＝`shell-command` の通常の実行は object・末尾 `&` は端末のバッファ名）。
-- nem.mac は表 `Editor.returnTypes`（Sources/NemCore/CommandSystem.swift）で決める。表に無いコマンドは、`returns`（説明）が空なら `null`、あれば `any`。
-- `spec-diff.py` は `returnType` を MUST として比べる。台本の実行器は、どの `call` の段でも、実際の戻り値が `returnType` に合わなければ FAIL にする（conformance.md）。nem-selftest も全コマンドの戻り値を照らす。
+- 個別に型を決めていないコマンドは、`returns`（説明）が空なら `null`、あれば `any`。
+- 仕様の突き合わせ（`spec-diff.py`）は `returnType` を必須として比べる。台本の実行器は、どの `call` の段でも、実際の戻り値が `returnType` に合わなければ FAIL にする（conformance.md）。実装の検査も全コマンドの戻り値を照らす。
 - 2026-11-29: `goto-char`・`goto-line`・`insert` などは整数を返すのに `returns` が空だったので直した（いまは `integer`）。
 
 ### 11.1 状態を読む
@@ -487,7 +472,7 @@ Param {
 
 ```json
 [{"name": "*scratch*", "file": null, "modified": true, "size": 11},
- {"name": "main.c", "file": "/Users/a/src/main.c", "modified": false, "size": 1834}]
+ {"name": "main.c", "file": "{tmp}/src/main.c", "modified": false, "size": 1834}]
 ```
 
 **region** → object か null。`set-mark {"position": 0}` の後:
@@ -515,7 +500,7 @@ Param {
 
 **current-message** → string。エコー領域の文言。
 
-**pwd** → string。いまのバッファのディレクトリ（絶対パス・末尾の `/` なし）。
+**pwd** → string。いまのバッファのディレクトリ（絶対パス・末尾に区切りを付けない）。
 
 **completing-read-candidates {kind, input}** → array。`kind` は `command`・`buffer`・`file`（それ以外は誤り）。`input`（既定 `""`）に前方一致する候補を並べ替えて返す。`file` はいまのバッファのディレクトリから。
 
@@ -559,7 +544,7 @@ Param {
 - **必須**: `call-command {name, args}` は、名前のコマンドを `args`（既定 `{}`）で **call** し、その戻り値を返す。ツールの一覧に出していないコマンドを AI・MCP から呼ぶための口。
   - 自分自身は呼べない（誤り `call-command は入れ子にできません`）。
   - 無い名前は誤り `<name> は定義されていません（M-x apropos-command で探す）`。未実装は `未実装: <name>`。
-  - 記録しない。外の口（ソケット）は `call-command` 自身の許可（`write`）に加え、**中の `name` のコマンドにも同じ許可を当てる**。`never` のもの・`remote-allow-write` が nil のときの `write` のものは誤り `<name> は外からは呼べません`（2026-11-29 に直した。remote-mcp.md §2.4）。`M-x ai` のツールとして呼んだときも、中の名前が never なら誤り（ツールの結果 `ERROR: <name> は AI のツールからは呼べません`）。2026-11-30 に直した（W-17 の前半。ai.md §5.4）。
+  - 記録しない。外の口（通信路）は `call-command` 自身の許可（`write`）に加え、**中の `name` のコマンドにも同じ許可を当てる**。`never` のもの・`remote-allow-write` が nil のときの `write` のものは誤り `<name> は外からは呼べません`（2026-11-29 に直した。remote-mcp.md §2.4）。`M-x ai` のツールとして呼んだときも、中の名前が never なら誤り（ツールの結果 `ERROR: <name> は AI のツールからは呼べません`）。2026-11-30 に直した（W-17 の前半。ai.md §5.4）。
 
   ```json
   {"name": "call-command", "args": {"name": "goto-line", "args": {"line": 10}}}
@@ -603,28 +588,28 @@ Param {
 ### 11.5 where-is とキーの選び方 — 必須
 
 - `where-is {name}` は、そのコマンドのキーを 1 つ文字列で返す（無ければ null）。エコーは `<name> is on <キー>` か `<name> is not on any key`。
-- 選び方（`keysFor`。`describe-command` の「キー:」・`describe-key` の *Help*・`apropos-command`・`list-kbd-macros` も同じ）: **いまのバッファで実際に効くキーだけ**を返す（Emacs の where-is と同じ考え。2026-11-30 に直した。以前はメジャーモードと全体だけを見て、隠された割り当ても返した）。
+- 選び方（`describe-command` の「キー:」・`describe-key` の *Help*・`apropos-command`・`list-kbd-macros` も同じ）: **いまのバッファで実際に効くキーだけ**を返す（Emacs の where-is と同じ考え。2026-11-30 に直した。以前はメジャーモードと全体だけを見て、隠された割り当ても返した）。
   1. キーを引く順（keys.md §4.2。ミニバッファにいればミニバッファ → 端末のバッファなら端末 → 入っているマイナーモード → メジャーモードの子 → 親 → 全体。ミニバッファにいるときはモードのキーマップを見ない）に、キーマップごとに、そのコマンドに割り当てた列をキー名の文字の順に深さ優先で並べる。
-  2. 並べた順に、その列をいまの状態で引き直し（handleKey と同じ `resolveBinding`）、**同じコマンドになる最初の 1 つ**を返す。ほかのキーマップが先に取る列（隠された割り当て）は飛ばす。handleKey は 1 打ごとに引くので、列の途中の各段も引き直して前置きであることを確かめる（上位のキーマップが `C-x` をコマンドに取れば `C-x C-f` も隠れる。keys.md §4.2）。端末の char モードでは `C-x`・`M-x`・`C-c` で始まる列だけが効く。
+  2. 並べた順に、その列をいまの状態で引き直し（キー入力の処理と同じ引き方）、**同じコマンドになる最初の 1 つ**を返す。ほかのキーマップが先に取る列（隠された割り当て）は飛ばす。キー入力の処理は 1 打ごとに引くので、列の途中の各段も引き直して前置きであることを確かめる（上位のキーマップが `C-x` をコマンドに取れば `C-x C-f` も隠れる。keys.md §4.2）。端末の char モードでは `C-x`・`M-x`・`C-c` で始まる列だけが効く。
   - `<f1> w` などで対話で呼んだときも、問いを閉じた後のいまのバッファで引く。
   - Survival Card（`<f1> t`）の表だけは参照の表なので、この検めをせず、メジャーモードの連なり → 全体の最初の 1 つ（とミニバッファのキー）を出す（features.md §16）。
   - 例: `forward-char` → `<right>`、`undo` → `C-/`、`set-mark-command` → `C-@`。`C-s` を取るマイナーモードが入っていれば `isearch-forward` は null。ミニバッファの外では `exit-minibuffer` は null、中では `C-j`。
 
 ### 11.6 パッケージ（list-packages・describe-package）と起動の引数 `-q`（2026-12-02・S-71〜S-76）
 
-- `list-packages`（同梱の packages.js）・`describe-package {name}`（コア。`<f1> P`）・`package-menu-mode`。振る舞いと文言は js-api.md §3.12・§7.10。`describe-package` の誤り `describe-package: 知らないパッケージ: <名前>`（**必須**）。`describe-package` の外の口の許可は既定（write。nem.win と同じ）。
-- 起動の引数 **`-q`・`--no-init-file`**（共通仕様の起動の引数。Emacs と同じ名前）: custom.json・user package・init.js を読まずに起動し、custom.json に書かない（files-state.md §1.3）。コマンドラインの渡し方は固有（nem.mac は起動用のコマンド `nem -q`・`open -n -a nem.app --args -q`）。`-Q` は作らない（nem には site-start も起動の画面も無いので `-q` と同じになる）。
+- `list-packages`（同梱の packages.js）・`describe-package {name}`（コア。`<f1> P`）・`package-menu-mode`。振る舞いと文言は js-api.md §3.12・§7.10。`describe-package` の誤り `describe-package: 知らないパッケージ: <名前>`（**必須**）。`describe-package` の外の口の許可は既定（write）。
+- 起動の引数 **`-q`・`--no-init-file`**（共通仕様の起動の引数。Emacs と同じ名前）: custom.json・user package・init.js を読まずに起動し、custom.json に書かない（files-state.md §1.3）。コマンドラインの渡し方は**固有**（実装が決める。OS 差分）。`-Q` は作らない（nem には site-start も起動の画面も無いので `-q` と同じになる）。
 
 ---
 
 ## 12. 気になる点（ソースで見つけたもの）
 
-1. ~~`call-command` が外の口の `never` を素通りする~~ → **2026-11-29 に直した**。ソケットは中の名前にも許可を当てる（§11.3）。
+1. ~~`call-command` が外の口の `never` を素通りする~~ → **2026-11-29 に直した**。通信路は中の名前にも許可を当てる（§11.3）。
 2. ~~読み取り専用の検査の抜け~~ → **2026-11-29 に直した**。名前の一覧に加え、execute が本体の間の書き換えを見張り、読み取り専用を破ったら戻して誤りにする（§5.2 の 5a・§7）。
 3. ~~`count` の意味がコマンドごとに違う~~ → **2026-11-29 に直した**。Emacs に合わせて `kill-word`・`backward-kill-word`・検索は負で逆向き、`self-insert-command`・`newline`・`open-line` は負を誤りに、`undo` は説明を「1 未満は 1」に直した（§2 の注）。
-4. ~~整数でない数がソケットで黙って捨てられる~~ → **2026-11-29 に直した**。どの口でも誤り（§3.1）。
-5. **誤りを出したコマンドもマクロに残る**（§9.2）。記録が本体の前なので、`C-f` を末尾で押して誤りになった呼び出しも記録され、再生ではそこで止まる。両版でどちらに揃えるかは未決 W-16（それまでは nem.mac の現状が仕様）。
-6. **再生の中で「直前のコマンド」が変わらない**（§9.5）。マクロの中の `C-k C-k` は kill ring でつながらず、`C-y M-y` の `M-y` は `Previous command was not a yank` になりうる。未決 W-16。
+4. ~~整数でない数が通信路で黙って捨てられる~~ → **2026-11-29 に直した**。どの口でも誤り（§3.1）。
+5. **誤りを出したコマンドもマクロに残る**（§9.2）。記録が本体の前なので、`C-f` を末尾で押して誤りになった呼び出しも記録され、再生ではそこで止まる。各実装でどちらに揃えるかは未決（それまでは現状の振る舞い〈既知の問題〉が仕様）。
+6. **再生の中で「直前のコマンド」が変わらない**（§9.5）。マクロの中の `C-k C-k` は kill ring でつながらず、`C-y M-y` の `M-y` は `Previous command was not a yank` になりうる。未決。
 7. ~~`describe-command` が窓を変える・`buffer-string` が `write`~~ → **2026-11-29 に直した**。`describe-command` は外の口・JS からは窓を変えずに説明の文を返す（§11.4）。`buffer-string` は `read` に入れた（remote-mcp.md）。
-8. **古いコメント**: Sources/NemCore/Editor.swift の `stateDirectory` の説明が `~/.ne` のまま（改名前の名残。振る舞いには影響しない）。
+8. （実装メモへ移した。仕様の項目ではない）
 9. ~~isearch の向き替えの記録が打鍵と合わない・外の口から呼んだ `call-last-kbd-macro` が `e` の待ちを立てる・where-is が隠された割り当てを返す・`M-x ai` が never を当てない・ツールの結果の一番外の真偽が口で違う~~ → **2026-11-30 に直した**（§9.3・§9.5・§11.5・§11.3・§3.3）。
