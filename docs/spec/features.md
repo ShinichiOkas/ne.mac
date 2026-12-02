@@ -812,8 +812,12 @@ Customize  RET 変える（t/nil は切り替え）・C-c C-c 保存・r 既定�
 **プレビューの窓**（必須の部分）
 - バッファごとに 1 つの別の窓（OS の窓）。既にあれば前に出して作り直すだけ。題は `Preview: <バッファ名>`。nem の窓の右隣（8 px あけて）に同じ大きさで出す（推奨）。
 - **打つと追従する**: バッファが変わったら **0.25 秒** 待ってから作り直す（打ち続けている間はまとめる）。作り直してもスクロールの位置を保つ。
-- HTML の基準の場所（baseURL）はバッファのディレクトリ。相対のパスの画像・リンクはそこから解く。
-- 同じ文書の中へのリンク（`#…`。脚注の番号と戻る矢印・見出し）は**プレビューの中で移る**。ほかのリンクは、プレビューの中で移らず **OS の既定のブラウザ** で開く（2026-12-01 に直した。以前は文書の中へのリンクもブラウザへ出た）。判定: `#` より前が HTML の基準の場所と同じ。
+- HTML の基準の場所（baseURL）はバッファのディレクトリ。相対のパスの画像・リンクはそこから解く（`../` も）。
+- **相対の参照で返すのは画像と CSS だけ**（必須。2026-12-02 に足した。追跡表 S-31）: 拡張子が `png`・`jpg`・`jpeg`・`gif`・`svg`・`webp`・`bmp`・`ico`・`avif`（nem.mac は `heic`・`tif`・`tiff` も）と `css` のファイルだけを読んで返し、ほかは返さない。頁の中の JS は走らせない（作る HTML に script は無い。`javascript:` のリンクを押しても何も起こらない）。
+- 同じ文書の中へのリンク（`#…`。脚注の番号と戻る矢印・見出し）は**プレビューの中で移る**。ほかのリンクは、プレビューの中で移らず **OS の既定のブラウザ・アプリ** で開く（2026-12-01 に直した。以前は文書の中へのリンクもブラウザへ出た）。判定: `#` より前が HTML の基準の場所と同じ。
+- **開くのは `http`・`https`・`mailto` と、実行されない種類のローカルのファイルだけ**（必須。2026-12-02 に直した。以前の nem.mac は何でも OS の既定で開いた。追跡表 S-31）。ローカルのファイルは、在って・ディレクトリでなく・拡張子があり・実行されうる種類でないものだけ。ほかのリンク（`ftp:`・`javascript:`・`data:`・アプリ・スクリプト・拡張子の無いファイル・無いファイル）は何もしない。
+  - **固有**: 実行されうる種類の判定。nem.mac は UTType が executable・application・script・package・bundle に当たるものと、拡張子の表（`command`・`tool`・`terminal`・`sh`・`py`・`scpt`・`workflow`・`pkg`・`dmg`・`webloc`・`fileloc` ほか。Sources/NemCore/PreviewPolicy.swift）。nem.win は `AssocIsDangerous`。
+  - **固有**: 基準の場所の形。nem.mac は `nem-preview://local/<ディレクトリ>/`（WKURLSchemeHandler が画像と CSS だけを返す。以前の `file:` の基準では WebKit が相対の画像も読まなかった）。nem.win は仮の origin（WebView2 の資源の処理）。
 - バッファを閉じたらプレビューの窓も閉じる。
 - **固有**: macOS は WKWebView。Windows は WebView2 を推す（案）。
 
@@ -835,7 +839,7 @@ Customize  RET 変える（t/nil は切り替え）・C-c C-c 保存・r 既定�
 
 **既知の保留**: 数式・図（mermaid）・生の HTML の描画は無い。
 
-（根拠: Sources/NemCore/Modes.swift `previewHTML`・`preview-buffer`、Sources/nem/Preview.swift、Sources/nem/AppDelegate.swift `previewHandler`、Resources/modes/markdown.js、Sources/NemCore/Highlight.swift `highlightHTML`）
+（根拠: Sources/NemCore/Modes.swift `previewHTML`・`preview-buffer`、Sources/nem/Preview.swift、Sources/NemCore/PreviewPolicy.swift、Sources/nem/AppDelegate.swift `previewHandler`、Resources/modes/markdown.js、Sources/NemCore/Highlight.swift `highlightHTML`）
 
 ---
 

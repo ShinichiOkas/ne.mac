@@ -7,6 +7,37 @@ func fixes1202Tests() {
     isearchRepeatTests()
     closeTests()
     unreadableCustomTests()
+    previewPolicyTests()
+}
+
+// S-31: プレビューのリンクで開くもの・相対の参照で返すもの（features.md §18）
+private func previewPolicyTests() {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nem-pv-\(getpid())-\(UUID().uuidString)/a b")
+    try? FileManager.default.createDirectory(at: dir.appendingPathComponent("x.app"), withIntermediateDirectories: true)
+    for f in ["notes.txt", "doc.pdf", "run.command", "tool.sh", "README", "page.html", "s.py", "loc.webloc"] {
+        FileManager.default.createFile(atPath: dir.appendingPathComponent(f).path, contents: Data("x".utf8))
+    }
+    let base = PreviewPolicy.baseURL(directory: dir.path)
+    check(base.scheme == "nem-preview" && PreviewPolicy.localPath(base) == dir.path, "preview base round trip (\(base))")
+    func rel(_ s: String) -> URL { URL(string: s, relativeTo: base)!.absoluteURL }
+    func opens(_ u: URL) -> String? { PreviewPolicy.openTarget(u)?.absoluteString }
+    check(opens(URL(string: "https://example.com/a")!) == "https://example.com/a", "preview opens https")
+    check(opens(URL(string: "HTTP://example.com/")!) != nil, "preview opens http")
+    check(opens(URL(string: "mailto:a@example.com")!) == "mailto:a@example.com", "preview opens mailto")
+    for bad in ["javascript:alert(1)", "ftp://example.com/x", "file:///System/Applications/Calculator.app", "data:text/html,x", "x-apple-helpviewer://a"] {
+        check(opens(URL(string: bad)!) == nil, "preview does not open \(bad)")
+    }
+    check(PreviewPolicy.openTarget(rel("notes.txt"))?.path == dir.appendingPathComponent("notes.txt").path, "preview opens a relative local text file")
+    check(PreviewPolicy.openTarget(rel("doc.pdf")) != nil && PreviewPolicy.openTarget(rel("page.html")) != nil, "preview opens pdf and html")
+    check(PreviewPolicy.openTarget(dir.appendingPathComponent("notes.txt")) != nil, "preview opens a file: URL of a text file")
+    for bad in ["run.command", "tool.sh", "README", "s.py", "loc.webloc", "x.app", "missing.txt", "../a%20b"] {
+        check(PreviewPolicy.openTarget(rel(bad)) == nil, "preview does not open \(bad)")
+    }
+    check(PreviewPolicy.resourceMIME(path: "/a/b.PNG") == "image/png" && PreviewPolicy.resourceMIME(path: "x.css") == "text/css",
+          "preview serves images and CSS")
+    for bad in ["a.txt", "a.html", "a.js", "a", "a.md"] { check(PreviewPolicy.resourceMIME(path: bad) == nil, "preview does not serve \(bad)") }
+    check(PreviewPolicy.localPath(rel("../up.png")) == dir.deletingLastPathComponent().appendingPathComponent("up.png").path,
+          "relative ../ resolves from the buffer directory")
 }
 
 // S-30: 読めない custom.json は上書きしない（options-modes §1.6・files-state §1.3・§1.4）
