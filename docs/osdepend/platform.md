@@ -47,7 +47,7 @@ nem.mac は基準の実装なので、W-1〜W-23 のうち nem.mac 側で決め�
 
 - W-3: 当面は UserDefaults のまま（両実装とも状態の置き場の `llm.json` へ寄せるかは未決）
 - W-6: URL スキームの名前 `nemac:` を残す（macOS 由来だが改名で壊すほどの益が無い）
-- W-7・W-18: 提供元 `apple` は端末内モデルで生成する。将来、共通の名前（仮 `local-os`）を足して `apple` を別名にする
+- W-7・W-18: 提供元 `apple` は端末内モデルで生成する。共通の名前 `local-os` を `apple` の別名として受ける（決定済み・共通仕様 ai.md §1。nem.mac は未実装で、nem.mac の issue に追従を起票）
 - W-9: 同梱の JS `Resources/modes/*.js` は nem.mac が持つ正。OS で違う中身は `nem.platform` の分岐としてこのファイルの中に置く
 - W-13: ICU と Unicode の版は OS のものを使い、版は揃えない
 - W-14: CP932 の変換表は `CFStringEncoding` の windows-31j。実装間の食い違う字は台本 16 に足して確かめる
