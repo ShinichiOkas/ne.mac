@@ -404,6 +404,7 @@ Param {
 | `keyboard-quit` | `C-g` | ミニバッファの外で記録中なら記録をやめる（最後のマクロは前のまま）。`Keyboard macro aborted` |
 
 - **必須**: 記録中はモードラインのモード名の後ろに ` Def` を出す。
+- **必須**: 記録中に**対話で走らせたコマンドが誤りで終わったら**、そのコマンドを記録から捨て、**定義も終える**（最後のマクロは捨てた後の記録になる。`Keyboard macro defined` は出さない）。たとえば記録中の 2 度目の `C-x (`（`Already defining keyboard macro`）で定義は終わり、その後の打鍵は記録されない。Emacs の `command-error-default-function` は `Fdiscard_input` を呼び、`Fdiscard_input` は定義中なら `Fcancel_kbd_macro_events`（最後のコマンドを捨てる）に続けて `end_kbd_macro` を呼ぶ（src/keyboard.c・src/macros.c）。ただしミニバッファの `C-g`（`minibuffer-quit`）では定義を終えない。2026-12-03 に決定（S-90 の 5）。
 
 ### 9.5 再生
 
