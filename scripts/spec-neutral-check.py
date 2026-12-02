@@ -29,6 +29,7 @@ RULES = [
 # 仕様の語として許す語（最小）
 ALLOW = [
     r"Multiple Windows",  # GNU Emacs の refcard の見出し
+    r"SPC \.\. ~",        # ASCII の印字できる文字の範囲（U+0020 〜 U+007E）
 ]
 
 files = sorted(glob.glob(os.path.join(root, "docs", "spec", "*.md")))
