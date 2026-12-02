@@ -2,7 +2,9 @@
 
 この章は、nem が LLM を**直接**呼ぶ部分（AD-6 の道 ①）を定める。外のエージェントが nem を操作する道 ② は remote-mcp.md、端末の中のエージェント（道 ③）は端末の章。
 
-- 方針（CLAUDE.md・確定）: LLM API にはネイティブ対応する（Ollama・Anthropic・OpenAI・Gemini・Grok ＋ 端末内の Apple Intelligence）。**外部 SDK は使わず HTTP を直接呼ぶ**。API キーは OS の秘密の保管庫に置く。
+**状態の置き場**: 利用者ごとの設定・状態を置くディレクトリ。具体の場所は実装が決める（OS 差分）。
+
+- 方針（確定）: LLM API にはネイティブ対応する（Ollama・Anthropic・OpenAI・Gemini・Grok ＋ 端末内モデル）。**外部 SDK は使わず HTTP を直接呼ぶ**。API キーは資格情報の保管庫に置く。
 - AD-6: `M-x ai` は汎用・手軽なハーネスにとどめ、本格的なコーディングエージェントには育てない（計画・記憶・長い作業の管理などは足さない）。
 - AD-5: プロンプトの雛形・ツールの選び方は JS（AI の組 = preset）。HTTP・秘密・往復の本体はネイティブ。
 
@@ -12,11 +14,12 @@
 
 ## 1. 提供元（provider）
 
-（根拠: Sources/NemAssist/LLM.swift）
 
-**必須**: 提供元の名前は次の 6 つ（小文字）。設定・引数・キーチェーンのアカウント名・表示に同じ名前を使う。
+**必須**: 提供元の名前は次の 6 つ（小文字）。設定・引数・資格情報の保管庫のアカウント名・表示に同じ名前を使う。
 
 `apple` ・ `ollama` ・ `anthropic` ・ `openai` ・ `gemini` ・ `grok`
+
+`apple` は端末内モデルの提供元の識別子である（共通仕様の語彙。設定値・引数・補完候補に現れる名前で、OS の名前を指すものではない。実際の中身は OS 差分）。
 
 （補完候補の並びもこの順）
 
@@ -24,7 +27,7 @@
 
 | 提供元 | 生成の端点 | 認証 | 既定モデル | モデル一覧 | ストリーミング | `M-x ai` |
 |---|---|---|---|---|---|---|
-| apple | （HTTP なし。端末内の Apple Intelligence） | なし | `system` | 常に `["system"]` | なし | 未実装 |
+| apple | （HTTP なし。端末内モデル） | なし | `system` | 常に `["system"]` | なし | 未実装 |
 | ollama | `POST <host>/api/chat` | なし | `gemma4:31b-cloud` | `GET <host>/api/tags` | なし（`"stream": false`） | 対応 |
 | anthropic | `POST https://api.anthropic.com/v1/messages` | `x-api-key: <key>`、`anthropic-version: 2026-10-21` | `claude-opus-5-5` | `GET https://api.anthropic.com/v1/models` | なし | 対応 |
 | openai | `POST https://api.openai.com/v1/chat/completions` | `Authorization: Bearer <key>` | `gpt-5` | `GET https://api.openai.com/v1/models` | なし | 対応 |
@@ -32,7 +35,7 @@
 | grok | `POST https://api.x.ai/v1/chat/completions` | `Authorization: Bearer <key>` | `grok-4` | `GET https://api.x.ai/v1/models` | なし | 対応 |
 
 - **必須**: 端点・認証の方式を揃える。
-- **必須**（AD-5: モデルの使い分けは JS。2026-11-30）: 既定モデルはコアに書かない。同梱の `ai-presets.js` が設定項目 `llm-default-models`（object: 提供元の名前 → モデル名。組 `ai`）で宣言し、コアはそこから引く。上の表の「既定モデル」はその宣言の中身。利用者のモデルの指定（`llm.model.<提供元>`）が無いときに使う。載っていない提供元（利用者が値を差し替えて外した・同梱の JS を読んでいない）は空で、空のときの扱いは今の規則のまま（ollama は一覧の最初のモデル）。ソースの注記: openai・gemini・grok の既定モデルは API キーで実測していない。
+- **必須**（AD-5: モデルの使い分けは JS。2026-11-30）: 既定モデルはコアに書かない。同梱の `ai-presets.js` が設定項目 `llm-default-models`（object: 提供元の名前 → モデル名。組 `ai`）で宣言し、コアはそこから引く。上の表の「既定モデル」はその宣言の中身。利用者のモデルの指定（`llm.model.<提供元>`）が無いときに使う。載っていない提供元（利用者が値を差し替えて外した・同梱の JS を読んでいない）は空で、空のときの扱いは今の規則のまま（ollama は一覧の最初のモデル）。既知の問題: openai・gemini・grok の既定モデルは API キーで実測していない。
 - **必須**: すべて非ストリーミング（応答の全体を受けてから使う）。ストリーミングは未実装。
 - すべての要求に `Content-Type: application/json`、メソッドは生成が `POST`・一覧が `GET`。
 - 要求の待ち時間: 600 秒（**推奨**）。
@@ -90,24 +93,21 @@ HTTP の誤り（**必須**: 文言を揃える。誤りの文言は commands.md
 - ollama は `/api/tags` の `models[].name`。
 - apple は問い合わせずに `["system"]`。
 
-### 1.4 apple（Apple Intelligence・M-x siri が渡す先）
+### 1.4 apple（端末内モデル・M-x siri が渡す先）
 
-（根拠: Sources/NemAssist/Assistant.swift）
-
-- Siri には文章を渡して答えを受け取る公開 API が無いので、Siri と同じ Apple Intelligence の**端末内モデル**（FoundationModels の `SystemLanguageModel.default`・`LanguageModelSession(instructions:)`）を使う（**固有**: macOS 26 以降）。
-- 使えないときの誤り: `Apple Intelligence が使えません（<理由>）`／`Apple Intelligence には macOS 26 以降が必要です`。
-- Windows（**固有**・案）: 端末内モデルの相当（Windows の端末内 AI API。Phi Silica など）が使える環境なら `apple` の位置に置く。提供元の名前を `apple` のままにするか、Windows 用の名前を足すかは未決 W-18（platform.md §4）。使えなければ、使えない理由を上の形の誤りで返す。コマンド `siri` は同梱の JS（§4.1）なので両版に同じ名前で在る。
+- OS が標準で持つ**端末内の言語モデル**に、文章を渡して答えを受け取る（**固有**: 使える環境・呼び出しの方法は OS 差分）。指示（system）は端末内モデルの instructions として渡す。
+- 使えないときは、使えない理由を誤り `<端末内モデルの名前> が使えません（<理由>）` で返す（文言の細部は実装が決める。**固有**）。
+- コマンド `siri` は同梱の JS（§4.1）なので、どの実装にも同じ名前で在る。
 
 ---
 
 ## 2. API キーの保管
 
-（根拠: Sources/NemAssist/LLM.swift `LLMSettings`）
 
 ### 2.1 探す順（必須）
 
-1. OS の秘密の保管庫（mac: キーチェーン）の `サービス = app.nem.mac.llm`・`アカウント = 提供元の名前`。
-2. 旧名のサービス `app.ne.mac.llm` にあれば、新しいサービスへ写して使う（nem.mac の名前替えの引き継ぎ。nem.win には不要）。
+1. 資格情報の保管庫の、実装が決めるサービス名（名前空間）と `アカウント = 提供元の名前` の項目。
+2. （実装ごとの旧名の引き継ぎ。OS 差分）
 3. 環境変数:
 
 | 提供元 | 環境変数（左から） |
@@ -120,33 +120,24 @@ HTTP の誤り（**必須**: 文言を揃える。誤りの文言は commands.md
 
 空の値は無いものとみなす。
 
-### 2.2 保存（mac）
+### 2.2 保存
 
-- 種類: 汎用パスワード（`kSecClassGenericPassword`）
-- サービス: `app.nem.mac.llm`
+- 種類: 汎用のパスワード項目
+- サービス: 実装が決める名前（**固有**。OS 差分）
 - アカウント: 提供元の名前（`anthropic` など）
 - ラベル: `nem LLM API key (<提供元>)`
 - 値: 鍵の UTF-8
 - 保存は「同じサービス・アカウントの項目を消してから足す」。空の鍵を保存すると削除になる。
 
-### 2.3 Windows（固有・案）
+### 2.3 項目の名前（固有）
 
-資格情報マネージャー（Credential Manager）の汎用資格情報（`CRED_TYPE_GENERIC`）に置く。名前の規則は mac と同じ形にする:
-
-| mac（キーチェーン） | win（資格情報マネージャー・案） |
-|---|---|
-| サービス `app.nem.mac.llm` | `TargetName` = `app.nem.win.llm/<提供元>` |
-| アカウント `<提供元>` | `UserName` = `<提供元>` |
-| ラベル `nem LLM API key (<提供元>)` | `Comment` = 同じ文 |
-| 値 | `CredentialBlob`（UTF-8）・`Persist = CRED_PERSIST_LOCAL_MACHINE` |
-
-- **必須**: アカウント（UserName）が提供元の名前であること・探す順（保管庫 → 環境変数）・環境変数の名前。
-- **推奨**: TargetName は `app.nem.win.llm/<提供元>`（mac のサービス名に対応する。仕様の中の対象名はこれ 1 つに揃えた。platform.md §1・files-state.md §1.9 も同じ）。
+- **必須**: アカウントが提供元の名前であること・探す順（保管庫 → 環境変数）・環境変数の名前。
+- **推奨**: サービス名は実装ごとに 1 つに揃える（platform.md §1・files-state.md §1.9 も同じ）。具体の名前と OS の保管庫の項目への対応は OS 差分。
 
 ### 2.4 秘密の扱い（必須）
 
 - 鍵の値は画面・ログ・`*AI*`・メッセージに出さない。入力はミニバッファの秘密入力（伏せ字）で受ける。
-- `llm-set-api-key` は外（ソケット・MCP）からも `M-x ai` のツールからも呼べない（remote-mcp.md の neverCommands。§5.4）。
+- `llm-set-api-key` は外（ローカルの通信路・MCP）からも `M-x ai` のツールからも呼べない（remote-mcp.md の neverCommands。§5.4）。
 - 鍵を設定項目（`custom.json`）や `llm.*` の設定に置かない。
 - 鍵は JS に出ない。JS の `nem.generate`（js-api.md §3.11）を通しても、鍵を使った生成を頼めるだけで、鍵の値は応答・誤り・エコー・`*Generate*` に出ない（2026-12-02）。
 
@@ -154,9 +145,8 @@ HTTP の誤り（**必須**: 文言を揃える。誤りの文言は commands.md
 
 ## 3. 設定（llm.*）
 
-（根拠: Sources/NemAssist/LLM.swift、Sources/nem/AppDelegate.swift `migrateFromOldName`）
 
-LLM の選択は、エディタの設定項目（`set-option`・`custom.json`）ではなく、アプリの設定の保管（mac: `UserDefaults`、ドメイン = アプリの識別子 `app.nem.mac`）に置く。
+LLM の選択は、エディタの設定項目（`set-option`・`custom.json`）ではなく、アプリの設定の保管（実装が決める。OS 差分）に置く。
 
 | キー | 型 | 既定 | 意味 |
 |---|---|---|---|
@@ -165,25 +155,22 @@ LLM の選択は、エディタの設定項目（`set-option`・`custom.json`）
 | `llm.ollama.host` | 文字列 | （無し → §1.1 の順） | Ollama の URL |
 
 - **必須**: キーの名前と意味。モデルは**提供元ごとに**覚える（提供元を切り替えても、それぞれのモデルが残る）。
-- 名前替えの引き継ぎ（mac のみ）: `llm.provider` が無く、旧ドメイン `app.ne.mac` があれば、`llm.` で始まるキーを全部写す（初回だけ。元は消さない）。
-- Windows（**固有**・案）: `HKEY_CURRENT_USER\Software\nem` の下に、**同じ名前**の文字列値（`llm.provider`・`llm.model.anthropic`・`llm.ollama.host` …）として置く。レジストリを避けるなら `%USERPROFILE%\.nem\llm.json`（`{"llm.provider": "anthropic", "llm.model.anthropic": "…"}`）でもよい。どちらでも鍵は置かない。
+- **固有**: 保管の場所と、旧名からの引き継ぎは実装が決める（OS 差分）。どの場所でも、キーの名前は上の表と同じにし、鍵は置かない。
 - 設定項目（エディタ側。options.md にも載る）: `ai-max-steps`（integer・既定 40）・`ai-preset`（string・既定 `"default"`）。
 
 ---
 
 ## 4. コマンド
 
-（根拠: Sources/NemCore/Commands.swift `replaceRegionWithAssistant`、Sources/NemCore/Builtins.swift、Sources/NemAssist/LLM.swift `install`、Sources/NemCore/CommandSystem.swift `modifyingCommands`）
 
 どのコマンドにも既定のキー割り当ては無い（M-x で呼ぶ）。
 
 ### 4.1 M-x llm・M-x siri — 領域を応答で置き換える
 
-（根拠: Sources/NemCore/Builtins.swift `llm`・Commands.swift `replaceRegionWithAssistant`、Resources/modes/ai-presets.js `siri`）
 
 - **必須**（AD-5: 汎用の呼び出しはコア、派生は JS。2026-11-29 師匠「M-x siri のようなLLM呼び出しについて M-x ai のような一般呼び出しをコアで用意して、モデル派生をJSする」）:
   - コアのコマンドは `llm {provider?: string}` の 1 つだけ。`provider` を省く（null）と選んでいる提供元（`llm.provider`）に渡す。文字列なら、その名前の提供元に渡す（選んでいる提供元は変えない）。
-  - `siri` は**同梱の JS**（`ai-presets.js`）が `nem.defineCommand("siri", …)` で定義する派生で、中身は `nem.call("llm", {provider: "apple"})` だけ。コアに `siri` を書かない（2026-11-30 に Swift から JS へ移した）。利用者も同じ形で `nem.call("llm", {provider: "anthropic"})` のような派生を init.js に書ける。
+  - `siri` は**同梱の JS**（`ai-presets.js`）が `nem.defineCommand("siri", …)` で定義する派生で、中身は `nem.call("llm", {provider: "apple"})` だけ。コアに `siri` を書かない（2026-11-30 にコアから JS へ移した）。利用者も同じ形で `nem.call("llm", {provider: "anthropic"})` のような派生を init.js に書ける。
   - 知らない提供元の名前: 手順 4 の後に誤り `<名前>: 知らない提供元`（バッファは変えない）。
 - 手順（**必須**）:
   1. 領域が無い・空なら誤り `The mark is not set now, so there is no region`。
@@ -198,7 +185,7 @@ LLM の選択は、エディタの設定項目（`set-option`・`custom.json`）
   4. 領域の両端を**目印（マーカー）**で持つ（待つあいだに編集されても追従する。終わりの目印は挿入で進む）。マークの活性を外し、`<表示名> に問い合わせ中…` と出す。**非同期**: 待つあいだもエディタは操作できる。
   5. 成功: 取り消しの区切り → 目印の範囲を消して応答を入れる → 取り消しの区切り（**必須**: 置き換えは 1 回の `undo` で戻る）。範囲の中にあったポイントは応答の末尾へ。`<表示名>: 置き換えました（C-/ で元に戻す）`。
   6. 失敗: 誤り `<表示名>: <理由>` を出す。バッファは変えない。
-- 表示名（**推奨**）: apple → `Siri`、ollama → `ollama:<model>`（モデルが空なら `ollama`）、その他 → `<提供元>:<model>`（例 `anthropic:claude-opus-5-5`）。
+- 表示名（**推奨**）: apple → 端末内モデルの表示名（実装が決める）、ollama → `ollama:<model>`（モデルが空なら `ollama`）、その他 → `<提供元>:<model>`（例 `anthropic:claude-opus-5-5`）。
 - LLM の口が組み込まれていない（コアだけで動かしている）ときは `未実装: llm`（`siri` から呼んでも同じ文言）。
 
 ### 4.2 M-x llm-select-provider
@@ -229,13 +216,12 @@ LLM の選択は、エディタの設定項目（`set-option`・`custom.json`）
 ### 4.5 M-x llm-set-api-key
 
 - 対話専用（引数の宣言なし）。`API key for (default <今>): ` で提供元 → `API key for <提供元>（空で削除）: `（**秘密入力**）。鍵の要らない提供元なら `<提供元> に API キーは要りません`。
-- 結果: `<提供元> の API キーをキーチェーンに保存しました`／`…削除しました`／`キーチェーンに保存できませんでした`（Windows は「資格情報マネージャー」に読み替え）。
+- 結果: `<提供元> の API キーを<保管庫の名前>に保存しました`／`…削除しました`／`<保管庫の名前>に保存できませんでした`（保管庫の呼び名は実装が決める。OS 差分）。
 
 ---
 
 ## 5. M-x ai — コマンドをツールにするエージェント
 
-（根拠: Sources/NemAssist/Agent.swift）
 
 ### 5.1 コマンド
 
@@ -325,14 +311,14 @@ loop:
 | ollama | 1 件ごとに `{"role":"tool","content":<結果>,"tool_name":<名前>}` |
 | openai・grok | 1 件ごとに `{"role":"tool","tool_call_id":<id>,"content":<結果>}` |
 
-- gemini（`functionDeclarations`・`functionCall`／`functionResponse`）は**未実装**。nem.win で先に作るなら、同じ往復・同じ結果の文字列の規則で作り、nem.mac に知らせる（未決。W-20 の細かいもの）。
+- gemini（`functionDeclarations`・`functionCall`／`functionResponse`）は**未実装**。作るなら、同じ往復・同じ結果の文字列の規則で作る（未決）。
 
 ### 5.4 ツールの実行（必須）
 
-- 呼ばれた名前が never（remote-mcp.md の neverCommands: `save-buffers-kill-terminal`・`llm-set-api-key`・`ui-key-event`・`ui-mouse-event`）なら、呼ばずに結果 `ERROR: <名前> は AI のツールからは呼べません`（is_error）。`call-command` で包んだときは中の `name` に当てる（外の口と同じく包んで通さない）。組のツールに never の名前を書いても、ツールの一覧から外す（2026-11-30 に直した。W-17 の前半）。
+- 呼ばれた名前が never（remote-mcp.md の neverCommands: `save-buffers-kill-terminal`・`llm-set-api-key`・`ui-key-event`・`ui-mouse-event`）なら、呼ばずに結果 `ERROR: <名前> は AI のツールからは呼べません`（is_error）。`call-command` で包んだときは中の `name` に当てる（外の口と同じく包んで通さない）。組のツールに never の名前を書いても、ツールの一覧から外す（2026-11-30 に直した）。
 - 呼ばれた名前が組のツールに無ければ、結果 `ERROR: <名前> はツールにありません（call-command で名前を指定して呼べます）`（is_error）。
 - `sleep-for` は**エディタを止めずに** `seconds` 秒（整数・0〜10 に丸める・省略 1）待ってから結果 `ok` を返し、次のツールへ進む（待つあいだもタイマー・アニメーションが動く）。
-- それ以外は非対話で実行する（`Editor.call`。引数の検査は登録簿と同じ）。
+- それ以外は非対話で実行する（引数の検査は登録簿と同じ）。
   - 戻り値が文字列 → そのまま。`null` → `ok`。一番外の真偽 → `true`／`false`。その他 → JSON（キーを整列）。nem-mcp のツールの結果の text と同じ規則（commands.md §3.3。2026-11-30 に直した。以前は一番外の真偽を `t`／`nil` と書いた）。
   - 誤り → `ERROR: <誤りの文>`（is_error）。
 - 結果が 8000 文字を超えたら先頭 8000 文字＋`…（<全体> 文字のうち 8000 文字）`。
@@ -359,7 +345,7 @@ loop:
 
 → 
 ```
-/Users/you/work
+{work}
 ```
 
 ### 2. `find-file`
@@ -388,7 +374,6 @@ JS の `nem.generate(request)` は、提供元に 1 回だけ要求を送り、�
 
 ## 6. AI の組（preset）
 
-（根拠: Sources/NemCore/AIPresets.swift、Sources/NemScript/Scripting.swift `defineAIPreset`、Resources/modes/ai-presets.js）
 
 組は「指示（system）と、AI に直接渡すツールの名前の一覧」。JS で定義する（AD-5）。
 
@@ -412,7 +397,7 @@ nem.defineAIPreset({
 - 同じ `name` で定義し直すと置き換える。
 - 誤り: `name` か `tools` が無い → `defineAIPreset: name と tools が要ります`。`system` が文字列でも関数でもない → `defineAIPreset: system は文字列か関数`。関数が文字列を返さない → 始めるとき `<name>: system は文字列を返す`。
 - 選ぶ: `M-x set-option ai-preset reviewer`、または `ai {task, preset: "reviewer"}`。無い名前は誤り `AI の組がありません: <name>（<ある組の名前を・でつないだもの>）`。
-- 読み込み順: 同梱の `ai-presets.js`（`default` を定義）→ `~/.nem/init.js`。利用者は init.js で足す・置き換える。
+- 読み込み順: 同梱の `ai-presets.js`（`default` を定義）→ `<状態の置き場>/init.js`。利用者は init.js で足す・置き換える。
 
 ### 6.2 同梱の組 default（必須: 名前とツールの集合を揃える）
 
@@ -425,14 +410,14 @@ goto-line shell-command cd pwd load-file eval-expression sleep-for
 describe-command call-command current-message
 ```
 
-指示（**推奨**: 同じ趣旨。全文は Resources/modes/ai-presets.js）の要点:
+指示（**推奨**: 同じ趣旨。全文は同梱の `ai-presets.js`）の要点:
 
 - 英語。「nem（Emacs 系エディタ）の中の自律エージェント。ツール（= エディタのコマンド）だけで動く。今のディレクトリは <cwd>」。
 - 大きなファイルは全体を読み書きしない: `grep`／`search-lines` で探し、`buffer-lines` で部分を読み、`apply-patch`（unified diff）か `replace-text` で部分を変える。新しい・小さなファイルは `create-file`。編集したら `save-buffer`。
 - 拡張（JS）の API の要約（`nem.defineCommand`・`nem.setBufferText`・`nem.call`・`nem.setTimeout` など）と、作る手順（`create-file` → `load-file` → `call-command` → 確かめる）。
 - 確かめの規則（アニメーションは `sleep-for` ＋ `current-message` で完了を待ってから読む・確かめていないことを主張しない）。
 - 終わったら日本語で短くまとめ、ツールを呼ばない。
-- nem.win では `for macOS` を `for Windows` に変える（**固有**）。JS の API の説明は JS の章と揃える。
+- 指示の中の OS の名前は、同梱の JS が実行環境に応じて入れる（**固有**）。JS の API の説明は JS の章と揃える。
 
 ### 6.3 JS が無いときの組（fallback）
 
@@ -445,33 +430,32 @@ JS が読めず `default` が定義されていないとき、`default` を求�
 
 ## 7. nem-agent（画面なしで M-x ai を走らせる）
 
-（根拠: Sources/nem-agent/main.swift）
 
-検証・自動化用の実行ファイル（**推奨**: nem.win にも同じ名前・同じ引数で置く）。
+検証・自動化用の実行ファイル（**推奨**: どの実装にも同じ名前・同じ引数で置く。実行ファイルの拡張子や起動の仕方は OS 差分）。
 
 ```sh
 nem-agent <作業ディレクトリ> "<やってほしいこと>" [provider] [model]
 # 例
-swift run nem-agent ~/work/demo "hello.js を作って load-file で読み込んで" anthropic
+nem-agent {work}/demo "hello.js を作って load-file で読み込んで" anthropic
 ```
 
 - 引数が 2 つ未満なら使い方を出して終了コード 2。
-- 画面なしのエディタを作り、**同梱のモード（JS）だけ**を読む（`~/.nem/custom.json`・`init.js` は読まない）。LLM の口を組み込み、`cd <作業ディレクトリ>` してから `ai` を始める。
+- 画面なしのエディタを作り、**同梱のモード（JS）だけ**を読む（状態の置き場の `custom.json`・`init.js` は読まない）。LLM の口を組み込み、`cd <作業ディレクトリ>` してから `ai` を始める。
 - `provider` の既定は **`ollama`**（`llm.provider` ではない）。`model` の既定は `llm.model.<provider>` ＞ 既定モデル。組は設定 `ai-preset` の既定（`default`）。
 - 終わるか 1800 秒経つまで主ループを回す。その後、`*AI*` の中身、`--- <往復の回数> 往復・<秒> 秒`、`buffers: <開いているバッファの名前, …>` を標準出力に出す（時間切れでも同じ出力・終了コード 0）。
 - 始めるときの誤り（§5.1）は `error: <文>` を出して終了コード 1。
-- API キーと `llm.*` の設定は nem.app と同じところを読む（§2・§3）。
+- API キーと `llm.*` の設定は本体のアプリと同じところを読む（§2・§3）。
 
 ---
 
-## 8. 未決・気になる点（ソースから）
+## 8. 未決・気になる点
 
 - **gemini・apple のツールコールは未実装**（`M-x ai` は誤りで断る）。`ai` の引数 `provider` の doc も「ollama・anthropic・openai・grok」。
-- 2026-11-29 に nem.mac で直した: `llm-select-provider` でモデルを省略（対話では空の入力）すると、既定のモデルを明示の値として書き込んでいた。いまは**省略ならモデルの設定に触れない**（**必須**）。`llm-set-model` の対話で空を入れたときも変えない（引数 `model` に空の文字列を渡したときは既定に戻す）。
+- 2026-11-29 に直した: `llm-select-provider` でモデルを省略（対話では空の入力）すると、既定のモデルを明示の値として書き込んでいた。いまは**省略ならモデルの設定に触れない**（**必須**）。`llm-set-model` の対話で空を入れたときも変えない（引数 `model` に空の文字列を渡したときは既定に戻す）。
 - **`*AI*` の結果欄**: 成功の前置き `→ ` の後に改行が入り、コードブロックが次の行から始まる（書式の現状として記した）。
-- 引数の変換の失敗が黙って `{}` になっていたのは、2026-11-29 に直した（ソケットも同じ）。
-- **単発（M-x llm）と ai の anthropic の要求が違う**: 単発だけ `anthropic-beta`・`fallbacks` を付ける。揃えるかは未決（W-20 の細かいもの）。
+- 引数の変換の失敗が黙って `{}` になっていたのは、2026-11-29 に直した（ローカルの通信路も同じ）。
+- **単発（M-x llm）と ai の anthropic の要求が違う**: 単発だけ `anthropic-beta`・`fallbacks` を付ける。揃えるかは未決。
 - ~~`M-x ai` は never を当てない~~ → 2026-11-30 に直した（§5.4）。`call-command` の中の名前にも当てる。ツールの結果の一番外の真偽も nem-mcp と同じ `true`／`false` にした。
-- **非同期のツール**（`grep`・`shell-command` の待ちなど）が終わったときに書き込む対象のバッファを決めていない。未決 W-17（後半）。
-- `nem-agent` は時間切れでも終了コード 0。自動化で使うなら区別したい（未決。W-20 の細かいもの）。
-- 既定モデル（openai・gemini・grok）はソースの注記どおり未実測。
+- **非同期のツール**（`grep`・`shell-command` の待ちなど）が終わったときに書き込む対象のバッファを決めていない（未決）。
+- `nem-agent` は時間切れでも終了コード 0。自動化で使うなら区別したい（未決）。
+- 既定モデル（openai・gemini・grok）は未実測（§1.1）。
