@@ -23,6 +23,12 @@
 8. **kmacro の繰り返しのキーは引数なしか正の数のときだけ（ad1-commands §5.1・commands §9.5。台本 `12-macros` の末尾）**: `C-u 0 C-x e`・`C-u -1 C-x e` は繰り返しの状態を作らない（次の `e` は普通の文字）。`(Type e to repeat macro)` は、エコーにすでに文言が出ていれば出さない（`kmacro.el` の `kmacro-call-macro`）。
 9. **入力のキー列は `kbd` の書式で読む（keys §1.1 の入力の読み方。台本 `19-keys` の末尾）**: 台本の `keys` 段・`nem.keys`・自動の打鍵は、空白で割った語のうちキー名として読めない修飾なしの語（`-1`・`10`・`abc`）を 1 字ずつ打つ（`C-u -1 C-f` ＝ `C-u - 1 C-f`＝前置引数 -1）。`M-` と数字だけの語は 1 字ずつ Meta つき。修飾つきで 1 キーに読めない語（`C-xy`）は何も打たず誤り（`未知のキー名: …`。`"error": true` の段で期待できる）。語を 1 つのキー名として `handleKey` に渡す実装は、`-1` が未知のキーになり前置引数 -1 にならない（`kbd` は Emacs の `key-parse`）。割り当ての側（`nem.bindKey` ほか）は展開しない。
 
+10. **文字の折り畳みは字の続きを落とさない（isearch の `M-s '`。台本 `36-isearch-final` の末尾）**: `char-fold-to-regexp` で、合字などの頭になる字（`i`〔ⅳ の頭〕・`f`〔ﬁ・ﬃ〕・`D`〔Ǆ〕・`1`〔½〕ほか）に続きの一致があるとき、**字そのもの（`(0 . regexp)`）の選択肢にも続きの折り畳みを付ける**（`char-fold.el` の `((0 . ,regexp) . ,matched-entries)` と `(char-fold-to-regexp subs nil length)`）。落とすと `naive` が `naïve` に当たらず（`iv`→ⅳ の枝で `v` が消える）、`fi` が `f` だけに当たる。
+11. **`M-s i`（`isearch-toggle-invisible`）の 1 回目のエコーは `[match only visible text]`（台本 `28-isearch-more`・`36-isearch-final`）**: `isearch-invisible` の初期値は `search-invisible`（既定 `open`＝真）なので、1 回目で偽になる（2 回目が `[match also invisible text]`）。初期値が偽の実装は逆になる。
+12. **`isearch-yank-pop-only` が選ぶのは、前置引数の生の形が `C-u` 1 回だけのとき（`(equal arg '(4))`。台本 `36-isearch-final` の末尾）**: `C-u 4 M-y`（数字つき）・`count` 4 の `call` は選ばず `isearch-yank-kill` と同じ。数 4 を見て判定する実装は直す（生の形を保持する）。
+13. **`nem.insert` は外で書き換わったファイルのバッファへ問わない（js-api §3.1・files-state §3.3）**: 問いを出して JS が先へ進み、後の `y` で遅れて挿入される経路を作らない。エコー `<ファイル名> changed on disk; edit not confirmed` を出して何も入れない（例外にしない。`nem.call("insert", …)` は例外）。
+14. **仕様の文の直し**: `js-api` §3.2 `defineCommand` の `doc`（省く・`null`・`undefined` なら既定の説明、文字列でない値は §3.0 の `TypeError`）・README の用語（「拡張」を package に）。台本 `38-query-replace-independent`（`answers` の y・e・r・w と `query-replace-continue`・`d`・キーボードマクロの記録と再生の一致。前の段の状態に左右されない）を足した。
+
 ## 3. 登録簿 `generated/`
 
 新しい 6 コマンド（`toggle-input-method`・`isearch-toggle-input-method`・`isearch-toggle-specified-input-method`・`isearch-yank-from-kill-ring`・`isearch-yank-pop`・`query-replace-continue`）と、変わった 6 コマンド（`query-replace`・`query-replace-regexp`・`isearch-query-replace`・`isearch-query-replace-regexp`・`isearch-yank-pop-only`・`load-file` の doc）、割り当て 3 件（`C-\`）を `registry.json`・`commands.md`・`keys.md` に足した。Mac の生成の道具で作り直すと、実装との差が出る所がそこ。
