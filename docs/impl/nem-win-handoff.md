@@ -26,3 +26,14 @@
 ## 3. 登録簿 `generated/`
 
 新しい 6 コマンド（`toggle-input-method`・`isearch-toggle-input-method`・`isearch-toggle-specified-input-method`・`isearch-yank-from-kill-ring`・`isearch-yank-pop`・`query-replace-continue`）と、変わった 6 コマンド（`query-replace`・`query-replace-regexp`・`isearch-query-replace`・`isearch-query-replace-regexp`・`isearch-yank-pop-only`・`load-file` の doc）、割り当て 3 件（`C-\`）を `registry.json`・`commands.md`・`keys.md` に足した。Mac の生成の道具で作り直すと、実装との差が出る所がそこ。
+
+## 4. 台本の `check` と「確かめた」の数え方（conformance.md §2。2026-12-03・nem.win #103）
+
+台本に `check` が入った。**nem.mac の実行器が `check` を実行しないと、台本の効果の比べが抜け落ちる**（鍵を無視すれば通るが、確かめにならない）。
+
+| 直すこと | 内容 |
+|---|---|
+| 実行器の `check` | 段（`keys`・`type`・`event`・`sleep`・`call`）の本体の後に、`check` の項目（`call`・`readFile`・`remote`）を同じ規則（`expect`・`error`・`returnType` の検査）で流す。外れれば `FAIL <台本> #<段>: check[<k>]: …`。項目に `expect` も `error` も無ければ FAIL。`check` の項目に `keys`・`type`・`event`・`sleep` を書くのも FAIL |
+| `keys`・`type`・`event`・`sleep` に `expect`、`type`・`event`・`sleep` に `error` | FAIL にする（今は黙って無視している実行器があれば、確かめた気になるので）。`keys` の `error` は、キー列が読めない誤りの期待（keys.md §1.1）で、合格したとき確かめた段として数える |
+| コマンドの集計 | 「本体に入ったコマンドの名前」に、**確かめたか**の旗を付けて書き出す。数えるのは `setup` の外の段だけ。確かめた = その段が自分で `expect`・`error`・`check` を持ち、段が合格し、台本全体が合格した。戻り値が `null` だけのコマンドへの `"expect": null` は何も比べないので確かめに数えない。CI は「登録簿の実装済みの全コマンドが確かめた」を機械で確かめる（nem.win は `scripts/script-coverage.ps1`・`tests/script-coverage/run.ps1`） |
+| 台本の書き換え | 直前の段に付ける形に直した（観測の段を、直前の確かめを持たない段の `check` へまとめた。意味は同じ）。`--record` を使うなら、`check` の項目の `expect` も記録の対象にする |
