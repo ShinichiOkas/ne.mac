@@ -377,9 +377,11 @@
   }});
   nem.bindKey("-", "negative-argument", {keymap: "universal-argument", when: "prefix-not-integer"});
 
-  // kmacro-repeat（C-x e の直後だけ。ad1-commands §5.1。Emacs の kmacro-call-macro の set-transient-map）。ほかのキーは普通に処理する
+  // kmacro-repeat（C-x e の直後だけ。ad1-commands §5.1。Emacs の kmacro-call-macro の set-transient-map）。ほかのキーは普通に処理する。
+  // `<repeat-key>` は仮のキー名（ad1-commands §5.2）: この状態に入ったコマンドを呼んだキー列の最後のキー（C-x e なら e）に当たる
+  // （Emacs の repeat-key = last-input-event）。キー名をコアに書かない。入ったキーが無ければどのキーにも当たらない
   nem.defineKeymap("kmacro-repeat", {keys: {
-    "e": "call-last-kbd-macro"
+    "<repeat-key>": "call-last-kbd-macro"
   }});
 
   // minibuffer-completion（空白で補完する問い＝コマンド名・設定項目の名前のミニバッファ。ad1-commands §5.1。Emacs の minibuffer-local-completion-map）。
