@@ -409,7 +409,7 @@ M-x name-last-kbd-macro で名前を付けるとコマンドになる。
 
 **保存する状態**: 履歴 `replace`・`replace-regexp`。
 
-**応答の残り**（段 7。ad1-commands §7.4）: `e`・`E`（置換する文字列の編集）・`C-r`（再帰編集。`C-M-c` で戻り `C-]` でやめる）・`C-w`（消して再帰編集）・`C-l`（再描画）・`u`・`U`（置換の取り消し）・`d`（diff）・`C-v`・`M-v`・`<next>`・`<prior>`・`C-M-v` ほか（スクロール）。`answers` の語彙は `y n , . ! ^ q` に `u`・`U` を足す（ほかは積まない）。
+**応答の残り**（段 7。ad1-commands §7.4）: `e`・`E`（置換する文字列の編集）・`C-r`（再帰編集。`C-M-c` で戻り `C-]` でやめる）・`C-w`（消して再帰編集）・`C-l`（再描画）・`u`・`U`（置換の取り消し）・`d`（diff）・`C-v`・`M-v`・`<next>`・`<prior>`・`C-M-v` ほか（スクロール）。`answers` の語彙は `y n , . ! ^ q` に `u`・`U`・`e`（置換する文字列の編集。引数 `edits` が文字列を持つ）・`r`・`w`（再帰編集。止まった続きは `query-replace-continue {answers, edits?}`）を足す（再描画・スクロール・`d` は結果を変えないので積まない）。引数 `delimited`・`backward`（`C-u M-%`・`M-- M-%`）。ad1-commands §7.4。
 
 **既知の保留**: 大小の置き換え（Emacs の case-replace）は無い。
 
@@ -464,7 +464,7 @@ M-x name-last-kbd-macro で名前を付けるとコマンドになる。
 
 **段 7 の追加**（ad1-commands §6.7）: 上の表の `ESC ESC ESC` 以降の行。決定の細部（切り替えの照合・履歴・結果の記録・occur と強調の新設）は ad1-commands §6.7。
 
-**既知の保留**: 入力法・文字名・補完・貼り付けのキー（`C-\`・`C-x 8 RET`・`M-TAB`・マウス 2）・`C-u M-y`（キルリングの選択）・`C-u M-%`（単語区切り・後ろ向きの置換）。
+**対象外**: 文字名・補完・貼り付けのキー（`C-x \`・`C-x 8 RET`・`M-TAB`・マウス 2）。`C-\`・`C-^`（入力法）・`C-u M-y`（キルリングの選択）・`C-u M-%`（語の境目・後ろ向きの置換）は ad1-commands §6.7 で実装を決めた。
 
 
 ---
@@ -727,7 +727,7 @@ C-x は Ctrl を押しながら x、M-x は Meta を押しながら x（Meta に
 - `customize` — 設定画面（OS 標準の設定のキーも）。RET 変える・C-c C-c 保存
 - `set-option` — 設定項目を一つ変える（C-u でこのバッファだけ）
 - `describe-mode` — 今のモードの説明
-- `eval-expression` — JavaScript を評価する（拡張は状態の置き場の init.js）
+- `eval-expression` — JavaScript を評価する（user package は状態の置き場の init.js）
 
 **■ AI（nem 独自）**
 - `llm` — 領域を LLM に渡して応答で置き換える

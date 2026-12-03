@@ -104,7 +104,7 @@
         ["customize", "設定画面（⌘, も）。RET 変える・C-c C-c 保存"],
         ["set-option", "設定項目を一つ変える（C-u でこのバッファだけ）"],
         ["describe-mode", "今のモードの説明"],
-        ["eval-expression", "JavaScript を評価する（拡張は ~/.nem/init.js）"],
+        ["eval-expression", "JavaScript を評価する（user package は ~/.nem/init.js）"],
       ]},
       {title: "AI（nem 独自）", items: [
         ["llm", "領域を LLM に渡して応答で置き換える"],

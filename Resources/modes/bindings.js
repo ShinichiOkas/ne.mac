@@ -13,7 +13,7 @@
 (function () {
   if (typeof nem.defineKeymap !== "function") return;
 
-  // global（162 件。マウスの事象 18 件を含む。ad1-commands §8.1）
+  // global（163 件。マウスの事象 18 件を含む。ad1-commands §8.1）
   nem.defineKeymap("global", {keys: {
     "<deletechar>": "delete-char",
     "<double-down-mouse-1>": "mouse-drag-region",
@@ -63,6 +63,7 @@
     "C-M-r": "isearch-backward-regexp",
     "C-M-s": "isearch-forward-regexp",
     "C-SPC": "set-mark-command",
+    "C-\\": "toggle-input-method",
     "C-_": "undo",
     "C-a": "move-beginning-of-line",
     "C-b": "backward-char",
@@ -213,7 +214,7 @@
     "S-<insert>": "terminal-paste"
   }});
 
-  // isearch（63 件。検索中だけ効くキー状態のキーマップ。ad1-commands §6.2。Emacs の isearch-mode-map）
+  // isearch（65 件。検索中だけ効くキー状態のキーマップ。ad1-commands §6.2。Emacs の isearch-mode-map）
   // 文字キー・SPC は割り当てに並べず、状態の文字のコマンド isearch-printing-char へ暗黙に引く（§5.1）。割り当ての無いキーは検索を終えて
   // 普通に処理する（前置引数のキーだけは検索を終えない）。
   nem.defineKeymap("isearch", {keys: {
@@ -249,6 +250,8 @@
     "C-i": "isearch-printing-char",
     "C-j": "isearch-printing-char",
     "C-m": "isearch-exit",
+    "C-\\": "isearch-toggle-input-method",
+    "C-^": "isearch-toggle-specified-input-method",
     "C-q": "isearch-quote-char",
     "C-r": "isearch-repeat-backward",
     "C-s": "isearch-repeat-forward",

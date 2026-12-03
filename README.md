@@ -3,7 +3,7 @@
 Mac 専用に、ゼロから設計した軽量で速い Emacs 系エディタ。
 
 - **Swift + AppKit**。描画は CoreText で自前に行う。IME（日本語入力）は `NSTextInputClient` で受ける
-- **拡張言語は JavaScript**（OS 標準の JavaScriptCore）。`~/.nem/init.js` を起動時に読む
+- **言語は JavaScript**（OS 標準の JavaScriptCore）。`~/.nem/init.js` を起動時に読む
 - Emacs の作法（バッファ・窓・ポイント・マーク・kill ring・ミニバッファ・キーマップ）を保つ。Elisp との互換は狙わない
 
 ## 使い方
@@ -84,7 +84,7 @@ Option キーが Meta。⌘ のメニュー（⌘S・⌘O・⌘Z・⌘C/⌘V な
 - `M-x llm-set-api-key` でキーチェーンに保存（入力は伏せ字）。Finder から起動したアプリはシェルの環境変数を引き継がないので、キーチェーンを推奨
 - ⚠ openai・gemini・grok の既定モデル名は実キーで確かめていない。`M-x llm-list-models` で確かめて `M-x llm-set-model` で選ぶ
 
-## 拡張（JavaScript）
+## user package（JavaScript）
 
 ```js
 // ~/.nem/init.js
