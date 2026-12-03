@@ -179,6 +179,6 @@
 共通仕様 features §9・§12・commands §9.3 を Emacs の一次資料（`search.c` の `search_buffer_re`・`isearch.el` の `isearch-repeat`・`isearch-search`）に揃えた。台本は `36-search-regex-backward`。Sources/NemCore/RegexSearch.swift・ISearch.swift・Macros の記録が追うこと:
 
 1. **後ろ向きの正規表現（`re-search-backward`・`C-M-r`）**: 一致の終わりがポイント以下のうち、頭が最も後ろのものを採る（頭から重ならない一致を並べて頭がポイントより前の最後を採る方式をやめる）。実装の筋: 領域の終わりをポイントにして（一致がポイントを越えない）、先読み・`\b`・`$` は領域の外も見る設定（NSRegularExpression なら領域は `range` の終わり、`.withTransparentBounds`、`.withoutAnchoringBounds`）で、頭をポイントから 1 字ずつ戻して一致を試す（または前から全部の一致を重ねて数え、最後を採る）。頭がポイント（空の一致）でもよい。count 回は、各回とも前の一致の頭をポイントにして同じ規則で探す。
-2. **`re-search-forward` の空の一致**: 探し始めの位置の空の一致を飛ばさず採る（ポイントは動く＝動かない。`count` 回とも同じ位置のことがある）。`re-search-backward` も同じ（ポイントの 1 つ前の空の一致へ移る、をやめる）。
+2. **`re-search-forward` の空の一致**: 探し始めの位置の空の一致を飛ばさず採る（ポイントは動かない。`count` 回とも同じ位置のことがある）。`re-search-backward` も同じ（ポイントの 1 つ前の空の一致へ移る、をやめる）。
 3. **isearch の続けての検索**: 空の一致のときだけ向きへ 1 文字進める。後ろ向きは 1 文字**戻る**（以前の「正規表現の後ろ向きは from のまま」をやめる。後ろ向きの本体の規則が変わるため）。始めた直後の最初の検索は進めない。`isearch-beginning-of-buffer`・`isearch-end-of-buffer` の count 回も、前の一致が空のときだけ 1 文字進める（その一致の位置が探し始めの位置に等しくても、前の一致が空でなければ進めない）。
 4. **マクロの記録（commands §9.3.1 の 3.）**: 始めた位置から探して着くまでの回数を数えるとき、空の一致で進まない（同じ位置に留まる）呼び出しは「着かない」とする。着かないとき、isearch がしたとおりに並べる: 探す呼び出し（空でない一致が続く分は `count` にまとめる）の間に、空の一致の次の探し始めの前で `forward-char`（後ろ向きは `backward-char`）の呼び出しを挟む。`C-M-s ^ RET`（行頭）は `re-search-forward {regexp:"^"}` 1 つで、再生してもポイントは動かない。
