@@ -49,7 +49,19 @@ public struct FileCoding: Equatable {
         guard var s = text else {
             throw EditorError("文字コードが読めません（\(order.map(\.rawValue).joined(separator: "・")) のどれでもない）")
         }
-        if enc(s).contains("\r\n") {
+        // 改行の判定（files-state §3.2・S-39・Emacs の detect_eol）:
+        // 最初の 3 つの改行（CR LF か LF）がそろって CR LF なら crlf、そうでなければ lf（CR はそのまま文字として残る）
+        var seenCRLF = 0
+        var seenLF = 0
+        var prevCR = false
+        for u in s.unicodeScalars {
+            if u == "\n" {
+                if prevCR { seenCRLF += 1 } else { seenLF += 1 }
+                if seenCRLF + seenLF >= 3 { break }
+            }
+            prevCR = (u == "\r")
+        }
+        if seenCRLF > 0 && seenLF == 0 {
             c.lineEnding = .crlf
             s = s.replacingOccurrences(of: "\r\n", with: "\n")
         }
@@ -60,7 +72,7 @@ public struct FileCoding: Equatable {
     /// コマンドの出力を読む（shell-command・compile・grep で同じ読み方。2026-11-29 に揃えた）:
     /// UTF-8 → CP932 の順に試し、どちらでもなければ UTF-8 として読めない所を置き換える。CRLF は LF に
     public static func decodeOutput(_ data: Data) -> String {
-        if let s = try? decode(data).0 { return s }
+        if let s = try? decode(data).0 { return s.replacingOccurrences(of: "\r\n", with: "\n") }
         return String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\r\n", with: "\n")
     }
 
@@ -154,9 +166,16 @@ extension Editor {
         define("revert-buffer", doc: "ファイルの内容で読み直す（編集は捨てる。Dired では一覧を読み直す・g）") { e, _ in
             // 一覧のバッファ（Dired・*compilation*・*Customize*）は自分の読み直し方で
             if let h = e.currentBuffer.revertHandler { try h(e); return .null }
-            guard e.currentBuffer.fileURL != nil else { throw EditorError("このバッファは読み直せません") }
-            // Emacs と同じ: C-x RET r で文字コードを指定して読んだバッファはその文字コードで、ほかは判定し直す（2026-11-29 に直した）
-            try e.revert(e.currentBuffer, as: e.currentBuffer.readCodingExplicit); return .null
+            if e.currentBuffer.fileURL != nil {
+                // Emacs と同じ: C-x RET r で文字コードを指定して読んだバッファはその文字コードで、ほかは判定し直す（2026-11-29 に直した）
+                try e.revert(e.currentBuffer, as: e.currentBuffer.readCodingExplicit); return .null
+            }
+            // モードの revert（子→親の順で最初のもの。packages.md §6.2・S-91）
+            if let rev = e.modeChain(e.currentBuffer.majorMode).reversed().lazy.compactMap(\.revert).first {
+                try rev(e, e.currentBuffer)
+                return .null
+            }
+            throw EditorError("このバッファは読み直せません")
         }
         define("describe-coding-system", doc: "いまのバッファの文字コード・改行を返す", returns: "{coding, eol, bom, name}",
                recordable: false) { e, _ in
@@ -165,8 +184,6 @@ extension Editor {
             return .object(["coding": .string(c.encoding.rawValue), "eol": .string(c.lineEnding.rawValue),
                             "bom": .bool(c.bom), "name": .string(c.name)])
         }
-        globalMap.bind("C-x RET f", "set-buffer-file-coding-system")
-        globalMap.bind("C-x RET r", "revert-buffer-with-coding-system")
     }
 
     /// ファイルから読み直す（ポイントの位置はできるだけ保つ）
@@ -177,6 +194,8 @@ extension Editor {
         b.setText(text)
         b.coding = b.writeCodingExplicit ?? c   // 保存の側の明示（set-buffer-file-coding-system）は判定した値で消さない
         b.modified = false
+        b.visitedModTime = Editor.fileModTime(url)
+        b.confirmedDiskModTime = nil
         if b === currentBuffer { point = min(p, b.count) }
         message("Reverted \(url.lastPathComponent) (\(c.name))")
     }

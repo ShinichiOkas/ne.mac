@@ -172,16 +172,27 @@ extension Editor {
         let errs = compilationErrors(in: b).count
         compilations[run.bufferName] = nil
         if run.label == "Grep" {
-            // grep は 1 件も無いと終了コード 1
-            let how = killed ? "interrupted" : errs > 0 ? "finished with \(errs) match\(errs == 1 ? "" : "es") found" : status <= 1 ? "finished with no matches found" : "exited abnormally with code \(status)"
-            b.withInhibitReadOnly { b.insert("\nGrep \(how) at \(df.string(from: Date()))\n", at: b.count) }
+            // grep は 1 件も無いと終了コード 1（ただし先頭のコマンドが無ければ失敗扱い・external-tools.md §3）
+            let missingHint = (!killed && status != 0 && errs == 0) ? Editor.missingCommandHint(for: run.command, in: b.defaultDirectory) : nil
+            let isFailure = !killed && (status > 1 || (status != 0 && missingHint != nil))
+            let how = killed ? "interrupted" : errs > 0 ? "finished with \(errs) match\(errs == 1 ? "" : "es") found" : !isFailure ? "finished with no matches found" : "exited abnormally with code \(status)"
+            b.withInhibitReadOnly {
+                b.insert("\nGrep \(how) at \(df.string(from: Date()))\n", at: b.count)
+                if let hint = missingHint { b.insert(hint + "\n", at: b.count) }
+            }
             b.modified = false
-            message(errs > 0 ? "Grep: \(errs) 件（C-x ` で次へ）" : "Grep: 見つかりません")
+            let baseMsg = errs > 0 ? "Grep: \(errs) 件（C-x ` で次へ）" : "Grep: 見つかりません"
+            message(missingHint.map { "\(baseMsg)\n\($0)" } ?? baseMsg)
             redisplayHandler?(); return
         }
-        b.withInhibitReadOnly { b.insert("\nCompilation \(how) at \(df.string(from: Date())), duration \(secs) s\n", at: b.count) }
+        let compHint = (!killed && status != 0) ? Editor.missingCommandHint(for: run.command, in: b.defaultDirectory) : nil
+        b.withInhibitReadOnly {
+            b.insert("\nCompilation \(how) at \(df.string(from: Date())), duration \(secs) s\n", at: b.count)
+            if let hint = compHint { b.insert(hint + "\n", at: b.count) }
+        }
         b.modified = false
-        message("Compilation \(killed ? "interrupted" : status == 0 ? "finished" : "exited abnormally")\(errs > 0 ? "（エラー・警告 \(errs) 件。C-x ` で次へ）" : "")")
+        let baseComp = "Compilation \(killed ? "interrupted" : status == 0 ? "finished" : "exited abnormally")\(errs > 0 ? "（エラー・警告 \(errs) 件。C-x ` で次へ）" : "")"
+        message(compHint.map { "\(baseComp)\n\($0)" } ?? baseComp)
         redisplayHandler?()
     }
 
@@ -251,10 +262,6 @@ extension Editor {
         // 色付けの規則は同梱の project-types.js が nem.setModeSyntax で宣言する（AD-5）
         var syn = SyntaxRules(); syn.numbers = false
         mode.syntax = syn
-        for (k, c) in [("RET", "compile-goto-error"), ("C-c C-c", "compile-goto-error"),
-                       ("C-c C-k", "kill-compilation"), ("n", "compilation-next-error"), ("p", "compilation-previous-error")] {
-            mode.keymap.bind(k, c)
-        }
         try? defineMajorMode(mode)
 
         define("compile", doc: "プロジェクトのビルドのコマンドを裏で走らせ、出力を *compilation* に出す（既定はプロジェクトの種類から決める）",
@@ -274,6 +281,9 @@ extension Editor {
             return .object(["command": .string(cmd), "directory": .string(dir)])
         }
         define("recompile", doc: "最後のコンパイルをもう一度（*compilation* で g）") { e, _ in
+            if e.currentBuffer.name == Editor.grepBufferName, let rev = e.currentBuffer.revertHandler {
+                try rev(e); return .null
+            }
             guard let b = e.buffer(named: Editor.compilationBufferName), let cmd = e.compileCommands[b.defaultDirectory] else {
                 throw EditorError("まだ M-x compile を走らせていません")
             }
@@ -318,10 +328,6 @@ extension Editor {
             guard let p = e.findProject(from: e.workingBuffer.defaultDirectory) else { return .null }
             return .object(["root": .string(p.root), "type": .string(p.type.name),
                             "command": ((try? p.type.command(p.root)) ?? nil).map { .string($0) } ?? .null])
-        }
-        for (k, c) in [("C-x `", "next-error"), ("M-g n", "next-error"), ("M-g M-n", "next-error"),
-                       ("M-g p", "previous-error"), ("M-g M-p", "previous-error")] {
-            globalMap.bind(k, c)
         }
     }
 }

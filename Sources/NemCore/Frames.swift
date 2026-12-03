@@ -2,14 +2,12 @@ import Foundation
 
 /// フレーム（Emacs の frame = macOS の窓 1 つ）。窓の並びと選んでいる窓をフレームごとに持つ（C-x 5）
 public final class Frame {
-    private static var nextID = 1
     public let id: Int
     public internal(set) var layout: Layout
     public internal(set) var selectedWindow: Window
 
-    init(window: Window) {
-        id = Frame.nextID
-        Frame.nextID += 1
+    init(id: Int, window: Window) {
+        self.id = id
         layout = .leaf(window)
         selectedWindow = window
     }
@@ -37,7 +35,7 @@ extension Editor {
         let w = Window(buffer: buf)
         w.goto(buf === currentBuffer ? point : buf.point.position)
         if minibufferActive { exitMinibuffer(abort: true) }
-        let f = Frame(window: w)
+        let f = Frame(id: allocateFrameID(), window: w)
         frames.append(f)
         currentFrame = f
         frameCreated?(f)
@@ -58,8 +56,18 @@ extension Editor {
         define("make-frame", doc: "新しいフレーム（OS の窓）を作り、いまのバッファを出す（C-x 5 2）", returns: "フレームの数") { e, _ in
             e.makeFrame(); return .int(e.frames.count)
         }
-        define("delete-frame", doc: "いまのフレームを閉じる（C-x 5 0）") { e, _ in
-            try e.deleteFrame(e.currentFrame); return .null
+        define("delete-frame",
+               doc: "フレームを閉じる（C-x 5 0）。frame を省くといまのフレーム。最後の 1 つは閉じられない（窓の閉じるボタンは最後の 1 つなら save-buffers-kill-terminal を呼ぶ）",
+               params: [Param("frame", .int, "閉じるフレームの番号（frame-list の id。省略でいまのフレーム）", default: .null)]) { e, a in
+            if let fid = a["frame"]?.intValue {
+                guard let target = e.frames.first(where: { $0.id == fid }) else {
+                    throw EditorError("No such frame: \(fid)")
+                }
+                try e.deleteFrame(target)
+            } else {
+                try e.deleteFrame(e.currentFrame)
+            }
+            return .null
         }
         define("delete-other-frames", doc: "いまのフレームだけを残す（C-x 5 1）") { e, _ in
             for f in e.frames where f !== e.currentFrame { try e.deleteFrame(f) }
@@ -109,11 +117,6 @@ extension Editor {
                 .object(["id": .int(f.id), "buffer": .string(f.selectedWindow === e.minibufferWindow ? (e.minibufferReturnWindow?.buffer.name ?? "") : f.selectedWindow.buffer.name),
                          "windows": .int(f.layout.windows.count), "selected": .bool(f === e.currentFrame)])
             })
-        }
-        for (k, c) in [("C-x 5 2", "make-frame"), ("C-x 5 0", "delete-frame"), ("C-x 5 1", "delete-other-frames"),
-                       ("C-x 5 o", "other-frame"), ("C-x 5 f", "find-file-other-frame"), ("C-x 5 C-f", "find-file-other-frame"),
-                       ("C-x 5 b", "switch-to-buffer-other-frame"), ("C-x 5 d", "dired-other-frame")] {
-            globalMap.bind(k, c)
         }
     }
 }

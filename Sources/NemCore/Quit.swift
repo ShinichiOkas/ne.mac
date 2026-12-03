@@ -11,6 +11,7 @@ extension Editor {
     public func endKeyInteractions() {
         if isearch != nil { isearchExit() }
         if queryReplace != nil { qrFinish() }
+        keyStates.removeAll()
         charReader = nil
         keyDescriber = nil
         macroRepeatArmed = false

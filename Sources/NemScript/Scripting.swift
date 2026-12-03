@@ -35,6 +35,8 @@ public final class Scripting {
     unowned let editor: Editor
     private var lastException: JSValue?
     private var timers: [Int: DispatchWorkItem] = [:]
+    private var currentKeySource: String? = nil
+    private var loadingBuiltin = false
 
     /// 予約しているタイマーをすべて止める
     public func clearAllTimers() {
@@ -89,6 +91,9 @@ public final class Scripting {
     @discardableResult
     public func load(_ url: URL) -> Bool {
         guard let src = try? String(contentsOf: url, encoding: .utf8) else { return false }
+        let prevSource = currentKeySource
+        currentKeySource = url.lastPathComponent
+        defer { currentKeySource = prevSource }
         lastException = nil
         context.evaluateScript(src, withSourceURL: url)
         if let exc = lastException {
@@ -101,7 +106,7 @@ public final class Scripting {
     /// 読み込みで出た誤り（ファイル名: 文言）
     public private(set) var loadErrors: [String] = []
 
-    /// 起動時の読み込み（files-state.md §1.3・js-api.md §5）: built-in package（同梱の modes を名前の順）→ user package
+    /// 起動時の読み込み（files-state.md §1.3・js-api.md §5）: built-in package（bindings.js → faces.js → 残りを名前の順）→ user package
     /// （userScripts の直下の *.js を名前の順。package-load-list で選ぶ。quick〈-q〉なら読まずに disabled で記録）→ init.js。
     /// 誤り（init.js の分も）・読まなかったパッケージ・宣言の時点で捨てた設定の値を、最後に 1 つの文言にまとめてエコーに出す
     /// （エコーは 1 つしか出せないので、別々に出すと前の文言が消える）
@@ -110,7 +115,17 @@ public final class Scripting {
         if let modes {
             if Packages.listScripts(modes, skipTemporary: false).isEmpty { loadErrors.append("同梱の JS がありません: \(modes.path)") }
             loadDirectory(modes)
+            // bindings.js・faces.js が読めなければ起動の誤り（ad1-commands §5.5・S-92）
+            for req in ["bindings", "faces"] {
+                let entry = editor.packages.first { $0.origin == "built-in" && $0.name == req }
+                if entry == nil {
+                    loadErrors.append("\(req).js がありません")
+                } else if entry?.status != "loaded" && !loadErrors.contains(where: { $0.hasPrefix("\(req).js:") }) {
+                    loadErrors.append("\(req).js を読み込めませんでした")
+                }
+            }
         }
+        if !editor.facesLoaded { editor.applyPendingCustomFaces() }
         if let userScripts {
             var loadList = ["all"]
             if case .list(let l) = editor.option("package-load-list") { loadList = l.compactMap(\.stringValue) }
@@ -138,6 +153,20 @@ public final class Scripting {
         if src.hasPrefix("\u{FEFF}") { src.removeFirst() }
         let h = Packages.parseHeader(src)
         Packages.fill(&e, h)
+        let prevSource = currentKeySource
+        let prevBuiltin = loadingBuiltin
+        currentKeySource = "\(origin): \(url.lastPathComponent)"
+        loadingBuiltin = (origin == "built-in")
+        let isFaces = (origin == "built-in" && e.name == "faces")
+        if isFaces { editor.definingBuiltinFaces = true }
+        defer {
+            currentKeySource = prevSource
+            loadingBuiltin = prevBuiltin
+            if isFaces {
+                editor.definingBuiltinFaces = false
+                editor.applyPendingCustomFaces()
+            }
+        }
         if h.requiresBroken {
             e.status = "skipped"; e.reason = "Package-Requires の形が読めない: " + Packages.excerpt(h.requiresRaw)
         } else if case let why = Packages.unmetReason(h.needs), !why.isEmpty {
@@ -173,12 +202,20 @@ public final class Scripting {
         return parts.isEmpty ? nil : parts.joined(separator: "／")
     }
 
-    /// 同梱の JS（built-in package）のディレクトリの *.js を名前の順（バイトの順）に読み、記録に足す。読んだ数を返す
+    /// 同梱の JS（built-in package）のディレクトリの *.js を bindings.js → faces.js → 残りの名前の順（バイトの順）に読み、記録に足す。読んだ数を返す
     @discardableResult
     public func loadDirectory(_ dir: URL) -> Int {
-        let files = Packages.listScripts(dir, skipTemporary: false)
-        for f in files { loadPackage(f, origin: "built-in") }
-        return files.count
+        let raw = Packages.listScripts(dir, skipTemporary: false)
+        var ordered: [URL] = []
+        for first in ["bindings.js", "faces.js"] {
+            if let u = raw.first(where: { $0.lastPathComponent == first }) { ordered.append(u) }
+        }
+        for u in raw where u.lastPathComponent != "bindings.js" && u.lastPathComponent != "faces.js" {
+            ordered.append(u)
+        }
+        for f in ordered { loadPackage(f, origin: "built-in") }
+        if !editor.facesLoaded { editor.applyPendingCustomFaces() }
+        return ordered.count
     }
 
     /// 同梱のモードの場所（nem.app の Contents/Resources/modes。無ければソースの Resources/modes）
@@ -241,13 +278,14 @@ public final class Scripting {
         func fn(_ name: String, _ block: Any) {
             nem.setObject(block, forKeyedSubscript: name as NSString)
         }
-        fn("message", { (s: String) in e.message(s) } as @convention(block) (String) -> Void)
-        fn("insert", { (s: String) in e.insertText(s) } as @convention(block) (String) -> Void)
+        let ctx = context
+        func throwJS(_ m: String) { ctx.exception = JSValue(newErrorFromMessage: m, in: ctx) }
+        fn("message", { (s: String) in _ = try? e.call("message", ["text": .string(s)]) } as @convention(block) (String) -> Void)
+        fn("insert", { (s: String) in e.insertTextFromJS(s) } as @convention(block) (String) -> Void)
         fn("point", { e.point } as @convention(block) () -> Int)
-        fn("gotoChar", { (n: Int) in e.point = n } as @convention(block) (Int) -> Void)
+        fn("gotoChar", { (n: Int) in _ = try? e.call("goto-char", ["position": .int(n)]) } as @convention(block) (Int) -> Void)
         fn("bufferString", { e.currentBuffer.string } as @convention(block) () -> String)
         fn("bufferName", { e.currentBuffer.name } as @convention(block) () -> String)
-        let ctx = context
         fn("call", { (n: String, a: JSValue) -> JSValue in
             var args: [String: Value] = [:]
             if !a.isUndefined && !a.isNull {
@@ -274,13 +312,54 @@ public final class Scripting {
         fn("commands", { JSValue(object: e.commandSchemas().any, in: ctx) } as @convention(block) () -> JSValue)
         fn("runCommand", { (n: String) in e.run(n) } as @convention(block) (String) -> Void)
         fn("keys", { (k: String) in e.feedKeys(k) } as @convention(block) (String) -> Void)
-        fn("bindKey", { (k: String, c: String) in e.globalMap.bind(k, c) } as @convention(block) (String, String) -> Void)
+        fn("bindKey", { [unowned self] (k: String, c: String, opts: JSValue) in
+            var km: String? = nil
+            var when: String? = nil
+            if !opts.isUndefined && !opts.isNull {
+                let o = opts.toDictionary() ?? [:]
+                if let v = o["keymap"], !(v is NSNull) {
+                    guard let s = v as? String else { throwJS("bindKey: keymap は文字列です"); return }
+                    km = s
+                }
+                if let v = o["when"], !(v is NSNull) {
+                    guard let s = v as? String else { throwJS("bindKey: when は文字列です"); return }
+                    when = s
+                }
+            }
+            do { try e.bindKey(sequence: k, command: c, keymap: km, when: when, source: self.currentKeySource) }
+            catch let err as EditorError { throwJS(err.message) } catch {}
+        } as @convention(block) (String, String, JSValue) -> Void)
+        fn("defineKeymap", { [unowned self] (name: String, spec: JSValue) in
+            let o = spec.toDictionary() ?? [:]
+            var parent: String? = nil
+            if let pv = o["parent"], !(pv is NSNull) {
+                guard let ps = pv as? String else { throwJS("defineKeymap: parent は文字列です"); return }
+                parent = ps
+            }
+            var pairs: [(String, String?)] = []
+            if let kv = o["keys"], !(kv is NSNull) {
+                guard let d = kv as? [String: Any] else {
+                    throwJS("defineKeymap: \(name): keys はオブジェクト（キー → コマンド名）"); return
+                }
+                for k in d.keys.sorted() {
+                    if d[k] is NSNull {
+                        pairs.append((k, nil))
+                    } else if let c = d[k] as? String {
+                        pairs.append((k, c))
+                    } else {
+                        throwJS("defineKeymap: \(name): keys の値はコマンド名（文字列）: \(k)"); return
+                    }
+                }
+            }
+            do { try e.defineKeymap(name: name, parent: parent, keys: pairs, source: self.currentKeySource) }
+            catch let err as EditorError { throwJS(err.message) } catch {}
+        } as @convention(block) (String, JSValue) -> Void)
         fn("findFile", { (p: String) in
-            // 窓に出してからフックを走らせる（find-file と同じ順）
-            do { _ = try e.findFile(p, display: e.switchTo) } catch { e.message("\(error)") }
+            do { _ = try e.call("find-file", ["path": .string(p)]) }
+            catch let err as EditorError { e.message(err.message) }
+            catch { e.message("\(error)") }
         } as @convention(block) (String) -> Void)
         // 設定項目（AD-5 の界面 1）
-        func throwJS(_ m: String) { ctx.exception = JSValue(newErrorFromMessage: m, in: ctx) }
         fn("defineOption", { (spec: JSValue) in
             let o = spec.toDictionary() ?? [:]
             guard let name = o["name"] as? String else { throwJS("defineOption: name が要ります"); return }
@@ -316,13 +395,7 @@ public final class Scripting {
         fn("lineStart", { (n: Int) in e.workingBuffer.lineStart(n) } as @convention(block) (Int) -> Int)
         // 名前のバッファの中身を置き換える（無ければ作る。いまのバッファや窓は変えない。アニメーションの描き直しなど）
         fn("setBufferText", { (name: String, text: String) in
-            let b = e.buffer(named: name) ?? e.createBuffer(name)
-            let ro = b.readOnly
-            b.readOnly = false
-            b.delete(0..<b.count)
-            b.insert(text, at: 0)
-            b.readOnly = ro
-            b.modified = false
+            _ = try? e.call("set-buffer-text", ["name": .string(name), "text": .string(text)])
         } as @convention(block) (String, String) -> Void)
         fn("highlight", { (code: String, lang: String) in e.highlightHTML(code, language: lang) } as @convention(block) (String, String) -> String)
         // モードの keys: 値はコマンド名の文字列。不正な値はどの鍵かを言って例外にする（全体を黙って捨てない）
@@ -368,6 +441,11 @@ public final class Scripting {
                         throw EditorError("\(name): preview は文字列（HTML）を返す")
                     }
                     return r.toString()
+                }
+            }
+            if let rv = spec.objectForKeyedSubscript("revert"), rv.isObject, !rv.isUndefined, !rv.isNull {
+                m.revert = { [unowned self] _, b in
+                    _ = try self.callJS(rv, [b.name])
                 }
             }
             if let syn = o["syntax"] as? [String: Any] {
@@ -449,8 +527,10 @@ public final class Scripting {
             st.fg = fg.c ?? st.fg
             st.bg = bg.c ?? st.bg
             st.bold = o["bold"] as? Bool ?? false
+            st.dim = o["dim"] as? Bool ?? false
             st.italic = o["italic"] as? Bool ?? false
             st.underline = o["underline"] as? Bool ?? false
+            st.inverse = o["inverse"] as? Bool ?? false
             st.strike = o["strike"] as? Bool ?? false
             e.setFace(name, st)
         } as @convention(block) (String, JSValue) -> Void)
@@ -515,9 +595,29 @@ public final class Scripting {
             e.defineAIPreset(AIPreset(name: name, doc: o["doc"] as? String ?? "", tools: tools, system: system))
         } as @convention(block) (JSValue) -> Void)
         // JS のコマンド。誤り（async の失敗も）はコマンドの誤りとして返す（AI のツールやマクロから見えるように）
-        fn("defineCommand", { [unowned self] (name: String, f: JSValue, doc: JSValue) in
-            let d = doc.isString ? doc.toString() ?? "" : "JavaScript で定義"
-            e.define(name, doc: d, params: [Param("args", .object, "コマンドに渡す引数（JS の関数の第 1 引数）", default: .null)]) { [unowned self] _, a in
+        fn("defineCommand", { [unowned self] (name: String, f: JSValue, doc: JSValue, opts: JSValue) in
+            if self.editor.hasNamedMacro(name) {
+                self.editor.message("JS コマンド \(name) が保存マクロを置き換えました")
+            }
+            let d = (doc.isUndefined || doc.isNull) ? "JavaScript で定義" : (doc.toString() ?? "JavaScript で定義")
+            var rt: String? = nil
+            if !opts.isUndefined && !opts.isNull {
+                let o = opts.toDictionary() ?? [:]
+                if let rv = o["returnType"], !(rv is NSNull) {
+                    guard let rs = rv as? String, !rs.isEmpty else {
+                        throwJS("defineCommand: returnType は文字列です"); return
+                    }
+                    let allowed: Set<String> = ["integer", "string", "boolean", "array", "object", "any", "null"]
+                    let parts = rs.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                    guard parts.allSatisfy({ allowed.contains($0) }) else {
+                        throwJS("defineCommand: returnType が不正です: \(rs)"); return
+                    }
+                    rt = rs
+                }
+            }
+            let effectiveRT = rt ?? e.commands[name].map { e.returnType(of: $0) } ?? (self.loadingBuiltin ? "null" : "any")
+            e.define(name, doc: d, params: [Param("args", .object, "コマンドに渡す引数（JS の関数の第 1 引数）", default: .null)],
+                     returnType: effectiveRT) { [unowned self] _, a in
                 var arg: Any = [String: Any]()
                 if case .object(let o)? = a["args"] { arg = Value.object(o).any }
                 let r = try self.callJS(f, [arg])
@@ -529,7 +629,7 @@ public final class Scripting {
                 if let r, !r.isUndefined, !r.isNull, let v = Value(any: r.toObject()) { return v }
                 return .null
             }
-        } as @convention(block) (String, JSValue, JSValue) -> Void)
+        } as @convention(block) (String, JSValue, JSValue, JSValue) -> Void)
 
         // nem.generate・nem.cancelGenerate（js-api §3.11）。検査の 1〜5 は JS の値を見る包み（Scripting.generateJS）で済ませ、
         // 6 以降と送信は本体（editor.generateStart。NemAssist が与える）。request と応答は JSON の文字列で運ぶ（arguments の小数をそのまま通すため）。
@@ -560,12 +660,81 @@ public final class Scripting {
                                                     JSPropertyDescriptorWritableKey: false,
                                                     JSPropertyDescriptorEnumerableKey: true,
                                                     JSPropertyDescriptorConfigurableKey: false])
+        // 全 nem.* 関数の引数の型検査（js-api §3.0・S-90 項目 7: 型違いは TypeError）
+        context.evaluateScript(Scripting.typeCheckJS)?.call(withArguments: [nem])
         context.setObject(nem, forKeyedSubscript: "nem" as NSString)
         // 旧い名前（ne）の口も当面は同じものを指す（名前を変える前に書いた ~/.nem/*.js がそのまま動くように）
         context.setObject(nem, forKeyedSubscript: "ne" as NSString)
         // console.log はエコー領域へ（Node の癖で書かれても困らないように）
         context.evaluateScript("var console = {log: function(){ nem.message(Array.prototype.join.call(arguments, ' ')); }, error: function(){ nem.message(Array.prototype.join.call(arguments, ' ')); }};")
     }
+
+    /// 全 nem.* 関数の引数の型を検査する包み（js-api §3.0: 型違いは TypeError）
+    static let typeCheckJS = #"""
+    (function (nem) {
+      function show(v) {
+        if (v === undefined) return "undefined";
+        if (typeof v === "number" && !isFinite(v)) return String(v);
+        if (typeof v === "function") return "[Function]";
+        try { var s = JSON.stringify(v); return s === undefined ? String(v) : s; } catch (e) { return String(v); }
+      }
+      function fail(fn, arg, want, v) {
+        throw new TypeError("nem." + fn + ": 引数 " + arg + " は " + want + " です（" + show(v) + "）");
+      }
+      function isPlain(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
+      function check(fn, arg, want, v, opt) {
+        if (opt && (v === undefined || v === null)) return;
+        if (want === "string") { if (typeof v !== "string") fail(fn, arg, want, v); }
+        else if (want === "integer") { if (typeof v !== "number" || !Number.isInteger(v)) fail(fn, arg, want, v); }
+        else if (want === "boolean") { if (typeof v !== "boolean") fail(fn, arg, want, v); }
+        else if (want === "function") { if (typeof v !== "function") fail(fn, arg, want, v); }
+        else if (want === "object") { if (!isPlain(v)) fail(fn, arg, want, v); }
+      }
+      function wrap(name, sig) {
+        var orig = nem[name];
+        if (typeof orig !== "function") return;
+        nem[name] = function () {
+          for (var i = 0; i < sig.length; i++) {
+            var s = sig[i];
+            if (s[1] === "any") continue;
+            check(name, s[0], s[1], arguments[i], !!s[2]);
+          }
+          return orig.apply(nem, arguments);
+        };
+      }
+      wrap("message", [["text", "string"]]);
+      wrap("insert", [["text", "string"]]);
+      wrap("gotoChar", [["n", "integer"]]);
+      wrap("lineText", [["line", "integer"]]);
+      wrap("lineStart", [["line", "integer"]]);
+      wrap("charCount", [["text", "string"]]);
+      wrap("setBufferText", [["name", "string"], ["text", "string"]]);
+      wrap("findFile", [["path", "string"]]);
+      wrap("call", [["name", "string"]]);
+      wrap("runCommand", [["name", "string"]]);
+      wrap("keys", [["sequence", "string"]]);
+      wrap("bindKey", [["sequence", "string"], ["command", "string"], ["options", "object", true]]);
+      wrap("defineKeymap", [["name", "string"], ["spec", "object"]]);
+      wrap("defineCommand", [["name", "string"], ["fn", "function"], ["doc", "string", true], ["options", "object", true]]);
+      wrap("defineOption", [["spec", "object"]]);
+      wrap("setOption", [["name", "string"], ["value", "any"], ["local", "boolean", true]]);
+      wrap("getOption", [["name", "string"]]);
+      wrap("defineMajorMode", [["spec", "object"]]);
+      wrap("defineMinorMode", [["spec", "object"]]);
+      wrap("highlight", [["code", "string"], ["lang", "string"]]);
+      wrap("addHook", [["hookName", "string"], ["id", "string"], ["fn", "function"]]);
+      wrap("removeHook", [["hookName", "string"], ["id", "string"]]);
+      wrap("setModeSyntax", [["name", "string"], ["syntax", "object"]]);
+      wrap("setSurvivalCard", [["spec", "object"]]);
+      wrap("setFace", [["name", "string"], ["spec", "object"]]);
+      wrap("defineProjectType", [["spec", "object"]]);
+      wrap("fileExists", [["path", "string"]]);
+      wrap("readFile", [["path", "string"]]);
+      wrap("setTimeout", [["fn", "function"], ["ms", "integer"]]);
+      wrap("clearTimeout", [["id", "integer"]]);
+      wrap("defineAIPreset", [["spec", "object"]]);
+    })
+    """#
 
     /// nem.generate の包み（nem.win の js/worker.js の genPrepare と同じ検査・同じ文言）。(nem, native, nativeCancel) を受ける関数
     static let generateJS = #"""

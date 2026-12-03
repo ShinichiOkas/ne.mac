@@ -73,8 +73,11 @@ func coreFixTests() {
         e.feedKeys("M-%"); e.insertText("foo"); e.feedKeys("RET"); e.insertText("bar"); e.feedKeys("RET")
         e.feedKeys("y y")
         check(b.string == "bar bar\nx", "interactive query-replace replaced (\(b.string.debugDescription))")
+        // query-replace の undo 粒度は一致ごとに 1 つ（ad1-commands §11）
         e.feedKeys("C-/")
-        check(b.string == "foo foo\nx", "one undo reverts only the replacements (\(b.string.debugDescription))")
+        check(b.string == "bar foo\nx", "first undo reverts last replacement (\(b.string.debugDescription))")
+        e.feedKeys("C-/")
+        check(b.string == "foo foo\nx", "second undo reverts first replacement (\(b.string.debugDescription))")
         b.readOnly = true
         e.feedKeys("M-%")
         check(!e.minibufferActive && e.echo.hasPrefix("Buffer is read-only"), "M-% in a read-only buffer is refused before asking (\(e.echo))")

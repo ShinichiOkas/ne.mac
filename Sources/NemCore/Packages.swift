@@ -9,8 +9,8 @@ public enum Packages {
 
     /// 本体が持つ機能の版の表（順は表のとおり。nem.features()）
     public static let featureTable: [(String, String)] = [
-        ("buffer", "1.0"), ("command", "1.0"), ("option", "1.0"), ("mode", "1.0"),
-        ("hook", "1.0"), ("face", "1.0"), ("project", "1.0"), ("timer", "1.0"),
+        ("buffer", "1.0"), ("command", "1.1"), ("option", "1.0"), ("mode", "1.1"),
+        ("hook", "1.0"), ("face", "1.1"), ("project", "1.0"), ("timer", "1.0"),
         ("ai-preset", "1.0"), ("platform", "1.0"), ("generate", "1.0"), ("package", "1.0"),
     ]
 

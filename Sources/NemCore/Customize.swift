@@ -12,9 +12,21 @@ final class CustomizeState {
     /// 出す範囲（nil なら全部。グループ名・項目名で絞る）
     var group: String?
     var only: String?
+    /// *Customize External Tools* 画面か
+    var isExternalTools: Bool
+    var externalToolsDir: String?
+    /// *Customize* の 3 行目（外部ツールの状態への入口行。項目ではない）
+    var externalToolsLinkLine: Int?
+    /// *Customize External Tools* で n/p が止まる行（見出し・設定行）
+    var navigableLines: [Int] = []
+    /// *Customize External Tools* で RET で開く設定行（行 → 設定項目名）
+    var optionLines: [Int: String] = [:]
     /// 行 → 項目
     var items: [Int: CustomizeItem] = [:]
-    init(group: String?, only: String?) { self.group = group; self.only = only }
+    init(group: String?, only: String?, isExternalTools: Bool = false, externalToolsDir: String? = nil) {
+        self.group = group; self.only = only
+        self.isExternalTools = isExternalTools; self.externalToolsDir = externalToolsDir
+    }
 }
 
 extension Editor {
@@ -140,6 +152,11 @@ extension Editor {
         put("Customize", "keyword")
         put("  RET 変える（t/nil は切り替え）・C-c C-c 保存・r 既定に戻す・n/p 次・前・g 読み直し・q 閉じる", "comment"); nl()
         put("保存先: \(customFile.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "（なし）")", "comment"); nl()
+        s.externalToolsLinkLine = nil
+        if s.group == nil && s.only == nil {
+            s.externalToolsLinkLine = line
+            put("外部ツールの状態（grep・compile・端末・AI など）: この行で RET か M-x customize-external-tools", "comment"); nl()
+        }
 
         let opts = options.values.filter { o in
             (s.group == nil || o.group == s.group) && (s.only == nil || o.name == s.only)
@@ -214,7 +231,9 @@ extension Editor {
     func refreshCustomizeBuffers() {
         for b in buffers {
             guard let s = customizeStates[ObjectIdentifier(b)] else { continue }
-            customizeRender(b, s, keepLine: b.line(of: b === currentBuffer ? point : b.point.position))
+            let keep = b.line(of: b === currentBuffer ? point : b.point.position)
+            if s.isExternalTools { renderExternalTools(b, s, keepLine: keep) }
+            else { customizeRender(b, s, keepLine: keep) }
         }
     }
 
@@ -223,15 +242,15 @@ extension Editor {
     func registerCustomize() {
         let mode = MajorMode(name: "customize-mode", lighter: "Custom", doc: "設定項目と顔の一覧。RET 変える・C-c C-c 保存・r 既定に戻す",
                              parent: "special-mode")
-        for (k, c) in [("RET", "customize-set"), ("C-c C-c", "customize-save"), ("s", "customize-save"),
-                       ("r", "customize-reset"), ("n", "customize-next"), ("TAB", "customize-next"),
-                       ("p", "customize-previous"), ("<backtab>", "customize-previous")] {
-            mode.keymap.bind(k, c)
-        }
         try? defineMajorMode(mode)
 
         define("customize", doc: "設定項目と顔（色）を *Customize* に並べて変える・保存する（M-x customize）",
                recordable: false) { e, _ in e.openCustomize(group: nil, only: nil); return .null }
+        define("customize-external-tools",
+               doc: "外部ツール（grep・シェル・端末・compile・組み込みの Web 表示・AI・外からの口）の状態を調べて並べる（g で調べ直す）",
+               recordable: false) { e, _ in
+            e.openCustomizeExternalTools(); return .null
+        }
         define("customize-group", doc: "グループの設定項目だけを並べる", params: [Param("group", .string, "グループ（display・editing・c・faces など）")],
                recordable: false,
                interactive: { e, _, proceed in
@@ -252,8 +271,17 @@ extension Editor {
         define("customize-set", doc: "ポイントの項目の値を変える（真偽値は切り替え。顔は「fg=#c03030 bold」のように）",
                recordable: false) { e, _ in
             let (b, s) = try e.requireCustomize()
-            guard let item = e.customizeItem(b, s) else { throw EditorError("項目の行で使います") }
             let line = b.line(of: e.point)
+            if s.isExternalTools {
+                guard let optName = s.optionLines[line] else { throw EditorError("設定の行で使います") }
+                e.openCustomize(group: nil, only: optName)
+                return .null
+            }
+            if let linkLine = s.externalToolsLinkLine, line == linkLine {
+                e.openCustomizeExternalTools()
+                return .null
+            }
+            guard let item = e.customizeItem(b, s) else { throw EditorError("項目の行で使います") }
             switch item {
             case .option(let n):
                 let o = try e.requireOption(n)
@@ -284,6 +312,9 @@ extension Editor {
         }
         define("customize-reset", doc: "ポイントの項目を既定に戻す（r）", recordable: false) { e, _ in
             let (b, s) = try e.requireCustomize()
+            if s.isExternalTools {
+                throw EditorError("設定の行で RET を押すと項目の画面が開きます（既定に戻すのはそこで r）")
+            }
             guard let item = e.customizeItem(b, s) else { throw EditorError("項目の行で使います") }
             switch item {
             case .option(let n):
@@ -303,12 +334,20 @@ extension Editor {
         define("customize-next", doc: "次の項目へ（n・TAB）", recordable: false) { e, _ in
             let (b, s) = try e.requireCustomize()
             let l = b.line(of: e.point)
+            if s.isExternalTools {
+                guard let n = s.navigableLines.first(where: { $0 > l }) else { throw EditorError("最後の項目です") }
+                e.point = b.lineStart(n); return .null
+            }
             guard let n = s.items.keys.filter({ $0 > l }).min() else { throw EditorError("最後の項目です") }
             e.point = b.lineStart(n) + 2; return .null
         }
         define("customize-previous", doc: "前の項目へ（p・S-TAB）", recordable: false) { e, _ in
             let (b, s) = try e.requireCustomize()
             let l = b.line(of: e.point)
+            if s.isExternalTools {
+                guard let n = s.navigableLines.last(where: { $0 < l }) else { throw EditorError("最初の項目です") }
+                e.point = b.lineStart(n); return .null
+            }
             guard let n = s.items.keys.filter({ $0 < l }).max() else { throw EditorError("最初の項目です") }
             e.point = b.lineStart(n) + 2; return .null
         }

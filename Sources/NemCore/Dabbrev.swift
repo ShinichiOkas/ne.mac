@@ -81,6 +81,5 @@ extension Editor {
         define("dabbrev-expand", doc: "ポイントの前の語を、バッファにある語で補う（M-/。続けて押すと次の候補。近い順: 前 → 後ろ → ほかのバッファ）") { e, _ in
             try e.dabbrevExpand(); return .null
         }
-        globalMap.bind("M-/", "dabbrev-expand")
     }
 }

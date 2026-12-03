@@ -271,8 +271,6 @@ extension Editor {
             }
             return .list(t.matches(a["input"]?.stringValue ?? "").map { .string($0) })
         }
-        minibufferMap.bind("TAB", "minibuffer-complete")
-        minibufferMap.bind("SPC", "minibuffer-complete-word")
     }
 }
 

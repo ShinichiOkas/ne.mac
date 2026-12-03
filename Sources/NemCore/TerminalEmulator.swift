@@ -568,7 +568,12 @@ public final class TerminalEmulator {
                 screen.removeFirst(remove)
                 cursorRow -= remove
             }
-            if let m = mainScreen { mainScreen = Array(m.suffix(nr)) }
+            if let m = mainScreen {
+                if m.count > nr {
+                    scrollback.append(contentsOf: m.prefix(m.count - nr))
+                }
+                mainScreen = Array(m.suffix(nr))
+            }
         } else if nr > rows {
             screen += Array(repeating: Array(repeating: Cell(), count: nc), count: nr - rows)
             if let m = mainScreen { mainScreen = m + Array(repeating: Array(repeating: Cell(), count: nc), count: nr - rows) }

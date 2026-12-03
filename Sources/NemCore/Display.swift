@@ -395,8 +395,5 @@ extension Editor {
                 return .null
             }
         }
-        for (k, c) in [("C-x x t", "toggle-truncate-lines"), ("C-x <", "scroll-left"), ("C-x >", "scroll-right")] {
-            globalMap.bind(k, c)
-        }
     }
 }

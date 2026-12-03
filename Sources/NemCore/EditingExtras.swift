@@ -2,10 +2,16 @@ import Foundation
 
 // Survival Card の基本の操作のうち、編集まわり（M-y・M-q・M-h・Registers・M-x shell）
 
+/// バッファへの弱参照（閉じたバッファを同名の新規バッファと混同しない。concepts §11・S-90 項目 2）
+public final class WeakBufferRef {
+    public weak var buffer: Buffer?
+    public init(_ b: Buffer) { self.buffer = b }
+}
+
 /// レジスタの中身（C-x r s / C-x r SPC）
 public enum RegisterValue {
     case text(String)
-    case position(buffer: String, marker: Marker)
+    case position(buffer: WeakBufferRef, marker: Marker)
 }
 
 extension Editor {
@@ -174,22 +180,19 @@ extension Editor {
         define("point-to-register", doc: "ポイントの位置をレジスタに覚える（C-x r SPC）", params: [reg],
                interactive: askReg("Point to register: ")) { e, a in
             let b = e.currentBuffer
-            e.registers[a.string("register")] = .position(buffer: b.name, marker: b.makeMarker(e.point))
+            e.registers[a.string("register")] = .position(buffer: WeakBufferRef(b), marker: b.makeMarker(e.point))
             e.message("Saved position in register \(a.string("register"))"); return .null
         }
         define("jump-to-register", doc: "レジスタに覚えた位置へ飛ぶ（C-x r j）", params: [reg],
                interactive: askReg("Jump to register: ")) { e, a in
-            guard case .position(let name, let m)? = e.registers[a.string("register")] else {
+            guard case .position(let ref, let m)? = e.registers[a.string("register")] else {
                 throw EditorError("Register doesn't contain a buffer position")
             }
-            guard let b = e.buffer(named: name) else { throw EditorError("That register's buffer no longer exists") }
+            guard let b = ref.buffer, e.buffers.contains(where: { $0 === b }) else {
+                throw EditorError("That register's buffer no longer exists")
+            }
             if b !== e.currentBuffer { e.switchTo(b) }
             e.point = m.position; return .null
-        }
-        for (k, c) in [("M-y", "yank-pop"), ("M-q", "fill-paragraph"), ("M-h", "mark-paragraph"),
-                       ("C-x r s", "copy-to-register"), ("C-x r x", "copy-to-register"), ("C-x r i", "insert-register"),
-                       ("C-x r g", "insert-register"), ("C-x r SPC", "point-to-register"), ("C-x r j", "jump-to-register")] {
-            globalMap.bind(k, c)
         }
     }
 }

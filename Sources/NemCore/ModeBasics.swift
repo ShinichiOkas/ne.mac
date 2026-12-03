@@ -13,13 +13,9 @@ extension Editor {
         let special = MajorMode(name: "special-mode", lighter: "Special",
                                 doc: "読み取り専用の一覧・表示の親。q 閉じる・g 読み直す・SPC / DEL 頁を送る・戻す・< > 先頭・末尾・h モードの説明")
         special.readOnly = true
-        for (k, c) in [("q", "quit-window"), ("g", "revert-buffer"), ("SPC", "scroll-up-command"),
-                       ("DEL", "scroll-down-command"), ("<", "beginning-of-buffer"), (">", "end-of-buffer"),
-                       ("h", "describe-mode")] {
-            special.keymap.bind(k, c)
-        }
         try? defineMajorMode(special)
         try? defineMajorMode(MajorMode(name: "help-mode", lighter: "Help", doc: "*Help*・*Apropos* など", parent: "special-mode"))
+        try? defineMajorMode(MajorMode(name: "occur-mode", lighter: "Occur", doc: "occur の結果。RET・C-c C-c でその行の一致の場所へ", parent: "special-mode"))
         try? defineMajorMode(MajorMode(name: "completion-list-mode", lighter: "Completion List", doc: "*Completions*", parent: "special-mode"))
         try? defineMajorMode(MajorMode(name: "text-mode", lighter: "Text", doc: "文章の編集の親。M-q で段落を詰め直す。auto-fill-mode で打ちながら折り返せる"),
                              filePatterns: ["\\.txt$", "\\.text$"])
@@ -42,10 +38,6 @@ extension Editor {
         define("comment-line", doc: "行を行コメントにする・戻す（C-x C-;。領域があれば領域の行。モードのコメントの書き方を使う）",
                params: [Param.count]) { e, a in try e.commentLines(count: a.count); return .null }
         define("comment-dwim", doc: "領域か今の行のコメントを付け外す（M-;）") { e, _ in try e.commentLines(count: 1); return .null }
-
-        for (k, c) in [("C-x C-q", "read-only-mode"), ("C-x C-;", "comment-line"), ("M-;", "comment-dwim")] {
-            globalMap.bind(k, c)
-        }
     }
 
     // MARK: - コメントの付け外し

@@ -25,7 +25,7 @@ func fixes1130Tests() {
               && AIAgent.resultText(.null) == "ok" && AIAgent.resultText(.int(3)) == "3"
               && AIAgent.resultText(.string("s")) == "s" && AIAgent.resultText(.list([.bool(true)])) == "[true]",
               "AI tool result text is the same as nem-mcp (true/false, null is ok)")
-        let e = Editor()
+        let e = makeEditor()
         Assistant.install(on: e)
         var quitAsked = false
         e.define("test-bool-true", doc: "test", returns: "真") { _, _ in .bool(true) }

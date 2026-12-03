@@ -105,10 +105,17 @@ public final class TerminalSession {
 
     public func send(_ s: String) { send(Array(s.utf8)) }
 
-    /// 貼り付け（相手が bracketed paste を有効にしていれば囲む）
+    /// 貼り付け（相手が bracketed paste を有効にしていれば囲む。終わりの印 ESC [ 201 ~ は繰り返し除去・S-60）
     public func paste(_ s: String) {
-        let body = s.replacingOccurrences(of: "\r\n", with: "\r").replacingOccurrences(of: "\n", with: "\r")
-        send(emulator.bracketedPaste ? "\u{1B}[200~" + body + "\u{1B}[201~" : body)
+        var body = s.replacingOccurrences(of: "\r\n", with: "\r").replacingOccurrences(of: "\n", with: "\r")
+        if emulator.bracketedPaste {
+            while body.contains("\u{1B}[201~") {
+                body = body.replacingOccurrences(of: "\u{1B}[201~", with: "")
+            }
+            send("\u{1B}[200~" + body + "\u{1B}[201~")
+        } else {
+            send(body)
+        }
     }
 
     public func resize(rows: Int, cols: Int) {

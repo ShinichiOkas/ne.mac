@@ -24,6 +24,8 @@ public final class MajorMode {
     public var readOnly = false
     /// プレビュー（バッファの中身 → HTML。Markdown など。たまにしか走らない処理なので JS でよい）
     public var preview: ((Editor, Buffer) throws -> String)?
+    /// 読み直し（revert-buffer が呼ぶ。Emacs の revert-buffer-function。機能 mode 1.1）
+    public var revert: ((Editor, Buffer) throws -> Void)?
 
     public init(name: String, lighter: String, doc: String = "", parent: String? = nil) {
         self.name = name; self.lighter = lighter; self.doc = doc; self.parent = parent
@@ -139,6 +141,9 @@ extension Editor {
             }
         }
         b.syntaxChanged()
+        if !truncatesLines(b) {
+            for w in allWindows where w.buffer === b { w.hscroll = 0; w.manualHScroll = nil }
+        }
         // フックは親 → 子の順（prog-mode-hook は c-mode のバッファでも走る）。最後にどのモードでも走るフック
         for m in chain { runHooks("\(m.name)-hook", b) }
         runHooks("after-change-major-mode-hook", b)
@@ -301,6 +306,7 @@ extension Editor {
                recordable: false) { e, _ in
             let b = e.currentBuffer
             guard modeHasPreview(e, b) else { throw EditorError("このモードにはプレビューがありません: \(b.majorMode)") }
+            _ = try e.previewHTML(b)
             guard let h = e.previewHandler else { throw EditorError("未実装: preview-buffer（表示側が無い）") }
             h(b); return .bool(true)
         }
@@ -318,7 +324,7 @@ extension Editor {
                 }
             }
             if !b.minorModes.isEmpty { t += "\nマイナーモード: \(b.minorModes.joined(separator: " "))\n" }
-            e.showHelp(t); return .null
+            e.showHelp(t + "\n"); return .null
         }
         define("mode-info", doc: "いまのバッファのモードを返す", returns: "{major, lighter, minor: [名前]}", recordable: false) { e, _ in
             let b = e.currentBuffer

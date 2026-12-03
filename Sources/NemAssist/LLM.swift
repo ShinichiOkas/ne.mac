@@ -6,6 +6,13 @@ import NemCore
 public enum LLMProvider: String, CaseIterable {
     case apple, ollama, anthropic, openai, gemini, grok
 
+    /// 別名を含めて提供元の名前を解く（"local-os" → .apple。S-14）
+    public static func parse(_ name: String) -> LLMProvider? {
+        let lower = name.trimmingCharacters(in: .whitespaces).lowercased()
+        if lower == "local-os" { return .apple }
+        return LLMProvider(rawValue: lower)
+    }
+
     /// 既定のモデル。AD-5（モデルの使い分けは JS）により、同梱の ai-presets.js が設定項目 `llm-default-models`
     /// （提供元 → モデル）で宣言する。宣言が無い・載っていなければ空（ollama は最初のモデル）。`M-x llm-set-model` で変えられる。
     public var defaultModel: String { LLMSettings.defaultModelLookup?(rawValue) ?? "" }
@@ -29,10 +36,58 @@ public struct LLMError: Error, CustomStringConvertible {
     public init(_ d: String) { description = d }
 }
 
-/// 設定（UserDefaults）と API キー（キーチェーン）
+/// 設定（~/.nem/llm.json。既存 UserDefaults から引き継ぐ・S-02）と API キー（キーチェーン）
 public enum LLMSettings {
-    /// 設定の置き場（検証は別の置き場を与えて、利用者の設定を読まない・書かない）
+    /// 設定の置き場（後方互換・初回引き継ぎ用）
     public static var defaults = UserDefaults.standard
+    /// JSON 保存先（アプリが ~/.nem/llm.json を与える。nil かつ memoryOnly == false なら defaults を使う）
+    public static var storageFileURL: URL?
+    /// テスト隔離用: true のときはメモリ上の辞書だけを使い、ファイルも UserDefaults も触らない
+    public static var memoryOnly = false
+    private static var memoryStore: [String: String] = [:]
+
+    public static func resetMemoryStore() { memoryStore = [:] }
+
+    private static func readStore() -> [String: String] {
+        if memoryOnly { return memoryStore }
+        guard let url = storageFileURL else {
+            var out: [String: String] = [:]
+            if let p = defaults.string(forKey: "llm.provider") { out["llm.provider"] = p }
+            if let h = defaults.string(forKey: "llm.ollama.host") { out["llm.ollama.host"] = h }
+            for p in LLMProvider.allCases {
+                if let m = defaults.string(forKey: "llm.model.\(p.rawValue)") { out["llm.model.\(p.rawValue)"] = m }
+            }
+            return out
+        }
+        if let d = try? Data(contentsOf: url),
+           let j = try? JSONSerialization.jsonObject(with: d) as? [String: String] {
+            return j
+        }
+        // 初回移行: llm.json がまだ無ければ UserDefaults から引き継ぐ
+        var migrated: [String: String] = [:]
+        if let p = defaults.string(forKey: "llm.provider") { migrated["llm.provider"] = p }
+        if let h = defaults.string(forKey: "llm.ollama.host") { migrated["llm.ollama.host"] = h }
+        for p in LLMProvider.allCases {
+            if let m = defaults.string(forKey: "llm.model.\(p.rawValue)") { migrated["llm.model.\(p.rawValue)"] = m }
+        }
+        if !migrated.isEmpty { writeStore(migrated) }
+        return migrated
+    }
+
+    private static func writeStore(_ dict: [String: String]) {
+        if memoryOnly { memoryStore = dict; return }
+        guard let url = storageFileURL else {
+            for k in ["llm.provider", "llm.ollama.host"] + LLMProvider.allCases.map({ "llm.model.\($0.rawValue)" }) {
+                if let v = dict[k] { defaults.set(v, forKey: k) } else { defaults.removeObject(forKey: k) }
+            }
+            return
+        }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
     /// 鍵を引く口の差し替え（検証用。与えるとキーチェーンも環境変数も見ない）
     public static var keyOverride: ((LLMProvider) -> String?)?
     /// 提供元の名前 → 既定のモデル（Assistant.install がエディタの設定項目 llm-default-models から引く口を入れる）
@@ -40,21 +95,27 @@ public enum LLMSettings {
     static let keychainService = "app.nem.mac.llm"
 
     public static var provider: LLMProvider {
-        get { LLMProvider(rawValue: defaults.string(forKey: "llm.provider") ?? "") ?? .apple }
-        set { defaults.set(newValue.rawValue, forKey: "llm.provider") }
+        get { readStore()["llm.provider"].flatMap(LLMProvider.parse) ?? .apple }
+        set {
+            var d = readStore()
+            d["llm.provider"] = newValue.rawValue
+            writeStore(d)
+        }
     }
 
     public static func model(for p: LLMProvider) -> String {
-        defaults.string(forKey: "llm.model.\(p.rawValue)") ?? p.defaultModel
+        readStore()["llm.model.\(p.rawValue)"] ?? p.defaultModel
     }
 
     public static func setModel(_ m: String, for p: LLMProvider) {
-        if m.isEmpty { defaults.removeObject(forKey: "llm.model.\(p.rawValue)") }
-        else { defaults.set(m, forKey: "llm.model.\(p.rawValue)") }
+        var d = readStore()
+        if m.isEmpty { d.removeValue(forKey: "llm.model.\(p.rawValue)") }
+        else { d["llm.model.\(p.rawValue)"] = m }
+        writeStore(d)
     }
 
     public static var ollamaHost: String {
-        defaults.string(forKey: "llm.ollama.host") ?? ProcessInfo.processInfo.environment["OLLAMA_HOST"].map {
+        readStore()["llm.ollama.host"] ?? ProcessInfo.processInfo.environment["OLLAMA_HOST"].map {
             $0.hasPrefix("http") ? $0 : "http://\($0)"
         } ?? "http://localhost:11434"
     }
@@ -203,8 +264,17 @@ public enum LLMClient {
     }
 
     static func send(_ req: URLRequest, _ done: @escaping (Result<[String: Any], Error>) -> Void) {
+        if let t = Generate.transport {
+            _ = t(req, done)
+            return
+        }
         session.dataTask(with: req) { data, resp, err in
-            if let err { done(.failure(LLMError("通信できません: \(err.localizedDescription)"))); return }
+            if let err {
+                let isOllama = req.url?.absoluteString.hasPrefix(LLMSettings.ollamaHost) == true
+                let extra = isOllama ? "\nollama（\(LLMSettings.ollamaHost)）が動いているか確かめてください" : ""
+                done(.failure(LLMError("通信できません: \(err.localizedDescription)\(extra)")))
+                return
+            }
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
             let obj = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
             guard (200..<300).contains(status), let obj else {
@@ -296,17 +366,17 @@ extension Assistant {
             return o[name]?.stringValue
         }
         editor.assistantHandler = { name, prompt, done in
-            if let n = name, LLMProvider(rawValue: n) == nil {
+            if let n = name, LLMProvider.parse(n) == nil {
                 done(.failure(EditorError("知らない提供元"))); return
             }
-            let p = name.flatMap(LLMProvider.init(rawValue:)) ?? LLMSettings.provider
+            let p = name.flatMap(LLMProvider.parse) ?? LLMSettings.provider
             // AD-5（プロンプトの雛形は JS）: 指示は同梱の ai-presets.js が設定項目 llm-instructions で宣言する
             let system = editor.option("llm-instructions").stringValue ?? ""
             LLMClient.complete(provider: p, system: system, prompt: prompt, done)
         }
         editor.assistantLabel = { name in
             guard let n = name else { return label(LLMSettings.provider) }
-            return LLMProvider(rawValue: n).map(label) ?? n  // 知らない名前はそのまま（誤りは assistantHandler が返す）
+            return LLMProvider.parse(n).map(label) ?? n  // 知らない名前はそのまま（誤りは assistantHandler が返す）
         }
         let providerNames = LLMProvider.allCases.map(\.rawValue)
         /// 提供元を尋ねる（TAB で補完。空なら今のもの）
@@ -315,7 +385,7 @@ extension Assistant {
             e.readString("\(prompt) (default \(cur)): ", completion: CompletionTable.list(providerNames, requireMatch: true),
                          history: "llm-provider") { s in
                 let n = s.trimmingCharacters(in: .whitespaces).lowercased()
-                guard let p = LLMProvider(rawValue: n.isEmpty ? cur : n) else {
+                guard let p = LLMProvider.parse(n.isEmpty ? cur : n) else {
                     e.signal(EditorError("知らない提供元: \(n)")); return
                 }
                 then(p)
@@ -344,8 +414,8 @@ extension Assistant {
         }
         func setModel(_ e: Editor, _ p: LLMProvider, _ m: String) {
             LLMSettings.setModel(m, for: p)
-            let warn = p.needsKey && LLMSettings.apiKey(for: p) == nil ? "（API キー未設定: M-x llm-set-api-key）" : ""
-            e.message("LLM: \(label(p)) \(warn)")
+            let warn = p.needsKey && LLMSettings.apiKey(for: p) == nil ? " （API キー未設定: M-x llm-set-api-key）" : ""
+            e.message("LLM: \(label(p))\(warn)")
         }
         editor.define("llm-select-provider", doc: "M-x llm・M-x ai で使う LLM の提供元を選び、続けてモデルを選ぶ（どちらも TAB で補完）",
                       params: [Param("provider", .string, "提供元（\(providerNames.joined(separator: "・"))）"),
@@ -357,12 +427,12 @@ extension Assistant {
                               readModel(e, p) { m in proceed(["provider": .string(p.rawValue), "model": m.map { .string($0) } ?? .null]) }
                           }
                       }) { e, a in
-            guard let p = LLMProvider(rawValue: a.string("provider")) else { throw EditorError("知らない提供元: \(a.string("provider"))") }
+            guard let p = LLMProvider.parse(a.string("provider")) else { throw EditorError("知らない提供元: \(a.string("provider"))") }
             LLMSettings.provider = p
             if let m = a["model"]?.stringValue { setModel(e, p, m) }
             else {
-                let warn = p.needsKey && LLMSettings.apiKey(for: p) == nil ? "（API キー未設定: M-x llm-set-api-key）" : ""
-                e.message("LLM: \(label(p)) \(warn)")
+                let warn = p.needsKey && LLMSettings.apiKey(for: p) == nil ? " （API キー未設定: M-x llm-set-api-key）" : ""
+                e.message("LLM: \(label(p))\(warn)")
             }
             return .string(label(p))
         }

@@ -26,10 +26,16 @@ public final class Window {
     public var goalColumn: Int?
     /// 次の描画で再中央化する
     public var recenterRequested = false
+    /// この窓にこれまで出ていたバッファの履歴（末尾が最新。quit-window が使う。concepts §2.4・#81）
+    var prevBuffers: [Buffer] = []
 
-    public init(buffer: Buffer) {
-        id = Window.nextID
-        Window.nextID += 1
+    public init(buffer: Buffer, id explicitID: Int? = nil) {
+        if let explicitID {
+            id = explicitID
+        } else {
+            id = Window.nextID
+            Window.nextID += 1
+        }
         self.buffer = buffer
         point = buffer.makeMarker(buffer.point.position)
         start = buffer.makeMarker(0)
@@ -37,6 +43,8 @@ public final class Window {
 
     public func show(_ b: Buffer) {
         guard b !== buffer else { return }
+        prevBuffers.removeAll { $0 === buffer }
+        prevBuffers.append(buffer)
         buffer.point.position = point.position
         buffer = b
         point = b.makeMarker(b.point.position)

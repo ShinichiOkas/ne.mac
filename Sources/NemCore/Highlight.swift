@@ -96,36 +96,11 @@ public struct CodeBlockRule {
 /// 行の頭の状態（0: 普通・1: ブロックコメントの中・2 以上: コードブロックの中〈言語の番号 × 2 ＋ 中のブロックコメント〉）
 enum LineState: UInt8 { case normal = 0, blockComment = 1 }
 
-/// 顔（face）: 名前付きの見た目。既定は 16 色の番号（明暗の外観に合わせて表示側が色を決める）
+/// 顔（face）: 名前付きの見た目。既定は built-in の faces.js が nem.setFace で宣言する（AD-5・S-92 8b）
 public enum Faces {
-    /// 既定の顔（customize の「既定に戻す」に使う）
-    public static let builtin: [String: CellStyle] = {
-        func f(_ i: UInt8, italic: Bool = false) -> CellStyle { var s = CellStyle(); s.fg = .indexed(i); s.italic = italic; return s }
-        return ["comment": f(8, italic: true), "string": f(2), "keyword": f(5), "type": f(6), "constant": f(3),
-                "number": f(3), "function-name": f(4), "preprocessor": f(1), "builtin": f(6), "variable": f(4),
-                "error": f(1), "warning": f(3), "error-location": { var s = f(4); s.underline = true; return s }(),
-                // 文章（Markdown など）の顔。色はシステムの色（外観に合わせる）
-                "bold": { var s = CellStyle(); s.bold = true; return s }(),
-                "italic": { var s = CellStyle(); s.italic = true; return s }(),
-                "bold-italic": { var s = CellStyle(); s.bold = true; s.italic = true; return s }(),
-                "strike": { var s = CellStyle(); s.strike = true; s.fg = .named("secondary"); return s }(),
-                "markup": { var s = CellStyle(); s.fg = .named("tertiary"); return s }(),
-                "code": { var s = CellStyle(); s.fg = .named("pink"); s.bg = .named("code-bg"); return s }(),
-                "code-block": { var s = CellStyle(); s.bg = .named("code-bg"); return s }(),
-                "link": { var s = CellStyle(); s.fg = .named("link"); s.underline = true; return s }(),
-                "url": { var s = CellStyle(); s.fg = .named("secondary"); return s }(),
-                "heading-1": { var s = CellStyle(); s.fg = .named("blue"); s.bold = true; s.underline = true; return s }(),
-                "heading-2": { var s = CellStyle(); s.fg = .named("purple"); s.bold = true; return s }(),
-                "heading-3": { var s = CellStyle(); s.fg = .named("teal"); s.bold = true; return s }(),
-                "heading-4": { var s = CellStyle(); s.fg = .named("indigo"); s.bold = true; return s }(),
-                "quote": { var s = CellStyle(); s.fg = .named("secondary"); s.italic = true; s.bg = .named("quote-bg"); return s }(),
-                "list-marker": { var s = CellStyle(); s.fg = .named("orange"); s.bold = true; return s }(),
-                "checkbox": { var s = CellStyle(); s.fg = .named("green"); s.bold = true; return s }(),
-                "checkbox-done": { var s = CellStyle(); s.fg = .named("secondary"); s.strike = true; return s }(),
-                "table": { var s = CellStyle(); s.fg = .named("tertiary"); return s }(),
-                "hr": { var s = CellStyle(); s.fg = .named("tertiary"); s.strike = true; return s }()]
-    }()
-    public static var table: [String: CellStyle] = builtin
+    /// 既定の顔（built-in の faces.js が宣言する。customize の「既定に戻す」に使う）
+    public static var builtin: [String: CellStyle] = [:]
+    public static var table: [String: CellStyle] = [:]
     static var ids: [String: UInt32] = [:]
 
     public static func id(_ name: String) -> UInt32 {
@@ -137,8 +112,9 @@ public enum Faces {
 }
 
 extension Editor {
-    /// 顔を定義し直す（色付け済みのバッファは付け直す）
+    /// 顔を定義し直す（色付け済みのバッファは付け直す）。built-in 読み込み中なら既定（Faces.builtin）にも入れる
     public func setFace(_ name: String, _ style: CellStyle) {
+        if definingBuiltinFaces { Faces.builtin[name] = style }
         Faces.table[name] = style
         Faces.ids[name] = nil
         Highlighter.overlayCache = [:]
@@ -162,7 +138,9 @@ extension Editor {
     @discardableResult
     public func fontify(_ b: Buffer, through lastLine: Int) -> Int {
         guard b.terminal == nil, !b.ownsStyles else { return 0 }
-        guard let rules = syntax(of: b) else {
+        let rules = syntax(of: b)
+        let hasHiLock = !b.hiLockRules.isEmpty
+        if rules == nil && !hasHiLock {
             if b.hasStyles { b.clearStyles() }
             b.fontMode = nil
             return 0
@@ -184,13 +162,42 @@ extension Editor {
             let l = b.fontValidLines
             let ls = b.lineStart(l), le = b.lineEnd(l)
             let chars = Array(b.chars[ls..<le])
-            let (ids, exit) = fontifyLine(chars, b.fontStates[l], rules)
+            var ids: [UInt32]
+            let exit: UInt8
+            if let r = rules {
+                (ids, exit) = fontifyLine(chars, b.fontStates[l], r)
+            } else {
+                ids = Array(repeating: 0, count: chars.count)
+                exit = 0
+            }
+            if hasHiLock && !chars.isEmpty {
+                applyHiLock(rules: b.hiLockRules, chars: chars, ids: &ids)
+            }
             b.setStyles(ids, at: ls)
             b.fontStates.append(exit)
             b.fontValidLines += 1
             n += 1
         }
         return n
+    }
+
+    private func applyHiLock(rules: [HiLockRule], chars: [Character], ids: inout [UInt32]) {
+        let rt = RegexText(chars)
+        let full = NSRange(location: 0, length: (rt.string as NSString).length)
+        for rule in rules {
+            let ms = rule.regex.matches(in: rt.string, range: full)
+            guard !ms.isEmpty else { continue }
+            if rule.wholeLine {
+                for i in 0..<ids.count { ids[i] = Highlighter.overlay(ids[i], rule.face) }
+            } else {
+                for m in ms {
+                    let r = rt.range(m.range)
+                    for i in r.lowerBound..<min(r.upperBound, ids.count) {
+                        ids[i] = Highlighter.overlay(ids[i], rule.face)
+                    }
+                }
+            }
+        }
     }
 }
 

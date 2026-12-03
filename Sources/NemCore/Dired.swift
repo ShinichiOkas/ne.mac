@@ -58,8 +58,16 @@ extension Editor {
         }
         let parent = out.filter { $0.name == ".." }
         var rest = out.filter { $0.name != ".." }
-        if s.sortByDate { rest.sort { $0.modified > $1.modified } }
-        else { rest.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
+        if s.sortByDate {
+            rest.sort {
+                let t0 = Int($0.modified.timeIntervalSince1970)
+                let t1 = Int($1.modified.timeIntervalSince1970)
+                if t0 != t1 { return t0 > t1 }
+                return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+            }
+        } else {
+            rest.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
         s.entries = parent + rest
         s.flagged = s.flagged.filter { f in s.entries.contains { $0.name == f } }
     }
@@ -155,13 +163,6 @@ extension Editor {
                         (try! NSRegularExpression(pattern: "^[ D] d.{38}(.+)$", options: [.anchorsMatchLines]), 1, "function-name"),
                         (try! NSRegularExpression(pattern: "^D.*$", options: [.anchorsMatchLines]), 0, "error")]
         mode.syntax = syn
-        for (k, c) in [("d", "dired-flag-file-deletion"), ("u", "dired-unmark"), ("x", "dired-do-flagged-delete"),
-                       ("C", "dired-do-copy"), ("f", "dired-find-file"), ("RET", "dired-find-file"),
-                       ("s", "dired-sort-toggle-or-edit"), ("^", "dired-up-directory"), ("n", "dired-next-line"),
-                       ("p", "dired-previous-line"), ("SPC", "dired-next-line"), ("<down>", "dired-next-line"),
-                       ("<up>", "dired-previous-line"), ("C-n", "dired-next-line"), ("C-p", "dired-previous-line")] {
-            mode.keymap.bind(k, c)
-        }
         try? defineMajorMode(mode)
 
         define("dired", doc: "ディレクトリのファイルの一覧を開く（C-x d）", params: [Param("directory", .string, "ディレクトリ（ホームの省略記法可）")],
@@ -275,7 +276,10 @@ extension Editor {
         }
         define("quit-window", doc: "この窓から今のバッファを外し、前のバッファを出す（q）") { e, _ in
             let b = e.currentBuffer
-            if let o = e.otherBuffer(), o !== b { e.switchTo(o) }
+            let prev = e.selectedWindow.prevBuffers.reversed().first { cand in
+                cand !== b && e.buffers.contains(where: { $0 === cand })
+            }
+            if let o = prev ?? e.otherBuffer(), o !== b { e.switchTo(o) }
             // 外したバッファは一覧の先頭へ（C-x b の既定にならないように）
             e.buryBuffer(b)
             return .null

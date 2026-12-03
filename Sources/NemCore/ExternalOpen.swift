@@ -63,17 +63,13 @@ extension Editor {
         return out
     }
 
-    /// 開く。無いファイルは新しいバッファ（保存でファイルができる）、ディレクトリは Dired
+    /// 開く。無いファイルは新しいバッファ（保存でファイルができる）、ディレクトリは Dired（AD-1: find-file コマンドを経由）
     @discardableResult
     public func open(_ r: OpenRequest) throws -> Buffer {
-        var isDir: ObjCBool = false
-        if FileManager.default.fileExists(atPath: r.path, isDirectory: &isDir), isDir.boolValue { return try dired(r.path) }
-        let b = try findFile(r.path, display: switchTo)
-        if let l = r.line {
-            let line = max(0, min(b.lineCount - 1, l - 1))
-            point = min(b.lineEnd(line), b.lineStart(line) + max(0, (r.column ?? 1) - 1))
-            selectedWindow.recenterRequested = true
-        }
-        return b
+        var args: [String: Value] = ["path": .string(r.path)]
+        if let l = r.line { args["line"] = .int(l) }
+        if let c = r.column { args["column"] = .int(c) }
+        let name = (try call("find-file", args)).stringValue ?? ""
+        return buffer(named: name) ?? currentBuffer
     }
 }

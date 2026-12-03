@@ -73,9 +73,5 @@ extension Editor {
                returns: "[入力]（古い順）", recordable: false) { e, a in
             .list(e.history(a["name"]?.stringValue ?? "minibuffer").map { .string($0) })
         }
-        for (k, c) in [("M-p", "previous-history-element"), ("M-n", "next-history-element"),
-                       ("<up>", "previous-history-element"), ("<down>", "next-history-element")] {
-            minibufferMap.bind(k, c)
-        }
     }
 }

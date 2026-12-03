@@ -47,4 +47,67 @@ enum InputSource {
         guard let p = TISGetInputSourceProperty(s, kTISPropertyInputSourceIsASCIICapable) else { return false }
         return CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque(p).takeUnretainedValue())
     }
+
+    private static func stringProp(_ s: TISInputSource, _ key: CFString) -> String? {
+        guard let p = TISGetInputSourceProperty(s, key) else { return nil }
+        return Unmanaged<CFString>.fromOpaque(p).takeUnretainedValue() as String
+    }
+
+    private static func allSelectableSources() -> [TISInputSource] {
+        let filter: [CFString: Any] = [
+            kTISPropertyInputSourceCategory: kTISCategoryKeyboardInputSource!,
+            kTISPropertyInputSourceIsSelectCapable: true,
+            kTISPropertyInputSourceIsEnabled: true
+        ]
+        guard let arr = TISCreateInputSourceList(filter as CFDictionary, false)?.takeRetainedValue() as? [TISInputSource] else {
+            return []
+        }
+        return arr
+    }
+
+    static func listNames() -> [String] {
+        var seen = Set<String>()
+        var names: [String] = []
+        for s in allSelectableSources() {
+            if let name = stringProp(s, kTISPropertyLocalizedName) ?? stringProp(s, kTISPropertyInputSourceID),
+               !seen.contains(name) {
+                seen.insert(name)
+                names.append(name)
+            }
+        }
+        return names
+    }
+
+    static func currentName() -> String? {
+        guard let cur = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return nil }
+        return stringProp(cur, kTISPropertyLocalizedName) ?? stringProp(cur, kTISPropertyInputSourceID)
+    }
+
+    /// 前回選んだ非英字ソース（IME 開閉トグル用）
+    private static var lastNonASCII: TISInputSource?
+
+    static func select(name: String?) -> String? {
+        let all = allSelectableSources()
+        if let name, !name.isEmpty {
+            guard let target = all.first(where: {
+                stringProp($0, kTISPropertyLocalizedName) == name || stringProp($0, kTISPropertyInputSourceID) == name
+            }) else { return nil }
+            if !isASCIICapable(target) { lastNonASCII = target }
+            TISSelectInputSource(target)
+            return stringProp(target, kTISPropertyLocalizedName) ?? name
+        }
+        guard let cur = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return nil }
+        if isASCIICapable(cur) {
+            let target = lastNonASCII ?? all.first(where: { !isASCIICapable($0) })
+            guard let t = target else { return nil }
+            lastNonASCII = t
+            TISSelectInputSource(t)
+            return stringProp(t, kTISPropertyLocalizedName) ?? stringProp(t, kTISPropertyInputSourceID)
+        } else {
+            lastNonASCII = cur
+            guard let ascii = TISCopyCurrentASCIICapableKeyboardInputSource()?.takeRetainedValue() else { return nil }
+            TISSelectInputSource(ascii)
+            return stringProp(ascii, kTISPropertyLocalizedName) ?? stringProp(ascii, kTISPropertyInputSourceID)
+        }
+    }
 }

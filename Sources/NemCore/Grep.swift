@@ -56,20 +56,32 @@ extension Editor {
             b.revertHandler = rerun
             b.readOnly = true
             let head = "-*- grep; directory: \((dir as NSString).abbreviatingWithTildeInPath) -*-\n\n\(command)\n"
-            b.setText(head + r.output + (r.output.hasSuffix("\n") || r.output.isEmpty ? "" : "\n"))
+            // BSD grep が出す先頭の "./" を省いて OS 間でパス表記を揃える
+            let cleanedOutput = r.output.components(separatedBy: "\n").map { line in
+                line.hasPrefix("./") ? String(line.dropFirst(2)) : line
+            }.joined(separator: "\n")
+            b.setText(head + cleanedOutput + (cleanedOutput.hasSuffix("\n") || cleanedOutput.isEmpty ? "" : "\n"))
             let headLines = head.filter { $0 == "\n" }.count
             let hits = e.compilationErrors(in: b).filter { $0.line >= headLines }.map { b.lineText($0.line) }
             let secs = Int(e.shellTimeout)
+            let missingHint = (r.status != 0 && hits.isEmpty) ? Editor.missingCommandHint(for: command, in: dir) : nil
+            let isFailure = r.status > 1 || (r.status != 0 && missingHint != nil)
             let how = r.timedOut ? "interrupted (timed out after \(secs) s)" :
-                hits.isEmpty ? (r.status <= 1 ? "finished with no matches found" : "exited abnormally with code \(r.status)")
+                hits.isEmpty ? (!isFailure ? "finished with no matches found" : "exited abnormally with code \(r.status)")
                              : "finished with \(hits.count) match\(hits.count == 1 ? "" : "es") found"
-            b.withInhibitReadOnly { b.insert("\nGrep \(how)\n", at: b.count) }
+            b.withInhibitReadOnly {
+                b.insert("\nGrep \(how)\n", at: b.count)
+                if let hint = missingHint { b.insert(hint + "\n", at: b.count) }
+            }
             b.modified = false
             e.errorBufferName = Editor.grepBufferName
             e.compilationErrorLine = nil
             let cut = r.timedOut ? "\n（時間切れ: \(secs) 秒で止めました。途中までの結果。shell-command-timeout で延ばせます）" : ""
             if r.timedOut { e.message("Grep timed out（\(secs) 秒で止めました）") }
-            else if r.status > 1 { throw EditorError("grep が失敗しました（終了コード \(r.status)）: \(r.output.prefix(300))") }
+            else if isFailure {
+                let prefix = missingHint.map { $0 + "\n" } ?? ""
+                throw EditorError("\(prefix)grep が失敗しました（終了コード \(r.status)）: \(r.output.prefix(300))")
+            }
             if hits.isEmpty { return .string("（見つかりません）" + cut) }
             return .string(hits.prefix(limit).joined(separator: "\n") + (hits.count > limit ? "\n…ほか \(hits.count - limit) 件" : "") + "\n（\(hits.count) 件）" + cut)
         }

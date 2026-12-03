@@ -42,18 +42,22 @@ func style(_ s: CellStyle) -> [String: Any] {
                     ("inverse", s.inverse), ("strike", s.strike)] where on { o[k] = true }
     return o
 }
-func keymap(_ k: Keymap) -> [[String: String]] { k.flatten().map { ["key": $0.0, "command": $0.1] } }
+func keymap(_ k: Keymap) -> [[String: String]] {
+    k.flattenEntries().map { e in
+        var row = ["key": e.key, "command": e.command]
+        if let w = e.when { row["when"] = w }
+        return row
+    }
+}
 
 // MARK: - 登録簿
 
-// コマンドに割り当てたキー（全体・ミニバッファ・端末・各モード）
+// コマンドに割り当てたキー（全名前付きキーマップ・各モード）
 var keysOf: [String: [String]] = [:]
 func collect(_ map: Keymap, _ ctx: String) {
     for (k, c) in map.flatten() { keysOf[c, default: []].append(ctx == "global" ? k : "\(k) (\(ctx))") }
 }
-collect(e.globalMap, "global")
-collect(e.minibufferMap, "minibuffer")
-collect(e.terminalMap, "terminal")
+for name in e.namedKeymaps.keys.sorted() { collect(e.namedKeymaps[name]!, name) }
 for m in e.majorModes.values.sorted(by: { $0.name < $1.name }) { collect(m.keymap, m.name) }
 for m in e.minorModes.values.sorted(by: { $0.name < $1.name }) { collect(m.keymap, m.name) }
 
@@ -98,6 +102,7 @@ let faces: [[String: Any]] = Faces.builtin.keys.sorted().map { ["name": $0, "sty
 let hooks = (["after-change-major-mode-hook", "after-save-hook", "find-file-hook"]
     + e.majorModes.keys.map { "\($0)-hook" } + e.minorModes.keys.map { "\($0)-hook" }).sorted()
 
+let keymapsOut: [String: Any] = Dictionary(uniqueKeysWithValues: e.namedKeymaps.keys.sorted().map { ($0, keymap(e.namedKeymaps[$0]!)) })
 let registry: [String: Any] = [
     "format": "nem-registry/1",
     "implementation": "nem.mac",
@@ -105,7 +110,7 @@ let registry: [String: Any] = [
     "options": options,
     "majorModes": majors,
     "minorModes": minors,
-    "keymaps": ["global": keymap(e.globalMap), "minibuffer": keymap(e.minibufferMap), "terminal": keymap(e.terminalMap)],
+    "keymaps": keymapsOut,
     "faces": faces,
     "hooks": hooks,
     // never は「登録されていれば外から呼ばせない」もの。画面の側だけの検証用（ui-key-event など）は登録簿に無いので出さない
@@ -183,14 +188,39 @@ write("modes.md", md)
 // keys.md
 md = header + "# キー割り当て\n\nキーの書き方は docs/spec/keys.md。\n"
 func table(_ title: String, _ map: Keymap) {
-    let rows = map.flatten()
+    var rows: [(key: String, command: String?, when: String?)] = map.flattenEntries().map { ($0.key, $0.command, $0.when) }
+    for pk in map.passThroughKeys { rows.append((pk, nil, nil)) }
+    rows.sort { $0.key < $1.key }
     guard !rows.isEmpty else { return }
     md += "\n## \(title)\n\n| キー | コマンド |\n|---|---|\n"
-    for (k, c) in rows { md += "| `\(cell(k))` | `\(c)` |\n" }
+    for ent in rows {
+        let cmdCell: String
+        if let c = ent.command {
+            cmdCell = ent.when.map { "`\(c)`（条件: `\($0)`）" } ?? "`\(c)`"
+        } else {
+            cmdCell = "（エディタが取る。下位へ譲る）"
+        }
+        md += "| `\(cell(ent.key))` | \(cmdCell) |\n"
+    }
 }
 table("全体（global）", e.globalMap)
 table("ミニバッファ", e.minibufferMap)
 table("端末（char モード）", e.terminalMap)
+let extraMaps: [(String, String)] = [
+    ("terminal-char", "端末の char モード（terminal-char。terminal の前に引く。null はエディタが取る印）"),
+    ("isearch", "検索中（isearch。キー状態のキーマップ）"),
+    ("query-replace", "質問の途中（query-replace。キー状態のキーマップ）"),
+    ("isearch-help", "検索のヘルプの画面の間（isearch-help。キー状態のキーマップ）"),
+    ("recursive-edit", "再帰編集の間（recursive-edit。キー状態のキーマップ）"),
+    ("supersession-threat", "外で書き換わったファイルの最初の編集の問いの途中（supersession-threat。キー状態のキーマップ）"),
+    ("y-or-n-p", "質問の途中（y-or-n-p。キー状態のキーマップ）"),
+    ("universal-argument", "前置引数の入力の途中（universal-argument。キー状態のキーマップ）"),
+    ("kmacro-repeat", "C-x e の直後（kmacro-repeat。キー状態のキーマップ）"),
+    ("minibuffer-completion", "ミニバッファ（補完の問い。minibuffer-completion。親は minibuffer）"),
+]
+for (name, title) in extraMaps {
+    if let km = e.namedKeymaps[name] { table(title, km) }
+}
 for m in e.majorModes.values.sorted(by: { $0.name < $1.name }) { table("メジャーモード \(m.name)", m.keymap) }
 for m in e.minorModes.values.sorted(by: { $0.name < $1.name }) { table("マイナーモード \(m.name)", m.keymap) }
 write("keys.md", md)

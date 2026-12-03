@@ -74,28 +74,61 @@ extension Editor {
         catch { throw EditorError("正規表現が読めません: \(pattern)") }
     }
 
-    /// from から前（後ろ）へ探す。後ろへ探すときは、頭が from より前にある一致のうち最も後ろのもの
+    /// from から前（後ろ）へ探す。
+    /// 後ろへ探すときは、一致の終わりが end（= min(from, lim.upperBound)）以下のうち、頭が最も後ろのものを採る（Emacs の search_buffer_re）。
+    /// 探す頭は書記素の境目だけ（features §12・handoff #7）。
     static func findRegex(_ re: NSRegularExpression, in t: RegexText, from: Int, forward: Bool,
                           limit: Range<Int>? = nil) -> NSTextCheckingResult? {
         let lim = limit ?? 0..<(t.u16.count - 1)
         if forward {
             let start = max(from, lim.lowerBound)
             guard start <= lim.upperBound else { return nil }
-            return re.firstMatch(in: t.string, options: [.withTransparentBounds],
+            return re.firstMatch(in: t.string, options: [.withTransparentBounds, .withoutAnchoringBounds],
                                  range: t.nsRange(start..<lim.upperBound))
         }
-        var best: NSTextCheckingResult?
         let end = min(from, lim.upperBound)
         guard end >= lim.lowerBound else { return nil }
-        re.enumerateMatches(in: t.string, options: [.withTransparentBounds], range: t.nsRange(lim.lowerBound..<lim.upperBound)) { m, _, stop in
-            guard let m else { return }
-            if t.charIndex(m.range.location) < end { best = m } else { stop.pointee = true }
+        let endU16 = t.u16[end]
+        // 頭を書記素の境目ごとに end から lim.lowerBound へ戻しながら anchored で試す。
+        // 最初に見つかったものが定義上「終わり <= end のうち頭が最も後ろのもの」。
+        // 遠くまで探す場合（4096 文字超）は前方走査にフォールバックし、書記素の境目の頭だけ採る。
+        let probeLimit = max(lim.lowerBound, end - 4096)
+        var pos = end
+        while pos >= probeLimit {
+            let startU16 = t.u16[pos]
+            let r = NSRange(location: startU16, length: endU16 - startU16)
+            if let m = re.firstMatch(in: t.string, options: [.anchored, .withTransparentBounds, .withoutAnchoringBounds], range: r) {
+                return m
+            }
+            if pos == probeLimit { break }
+            pos -= 1
+        }
+        if probeLimit == lim.lowerBound { return nil }
+        // 遠い一致のフォールバック: lim.lowerBound ..< end の範囲で頭を書記素境目で順に探す
+        let graphemeStarts = Set(t.u16[lim.lowerBound...probeLimit])
+        var best: NSTextCheckingResult?
+        var scanPos = lim.lowerBound
+        while scanPos <= probeLimit {
+            let startU16 = t.u16[scanPos]
+            let r = NSRange(location: startU16, length: endU16 - startU16)
+            guard let m = re.firstMatch(in: t.string, options: [.withTransparentBounds, .withoutAnchoringBounds], range: r) else {
+                break
+            }
+            let mStart = t.charIndex(m.range.location)
+            if mStart > probeLimit { break }
+            if graphemeStarts.contains(m.range.location) {
+                best = m
+                scanPos = mStart + 1
+            } else {
+                scanPos = mStart
+            }
         }
         return best
     }
 
     /// re-search-forward / backward の本体。移った位置を返す
-    /// count が負なら逆向き、0 なら動かない。マークは対話で呼ばれたときだけ置く（search-* と同じ規則。2026-11-29 に直した）
+    /// count が負なら逆向き、0 なら動かない。空の一致は飛ばさず採る（features §12・#100）。
+    /// マークは対話で呼ばれたときだけ置く（search-* と同じ規則）
     func reSearch(_ pattern: String, forward fwd: Bool, count: Int) throws -> Int {
         let re = try Editor.compileRegex(pattern)
         if count == 0 { return point }
@@ -107,10 +140,9 @@ extension Editor {
                 throw EditorError("Search failed: \"\(pattern)\"")
             }
             let r = t.range(m.range)
-            // 空の一致で止まらないように 1 文字進める
-            p = forward ? (r.isEmpty && r.upperBound == p ? r.upperBound + 1 : r.upperBound) : r.lowerBound
+            p = forward ? r.upperBound : r.lowerBound
         }
-        if calledInteractively { currentBuffer.mark = currentBuffer.makeMarker(point) }
+        if calledInteractively { currentBuffer.pushMark(point) }
         point = min(p, currentBuffer.count)
         return point
     }

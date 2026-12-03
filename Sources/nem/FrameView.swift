@@ -622,6 +622,9 @@ final class FrameView: NSView, NSTextInputClient {
 
     /// ドラッグで領域を選ぶときの起点・端末へ送っているボタン・ホイールの端数
     private var dragAnchor: Int?
+    private var dragWindow: Window?
+    private var dragMoved = false
+    private var dragClickCount = 1
     private var mouseButtonToTerminal: Int?
     private var wheelRemainder: CGFloat = 0
     private var wheelRemainderX: CGFloat = 0
@@ -642,7 +645,9 @@ final class FrameView: NSView, NSTextInputClient {
         let x = max(0, p.x - textLeft(r, gutter: editor.lineNumberColumns(b)))
         let col = Int(x / charWidth)
         let rows = editor.screenRows(w)
-        let sr = rows[min(row, rows.count - 1)]
+        // 最終行より下を押したら point-max（S-63・display.md §8）
+        if row >= rows.count { return (b.count, row, col) }
+        let sr = rows[row]
         let ls = b.lineStart(sr.line)
         if b.terminal != nil {
             // 端末はマス目: エミュレータと同じ文字幅で数える
@@ -652,18 +657,20 @@ final class FrameView: NSView, NSTextInputClient {
         return (ls + sr.layout.nearestIndex(row: sr.row, column: column), row, col)
     }
 
-    /// 端末の中のアプリがマウスを求めているなら送る。送ったら true
-    private func sendMouseToTerminal(_ w: Window, _ ev: String, row: Int, col: Int, button: Int, _ event: NSEvent) -> Bool {
-        guard let t = w.buffer.terminal, t.charMode, t.emulator.mouseTracking != 0 else { return false }
-        let b = w.buffer
-        let screenRow = b.line(of: w.start.position) + row - t.screenStartLine
+    private func modifierPrefix(_ flags: NSEvent.ModifierFlags) -> String {
+        var p = ""
+        if flags.contains(.control) { p += "C-" }
+        if flags.contains(.option) { p += "M-" }
+        if flags.contains(.shift) { p += "S-" }
+        return p
+    }
+
+    private func terminalModifiers(_ flags: NSEvent.ModifierFlags) -> String {
         var mods: [String] = []
-        if event.modifierFlags.contains(.shift) { mods.append("shift") }
-        if event.modifierFlags.contains(.option) { mods.append("meta") }
-        if event.modifierFlags.contains(.control) { mods.append("control") }
-        let r = try? editor.call("terminal-mouse", ["event": .string(ev), "col": .int(col), "row": .int(screenRow),
-                                                    "button": .int(button), "modifiers": .string(mods.joined(separator: " "))])
-        return r == .bool(true)
+        if flags.contains(.shift) { mods.append("shift") }
+        if flags.contains(.option) { mods.append("meta") }
+        if flags.contains(.control) { mods.append("control") }
+        return mods.joined(separator: " ")
     }
 
     override func mouseDown(with event: NSEvent) { handleMouseDown(event, button: 0) }
@@ -674,27 +681,60 @@ final class FrameView: NSView, NSTextInputClient {
         editor.selectFrame(neFrame)
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
+        let mod = modifierPrefix(event.modifierFlags)
+        let emacsBtn = button == 0 ? 1 : (button == 1 ? 2 : 3)
+
+        // ミニバッファの入力領域クリック（window = 0）
+        if p.y >= bounds.height - minibufferHeight {
+            dragAnchor = nil; dragWindow = nil; dragMoved = false
+            if editor.minibufferActive, let prompt = editor.minibufferPrompt {
+                let promptW = CGFloat(prompt.count) * charWidth + 6
+                let col = max(0, Int((p.x - promptW) / charWidth))
+                let pos = min(editor.minibufferBuffer.count, col)
+                let evName = "\(mod)<down-mouse-\(emacsBtn)>"
+                editor.handleEvent(evName, context: ["window": .int(0), "position": .int(pos), "click-count": .int(event.clickCount)])
+                refresh()
+            }
+            return
+        }
+
         guard let (w, r, inText) = windowAt(p) else { return }
-        if w !== editor.selectedWindow { editor.selectWindow(w) }
-        guard inText else { refresh(); return }
+        if !inText {
+            // モードライン押下: ドラッグ・離しは事象にしない（keys.md §1.3）
+            dragAnchor = nil; dragWindow = nil; dragMoved = false
+            let evName = "<mode-line> \(mod)<down-mouse-\(emacsBtn)>"
+            editor.handleEvent(evName, context: ["window": .int(w.id)])
+            refresh()
+            return
+        }
+
         let h = hit(w, r, p)
-        if sendMouseToTerminal(w, "press", row: h.row, col: h.col, button: button, event) {
-            mouseButtonToTerminal = button; refresh(); return
+        let clicks = max(1, event.clickCount)
+        let clickPrefix = clicks == 2 ? "double-" : (clicks >= 3 ? "triple-" : "")
+        let evName = "\(mod)<\(clickPrefix)down-mouse-\(emacsBtn)>"
+        var ctx: [String: Value] = [
+            "window": .int(w.id),
+            "position": .int(h.pos),
+            "click-count": .int(clicks),
+            "event": .string("press"),
+            "col": .int(h.col),
+            "row": .int(w.buffer.terminal.map { w.buffer.line(of: w.start.position) + h.row - $0.screenStartLine } ?? h.row),
+            "button": .int(button),
+            "modifiers": .string(terminalModifiers(event.modifierFlags))
+        ]
+        if button == 0 {
+            dragAnchor = h.pos
+            dragWindow = w
+            dragMoved = false
+            dragClickCount = clicks
+        } else {
+            dragAnchor = nil; dragWindow = nil; dragMoved = false
         }
-        guard button == 0 else { refresh(); return }
-        let b = w.buffer
-        // 端末（char モード）の画面はカーソルに縛られるので、クリックでは動かさない（ドラッグで選ぶとコピーの状態に入る）
-        if let t = b.terminal, t.charMode { dragAnchor = h.pos; refresh(); return }
-        b.markActive = false
-        editor.point = h.pos
-        if event.clickCount == 2 {
-            // 2 回押しで語を選ぶ
-            var s = h.pos, e = h.pos
-            while s > 0, let c = b.char(at: s - 1), c.isLetter || c.isNumber || c == "_" { s -= 1 }
-            while let c = b.char(at: e), c.isLetter || c.isNumber || c == "_" { e += 1 }
-            if s < e { b.mark = b.makeMarker(s); b.markActive = true; editor.point = e }
+        if let t = w.buffer.terminal, t.charMode, t.emulator.mouseTracking != 0 {
+            mouseButtonToTerminal = button
         }
-        dragAnchor = h.pos
+        ctx["start"] = .int(h.pos)
+        editor.handleEvent(evName, context: ctx)
         refresh()
     }
 
@@ -703,50 +743,86 @@ final class FrameView: NSView, NSTextInputClient {
 
     private func handleMouseDragged(_ event: NSEvent, button: Int) {
         let p = convert(event.locationInWindow, from: nil)
-        let w = editor.selectedWindow
-        guard w !== editor.minibufferWindow,
+        guard let w = dragWindow ?? (mouseButtonToTerminal != nil ? editor.selectedWindow : nil),
+              w !== editor.minibufferWindow,
               let r = neFrame.layout.frames(in: CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - minibufferHeight))
                 .first(where: { $0.0 === w })?.1 else { return }
         let h = hit(w, r, CGPoint(x: p.x, y: min(max(p.y, r.minY), r.maxY - lineHeight - 5)))
         if let btn = mouseButtonToTerminal {
-            _ = sendMouseToTerminal(w, "drag", row: h.row, col: h.col, button: btn, event); return
+            let screenRow = w.buffer.terminal.map { w.buffer.line(of: w.start.position) + h.row - $0.screenStartLine } ?? h.row
+            editor.handleEvent("<drag-motion-mouse-1>", context: [
+                "window": .int(w.id), "position": .int(h.pos), "start": .int(dragAnchor ?? h.pos),
+                "event": .string("drag"), "col": .int(h.col), "row": .int(screenRow),
+                "button": .int(btn), "modifiers": .string(terminalModifiers(event.modifierFlags))
+            ])
+            refresh()
+            return
         }
-        guard button == 0, let anchor = dragAnchor, anchor != h.pos else { return }
-        let b = w.buffer
-        // 端末の char モードでドラッグしたら、コピーの状態（C-c C-j）に入って選ぶ（C-c C-k で戻る）
-        if let t = b.terminal, t.charMode { _ = try? editor.call("terminal-copy-mode") }
-        if !b.markActive { b.mark = b.makeMarker(anchor); b.markActive = true }
-        editor.point = h.pos
+        guard button == 0, let anchor = dragAnchor else { return }
+        if anchor != h.pos { dragMoved = true }
+        let mod = modifierPrefix(event.modifierFlags)
+        let screenRow = w.buffer.terminal.map { w.buffer.line(of: w.start.position) + h.row - $0.screenStartLine } ?? h.row
+        editor.handleEvent("\(mod)<drag-motion-mouse-1>", context: [
+            "window": .int(w.id), "start": .int(anchor), "position": .int(h.pos),
+            "event": .string("drag"), "col": .int(h.col), "row": .int(screenRow),
+            "button": .int(0), "modifiers": .string(terminalModifiers(event.modifierFlags))
+        ])
         refresh()
     }
 
-    override func mouseUp(with event: NSEvent) { handleMouseUp(event) }
-    override func rightMouseUp(with event: NSEvent) { handleMouseUp(event) }
-    override func otherMouseUp(with event: NSEvent) { handleMouseUp(event) }
+    override func mouseUp(with event: NSEvent) { handleMouseUp(event, button: 0) }
+    override func rightMouseUp(with event: NSEvent) { handleMouseUp(event, button: 2) }
+    override func otherMouseUp(with event: NSEvent) { handleMouseUp(event, button: 1) }
 
-    private func handleMouseUp(_ event: NSEvent) {
-        defer { dragAnchor = nil; mouseButtonToTerminal = nil }
-        guard let btn = mouseButtonToTerminal else { return }
+    private func handleMouseUp(_ event: NSEvent, button: Int) {
+        let anchor = dragAnchor
+        let w = dragWindow
+        let moved = dragMoved
+        let clicks = dragClickCount
+        let termBtn = mouseButtonToTerminal
+        defer { dragAnchor = nil; dragWindow = nil; dragMoved = false; mouseButtonToTerminal = nil }
+
         let p = convert(event.locationInWindow, from: nil)
-        if let (w, r, _) = windowAt(p) {
-            let h = hit(w, r, p)
-            _ = sendMouseToTerminal(w, "release", row: h.row, col: h.col, button: btn, event)
+        if let btn = termBtn, let (tw, tr, _) = windowAt(p) {
+            let h = hit(tw, tr, p)
+            let screenRow = tw.buffer.terminal.map { tw.buffer.line(of: tw.start.position) + h.row - $0.screenStartLine } ?? h.row
+            editor.handleEvent("<mouse-1>", context: [
+                "window": .int(tw.id), "position": .int(h.pos),
+                "event": .string("release"), "col": .int(h.col), "row": .int(screenRow),
+                "button": .int(btn), "modifiers": .string(terminalModifiers(event.modifierFlags))
+            ])
+            refresh()
+            return
         }
+        guard button == 0, let anchor, let w else { return }
+        let mod = modifierPrefix(event.modifierFlags)
+        if moved, let r = neFrame.layout.frames(in: CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - minibufferHeight)).first(where: { $0.0 === w })?.1 {
+            let h = hit(w, r, CGPoint(x: p.x, y: min(max(p.y, r.minY), r.maxY - lineHeight - 5)))
+            editor.handleEvent("\(mod)<drag-mouse-1>", context: ["window": .int(w.id), "start": .int(anchor), "position": .int(h.pos)])
+        } else if clicks == 1 {
+            editor.handleEvent("\(mod)<mouse-1>", context: ["window": .int(w.id), "position": .int(anchor)])
+        } else {
+            let cp = clicks == 2 ? "double-" : "triple-"
+            editor.handleEvent("\(mod)<\(cp)mouse-1>", context: ["window": .int(w.id), "position": .int(anchor)])
+        }
+        refresh()
     }
 
     override func scrollWheel(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         guard let (w, r, _) = windowAt(p) else { return }
+        let mod = modifierPrefix(event.modifierFlags)
         // トラックパッドは画素、ホイールは行で来る
         let dy = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / lineHeight : event.scrollingDeltaY
-        // 横の動きが主なら横スクロール（横スクロールの表示と表の中）
         let dx = event.hasPreciseScrollingDeltas ? event.scrollingDeltaX / charWidth : event.scrollingDeltaX
         if abs(dx) > abs(dy) {
             wheelRemainderX += dx
             let m = Int(wheelRemainderX)
             guard m != 0 else { return }
             wheelRemainderX -= CGFloat(m)
-            if editor.scrollWindow(w, byColumns: -m) { refresh() }
+            let evName = m > 0 ? "\(mod)<wheel-left>" : "\(mod)<wheel-right>"
+            editor.handleEvent(evName, context: ["window": .int(w.id), "columns": .int(-m)])
+            refresh()
             return
         }
         wheelRemainder += dy
@@ -754,19 +830,23 @@ final class FrameView: NSView, NSTextInputClient {
         guard n != 0 else { return }
         wheelRemainder -= CGFloat(n)
         let up = n > 0
-        if let t = w.buffer.terminal, t.charMode {
-            let h = hit(w, r, p)
-            if t.emulator.mouseTracking != 0 {
-                for _ in 0..<min(abs(n), 10) { _ = sendMouseToTerminal(w, up ? "wheel-up" : "wheel-down", row: h.row, col: h.col, button: 0, event) }
-                return
-            }
-            if t.emulator.usingAltScreen {
-                // 代替画面（less・vim など）では上下の矢印として送る（DECSET 1007 相当）
-                for _ in 0..<min(abs(n), 10) { editor.run("terminal-send-key", args: ["key": .string(up ? "<up>" : "<down>")]) }
-                refresh(); return
-            }
+        let h = hit(w, r, p)
+        let screenRow = w.buffer.terminal.map { w.buffer.line(of: w.start.position) + h.row - $0.screenStartLine } ?? h.row
+        let evName = up ? "\(mod)<wheel-up>" : "\(mod)<wheel-down>"
+        var ctx: [String: Value] = [
+            "window": .int(w.id),
+            "event": .string(up ? "wheel-up" : "wheel-down"),
+            "col": .int(h.col),
+            "row": .int(screenRow),
+            "button": .int(0),
+            "modifiers": .string(terminalModifiers(event.modifierFlags))
+        ]
+        if event.modifierFlags.contains(.shift) {
+            ctx["columns"] = .int(-n)
+        } else {
+            ctx["rows"] = .int(-n)
         }
-        editor.scrollWindow(w, byRows: -n)
+        editor.handleEvent(evName, context: ctx)
         refresh()
     }
 

@@ -14,7 +14,7 @@ func displayTests() {
         check(r == [OpenRequest(path: "/tmp/w/x.txt", line: 3)], "--cwd and its value are not files (\(r))")
         let before = Buffer.initialDirectory, cwd = FileManager.default.currentDirectoryPath
         Editor.applyLaunchDirectory(fromArguments: ["--cwd", "/"])
-        check(Editor().currentBuffer.defaultDirectory == "/", "an explicit / is kept")
+        check(makeEditor().currentBuffer.defaultDirectory == "/", "an explicit / is kept")
         Editor.applyLaunchDirectory(fromArguments: ["--cwd", "/no/such/directory"])
         check(Buffer.initialDirectory == "/", "a missing directory is ignored")
         Buffer.initialDirectory = before
@@ -143,7 +143,7 @@ func displayTests() {
 
     // 6. 表の桁揃え（markdown-mode）
     do {
-        let e = Editor()
+        let e = makeEditor()
         let js = Scripting(editor: e)
         if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
         let b = e.createBuffer("t.md"); e.switchTo(b)
@@ -239,7 +239,7 @@ func boxDrawingTests() {
 
 // Markdown のプレビュー: 入れ子のリスト・脚注・GitHub の注記・文書の中のリンク
 func previewTests() {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
     func html(_ md: String) -> String {

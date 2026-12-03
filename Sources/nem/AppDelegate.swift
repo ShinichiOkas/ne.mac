@@ -85,6 +85,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSPasteboard.general.setString(s, forType: .string)
         }
         editor.clipboardRead = { NSPasteboard.general.string(forType: .string) }
+        editor.inputMethodList = { InputSource.listNames() }
+        editor.inputMethodCurrent = { InputSource.currentName() }
+        editor.inputMethodSelect = { name in InputSource.select(name: name) }
+        editor.shareHandler = { [unowned self] text in
+            guard let v = self.view else { return }
+            let picker = NSSharingServicePicker(items: [text])
+            picker.show(relativeTo: CGRect(x: v.bounds.midX, y: v.bounds.midY, width: 1, height: 1), of: v, preferredEdge: .minY)
+        }
 
         if snapshotMode {
             // 検証用: キーボードの事象を合成して表示側（keyDown）へ流す。characters に IME 越しの文字（全角など）を与えられる
@@ -132,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let custom = nemDirectory.appendingPathComponent("custom.json")
             editor.customFile = custom
             editor.stateDirectory = custom.deletingLastPathComponent()
+            LLMSettings.storageFileURL = custom.deletingLastPathComponent().appendingPathComponent("llm.json")
             var badState = editor.loadPersistentState()
             if quickStart {
                 // -q は custom.json を読まず、書かない（読まなかった中身を既定値で上書きしない）

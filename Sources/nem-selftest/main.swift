@@ -9,8 +9,22 @@ var passed = 0
 func check(_ cond: @autoclosure () -> Bool, _ label: String, file: String = #file, line: Int = #line) {
     if cond() { passed += 1 } else { failures += 1; print("FAIL \(label) (\((file as NSString).lastPathComponent):\(line))") }
 }
-func fresh() -> Editor {
+/// built-in の bindings.js と faces.js を読み込む（AD-5: キーと顔の既定は JS 宣言）
+func loadCoreDeclarations(_ e: Editor) {
+    let js = Scripting(editor: e)
+    if let d = Scripting.bundledModesDirectory {
+        _ = js.load(d.appendingPathComponent("bindings.js"))
+        _ = js.load(d.appendingPathComponent("faces.js"))
+        e.applyPendingCustomFaces()
+    }
+}
+func makeEditor() -> Editor {
     let e = Editor()
+    loadCoreDeclarations(e)
+    return e
+}
+func fresh() -> Editor {
+    let e = makeEditor()
     e.currentBuffer.setText("")
     e.point = 0
     return e
@@ -197,7 +211,7 @@ do {
     _ = try? e.call("llm", [:])
     check(askedProvider == nil, "llm without provider uses the selected one")
     check((try? e.call("llm", ["provider": .int(1)])) == nil, "llm provider must be a string")
-    let r = Editor(); r.currentBuffer.setText("q"); r.currentBuffer.readOnly = true
+    let r = makeEditor(); r.currentBuffer.setText("q"); r.currentBuffer.readOnly = true
     r.assistantHandler = { _, _, _ in }
     var refused = ""
     do { try r.call("llm", [:]) } catch { refused = "\(error)" }
@@ -405,7 +419,7 @@ do {
 
 // クラウド 4 社: キー無し → 未設定の案内、偽のキー → 各社の認証エラーが返る（宛先・ヘッダの確かめ）
 // 既定のモデルと M-x llm の指示は同梱の JS が宣言する（AD-5）。提供元を呼ぶ検査より前に用意する
-let llmEditor = Editor()
+let llmEditor = makeEditor()
 let llmJS = Scripting(editor: llmEditor)
 if let d = Scripting.bundledModesDirectory { llmJS.loadDirectory(d) }
 Assistant.install(on: llmEditor)
@@ -430,7 +444,7 @@ do {
     if let k = hadKey { setenv("ANTHROPIC_API_KEY", k, 1) } else { unsetenv("ANTHROPIC_API_KEY") }
     // 知らない提供元は本物の口で確かめる（バッファは変えない）
     bare.currentBuffer.setText("abc"); bare.point = 0
-    bare.feedKeys("C-x h")
+    _ = try? bare.call("mark-whole-buffer")
     bare.run("llm", args: ["provider": .string("nope")])
     check(bare.echo == "nope: 知らない提供元" && bare.currentBuffer.string == "abc", "unknown provider message (\(bare.echo))")
     Assistant.install(on: llmEditor)
@@ -569,7 +583,7 @@ do {
 
 // MARK: 補完（ミニバッファ）
 do {
-    let e = Editor()
+    let e = makeEditor()
     // M-x: TAB で共通の頭まで、SPC で語の区切りまで
     e.feedKeys("M-x"); e.insertText("forward-ch")
     e.feedKeys("TAB")
@@ -632,7 +646,7 @@ do {
 
 // MARK: カレントディレクトリ（default-directory・M-x cd）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let root = (NSTemporaryDirectory() as NSString).appendingPathComponent("ne-cd-\(getpid())")
     let rootPath = (root as NSString).standardizingPath
     try? FileManager.default.createDirectory(atPath: root + "/sub/deep", withIntermediateDirectories: true)
@@ -679,7 +693,7 @@ do {
 
 // MARK: ミニバッファの履歴（M-p・M-n）
 do {
-    let e = Editor()
+    let e = makeEditor()
     e.currentBuffer.setText("abcdef"); e.point = 0
     e.feedKeys("M-x"); e.insertText("forward-char"); e.feedKeys("RET")
     e.feedKeys("M-x"); e.insertText("move-end-of-line"); e.feedKeys("RET")
@@ -720,7 +734,7 @@ do {
 
 // MARK: 設定項目（AD-5 の界面 1）
 do {
-    let e = Editor()
+    let e = makeEditor()
     check(e.option("tab-width") == .int(8), "option default")
     _ = try? e.call("set-option", ["name": "tab-width", "value": 4])
     check(e.option("tab-width") == .int(4), "set-option global")
@@ -743,12 +757,12 @@ do {
     // 保存と読み込み
     let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ne-custom-\(getpid()).json")
     try? e.saveCustomOptions(to: url)
-    let e2 = Editor()
+    let e2 = makeEditor()
     let bad = e2.loadCustomOptions(from: url)
     check(bad.isEmpty && e2.option("font-size") == .int(18) && e2.option("tab-width") == .int(4)
           && e2.option("indent-tabs-mode") == .bool(true), "custom.json round trip")
     try? "{\"tab-width\": \"wide\", \"later-option\": 3}".write(to: url, atomically: true, encoding: .utf8)
-    let e3 = Editor()
+    let e3 = makeEditor()
     check(e3.loadCustomOptions(from: url) == ["tab-width"], "custom.json type error reported")
     try? e3.defineOption(Option("later-option", .int, default: .int(0), doc: ""))
     check(e3.option("later-option") == .int(3), "custom value for option defined later")
@@ -765,7 +779,7 @@ do {
 
 // MARK: モード（AD-5 の界面 2）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     let n = Scripting.bundledModesDirectory.map { js.loadDirectory($0) } ?? 0
     check(n >= 1 && js.loadErrors.isEmpty, "bundled modes load (\(js.loadErrors))")
@@ -839,7 +853,7 @@ do {
 
 // MARK: 出力の読み方と操作一覧の宣言は同梱の JS（AD-5・2026-11-30）
 do {
-    let e = Editor()
+    let e = makeEditor()
     check(e.errorLineRegex == nil, "no error-line rule without bundled JS")
     let js = Scripting(editor: e)
     if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
@@ -870,22 +884,22 @@ do {
         let r = try? e.call("grep", ["pattern": "TODO", "directory": .string(dir), "command": .string("grep -rn TODO .")])
         return r?.stringValue ?? "?"
     }
-    check(grepTodo().contains("./a.c:2:// TODO: fix"), "grep unaffected by compilation-error-regexp (\(grepTodo()))")
+    check(grepTodo().contains("a.c:2:// TODO: fix"), "grep unaffected by compilation-error-regexp (\(grepTodo()))")
     try! e.setOption("grep-result-regexp", .string("^NOTHING (x) (\\d+)"))
     check(grepTodo() == "（見つかりません）", "grep follows grep-result-regexp (\(grepTodo()))")
-    try! e.setOption("grep-result-regexp", .string("^\\./([^:]+):(\\d+):"))
-    check(grepTodo().contains("./a.c:2:"), "grep-result-regexp is user-replaceable")
+    try! e.setOption("grep-result-regexp", .string("^([^:]+):(\\d+):"))
+    check(grepTodo().contains("a.c:2:"), "grep-result-regexp is user-replaceable")
     try! e.setOption("compilation-error-regexp", .string("^at (\\S+) line (\\d+)"))
-    check(e.errorLineRegex?.pattern == "^at (\\S+) line (\\d+)" && e.grepLineRegex?.pattern == "^\\./([^:]+):(\\d+):",
+    check(e.errorLineRegex?.pattern == "^at (\\S+) line (\\d+)" && e.grepLineRegex?.pattern == "^([^:]+):(\\d+):",
           "the two rules are independent")
     // 色付けの規則の組の番号が範囲の外（負・多すぎ）でも落ちない
     _ = js.evaluate("nem.setModeSyntax('grep-mode', {patterns: [{match: 'TODO', group: -1, face: 'error'}, {match: 'TODO', group: 9, face: 'error'}, {match: 'END', face: 'warning'}]})")
     let gb = e.createBuffer("*group-range*"); gb.setText("TODO END\n"); try! e.setMajorMode(gb, "grep-mode"); e.fontify(gb, through: 10)
     check(gb.styles.count > 5 && gb.styles[0] == 0 && gb.styles[5] == Faces.id("warning"), "out-of-range highlight group is ignored")
     // 組が足りない・当たらない正規表現でも落ちない
-    for (pattern, hit) in [("^\\./([^:]+):(\\d+):", true), ("^\\./([^:]+):", false), ("TODO", false), ("^(x)?\\./[^:]+:(\\d+):", false)] {
+    for (pattern, hit) in [("^([^:]+):(\\d+):", true), ("^([^:]+):", false), ("TODO", false), ("^(x)?[^:]+:(\\d+):", false)] {
         try! e.setOption("grep-result-regexp", .string(pattern))
-        check(grepTodo().contains("./a.c:2:") == hit, "regexp with missing groups does not crash: \(pattern)")
+        check(grepTodo().contains("a.c:2:") == hit, "regexp with missing groups does not crash: \(pattern)")
     }
     try? FileManager.default.removeItem(atPath: dir)
     check(js.evaluate("nem.setModeSyntax('no-such-mode', {})").contains("モードがありません"), "setModeSyntax unknown mode")
@@ -896,7 +910,7 @@ do {
 
 // MARK: 色付け（AD-5 の界面 3）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
     check(js.loadErrors.isEmpty, "modes with syntax load (\(js.loadErrors))")
@@ -964,7 +978,7 @@ do {
 
 // MARK: 文字コード・改行（UTF-8・CP932、LF・CRLF）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let dir = NSTemporaryDirectory() + "ne-coding-\(getpid())/"
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     let sjis = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosJapanese.rawValue)))
@@ -1006,7 +1020,7 @@ do {
 
 // MARK: M-y・M-q・M-h・レジスタ・M-x shell
 do {
-    let e = Editor()
+    let e = makeEditor()
     e.currentBuffer.setText("")
     for w in ["one", "two", "three"] { e.insertText(w); e.feedKeys("C-SPC C-a C-w") }
     e.feedKeys("C-y")
@@ -1046,7 +1060,7 @@ do {
 
 // MARK: query-replace（M-%・C-M-%）・正規表現の検索
 do {
-    let e = Editor()
+    let e = makeEditor()
     var log: [Invocation] = []
     e.invocationObserver = { log.append($0) }
     e.currentBuffer.setText("cat dog cat bird cat"); e.point = 0
@@ -1089,7 +1103,7 @@ do {
     _ = try? e.call("re-search-forward", ["regexp": "[a-z]+\\d+", "count": 2])
     check(e.point == e.currentBuffer.count, "re-search-forward count 2")
     _ = try? e.call("re-search-backward", ["regexp": "\\d+"])
-    check(e.point == 15, "re-search-backward (\(e.point))")
+    check(e.point == 17, "re-search-backward (\(e.point))")
     e.point = 0
     log.removeAll()
     e.feedKeys("C-M-s"); e.insertText("c\\d")
@@ -1103,7 +1117,7 @@ do {
 
 // MARK: ヘルプ（<f1>）
 do {
-    let e = Editor()
+    let e = makeEditor()
     e.feedKeys("<f1> c C-x C-f")
     check(e.echo == "C-x C-f runs the command find-file", "describe-key-briefly with prefix")
     e.feedKeys("<f1> c"); e.insertText("a")
@@ -1141,7 +1155,7 @@ do {
 
 // MARK: キーボードマクロ（C-x ( C-x ) C-x e・AD-2）
 do {
-    let e = Editor()
+    let e = makeEditor()
     e.currentBuffer.setText("apple\nbanana\ncherry\n"); e.point = 0
     e.feedKeys("C-x (")
     check(e.isDefiningMacro && e.modeLineName(e.currentBuffer).hasSuffix("Def"), "defining shown in modeline")
@@ -1194,7 +1208,7 @@ do {
 
 // MARK: シェルのコマンド（M-!・M-|）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let dir = (NSTemporaryDirectory() as NSString).appendingPathComponent("ne-sh-\(getpid())")
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     _ = try? e.call("cd", ["directory": .string(dir)])
@@ -1234,7 +1248,7 @@ do {
 
 // MARK: M-x compile（プロジェクトの種類から既定のコマンド・エラーの行へ）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
     check(js.loadErrors.isEmpty && e.projectTypes.count >= 8, "project types load (\(js.loadErrors))")
@@ -1296,7 +1310,7 @@ do {
 
 // MARK: M-/（dabbrev-expand）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let other = e.createBuffer("notes")
     other.setText("configuration_far")
     let b = e.createBuffer("work"); e.switchTo(b)
@@ -1325,7 +1339,7 @@ do {
 
 // MARK: Dired（C-x d）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let fm = FileManager.default
     let root = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-dired-\(getpid())") as NSString).standardizingPath
     try? fm.createDirectory(atPath: root + "/sub", withIntermediateDirectories: true)
@@ -1389,7 +1403,7 @@ do {
 
 // MARK: M-x customize
 do {
-    let e = Editor()
+    let e = makeEditor()
     let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ne-cust-\(getpid())/custom.json")
     e.customFile = url
     e.feedKeys("M-x"); e.insertText("customize"); e.feedKeys("RET")
@@ -1425,7 +1439,7 @@ do {
     e.point = b.lineStart(lineOf("tab-width")); e.feedKeys("r")
     check(e.option("tab-width") == .int(8) && b.lineText(lineOf("tab-width")).contains("[変更（未保存）]"), "r resets to default")
     // 別のエディタで読み込むと顔も戻る
-    let e2 = Editor()
+    let e2 = makeEditor()
     _ = e2.loadCustomOptions(from: url)
     check(Faces.table["keyword"]?.fg == .rgb(0xc0, 0x30, 0x30) && e2.option("indent-tabs-mode") == .bool(true), "load faces + options")
     e.setFace("keyword", Faces.builtin["keyword"]!)
@@ -1437,7 +1451,7 @@ do {
 
 // MARK: 外から開く（起動用の nem コマンド・nemac:// URL・+行）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let dir = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-open-\(getpid())") as NSString).standardizingPath
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     try? "a\nb\nc\nd\n".write(toFile: dir + "/x.txt", atomically: true, encoding: .utf8)
@@ -1466,7 +1480,7 @@ do {
 
 // MARK: フレーム（C-x 5）
 do {
-    let e = Editor()
+    let e = makeEditor()
     var created = 0, deleted = 0, raised = 0
     e.frameCreated = { _ in created += 1 }
     e.frameDeleted = { _ in deleted += 1 }
@@ -1517,9 +1531,10 @@ do {
 // MARK: 再起動しても残す（名前を付けたマクロ・compile のコマンド）
 do {
     let state = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ne-state-\(getpid())")
-    let e = Editor()
+    let e = makeEditor()
     e.stateDirectory = state
-    e.currentBuffer.setText("")
+    e.currentBuffer.setText("\n")
+    e.point = 0
     e.feedKeys("C-x ("); e.insertText("// "); e.feedKeys("C-a C-n C-x )")
     e.feedKeys("M-x"); e.insertText("name-last-kbd-macro"); e.feedKeys("RET"); e.insertText("comment-line-js"); e.feedKeys("RET")
     check(e.echo.contains("保存しました") && FileManager.default.fileExists(atPath: state.path + "/macros.json"), "named macro saved")
@@ -1531,7 +1546,7 @@ do {
     _ = try? e.call("compile", ["command": "make all"])
     wait({ e.buffer(named: "*compilation*")?.string.contains("Compilation finished") ?? false }, 10)
     // 別のエディタ（再起動の代わり）で読み込む
-    let e2 = Editor()
+    let e2 = makeEditor()
     e2.stateDirectory = state
     check(e2.loadPersistentState().isEmpty, "state loads without errors")
     check(e2.commands["comment-line-js"]?.implemented == true, "named macro restored as command")
@@ -1544,18 +1559,18 @@ do {
     e2.feedKeys("C-g")
     // 消すと保存からも消える
     _ = try? e2.call("delete-kbd-macro", ["name": "comment-line-js"])
-    let e3 = Editor(); e3.stateDirectory = state; e3.loadPersistentState()
+    let e3 = makeEditor(); e3.stateDirectory = state; e3.loadPersistentState()
     check(e2.commands["comment-line-js"] == nil && e3.commands["comment-line-js"] == nil, "delete-kbd-macro removes from file")
     // 壊れたファイルは知らせる・組み込みのコマンド名は上書きしない
     try? "{\"forward-char\": [{\"name\": \"end-of-buffer\"}]}".write(to: state.appendingPathComponent("macros.json"), atomically: true, encoding: .utf8)
     try? "not json".write(to: state.appendingPathComponent("compile-commands.json"), atomically: true, encoding: .utf8)
-    let e4 = Editor(); e4.stateDirectory = state
+    let e4 = makeEditor(); e4.stateDirectory = state
     let bad = e4.loadPersistentState()
     check(bad.contains { $0.contains("forward-char") } && bad.contains("compile-commands.json"), "bad state reported (\(bad))")
     e4.currentBuffer.setText("xyz"); e4.point = 0; _ = try? e4.call("forward-char")
     check(e4.point == 1, "builtin not overridden by macro file")
     // 保存先が無ければ書かない
-    let e5 = Editor()
+    let e5 = makeEditor()
     e5.feedKeys("C-x ("); e5.insertText("q"); e5.feedKeys("C-x )")
     _ = try? e5.call("name-last-kbd-macro", ["name": "tmp-macro"])
     check(e5.commands["tmp-macro"] != nil && !e5.echo.contains("保存"), "no state directory, no write")
@@ -1564,7 +1579,7 @@ do {
 
 // MARK: モードの基本の形（fundamental → special / text / prog）とマイナーモード
 do {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
     func chain(_ n: String) -> [String] { e.modeChain(n).map(\.name) }
@@ -1652,7 +1667,7 @@ do {
     check(em.mouseTracking == 0, "tracking off")
     // Shift+Enter は ESC CR
     check(TerminalSession.bytes(forKey: "S-RET", appCursor: false) == [0x1B, 0x0D], "S-RET sends ESC CR")
-    let e = Editor()
+    let e = makeEditor()
     e.currentBuffer.setText(""); e.feedKeys("S-RET")
     check(e.currentBuffer.string == "\n", "S-RET is newline in buffers")
     // 出力の多いとき（写しは 1 コマに 1 回へまとめる）
@@ -1671,7 +1686,7 @@ do {
 
 // MARK: Markdown のモード
 do {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
     check(js.loadErrors.isEmpty, "markdown.js loads (\(js.loadErrors))")
@@ -1742,7 +1757,7 @@ do {
 
 // MARK: AI のツールコール（偽の LLM で往復の仕組みを確かめる）
 do {
-    let e = Editor()
+    let e = makeEditor()
     Assistant.install(on: e)
     let dir = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-ai-\(getpid())") as NSString).standardizingPath
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -1813,7 +1828,7 @@ do {
 
 // MARK: nem の拡張を読み込む（load-file）・タイマー（ne.setTimeout）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     let f = NSTemporaryDirectory() + "ne-ext-\(getpid()).js"
     try? "nem.defineCommand('ext-hello', function(){ nem.call('switch-to-buffer', {name: '*Ext*'}); nem.call('erase-buffer', {}); nem.insert('tick 0'); var n = 0; function t(){ n++; nem.call('erase-buffer', {}); nem.insert('tick ' + n); if (n < 3) nem.setTimeout(t, 10); } nem.setTimeout(t, 10); });".write(toFile: f, atomically: true, encoding: .utf8)
@@ -1833,7 +1848,7 @@ do {
 
 // MARK: 同じ名前で保存してもバッファの名前は変わらない（AI が save-buffer {path} と書いたとき）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let f = NSTemporaryDirectory() + "ne-same-\(getpid()).txt"
     _ = try? e.call("find-file", ["path": .string(f)])
     e.insertText("x")
@@ -1844,7 +1859,7 @@ do {
 
 // MARK: 部分ごとの読み書き（大きなファイル: buffer-lines・search-lines・apply-patch・replace-text）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let b = e.currentBuffer
     b.setText((1...30).map { "line \($0)" }.joined(separator: "\n") + "\n")
     if case .string(let s)? = try? e.call("buffer-lines", ["start": 9, "count": 3]) {
@@ -1891,7 +1906,7 @@ do {
 
 // MARK: JS のコマンドの誤りはコマンドの誤りになる（AI に見えるように）・引数を受ける
 do {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     _ = js.evaluate("nem.defineCommand('js-boom', function(args){ return args.missing.x; });" +
                     "nem.defineCommand('js-async-boom', async function(args){ throw new Error('async bad'); });" +
@@ -1908,7 +1923,7 @@ do {
 
 // MARK: load-file はそれまでのタイマーを止める・create-file
 do {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     let f = NSTemporaryDirectory() + "ne-timer-\(getpid()).js"
     _ = try? e.call("create-file", ["path": .string(f), "text": "var hits = 0; nem.setTimeout(function(){ nem.setBufferText('*T*', 'fired'); }, 300);"])
@@ -1925,7 +1940,7 @@ do {
 
 // MARK: LLM の提供元・モデルを選ぶ（TAB で補完・続けてモデル）
 do {
-    let e = Editor()
+    let e = makeEditor()
     Assistant.install(on: e)
     let savedP = LLMSettings.provider, savedM = LLMSettings.model(for: .ollama)
     e.feedKeys("M-x"); e.insertText("llm-select-provider"); e.feedKeys("RET")
@@ -1951,7 +1966,7 @@ do {
 
 // MARK: AD-3: 外からコマンドを受ける口（Unix ソケット）
 do {
-    let e = Editor()
+    let e = makeEditor()
     e.currentBuffer.setText("alpha\nbeta\ngamma\n")
     let path = NSTemporaryDirectory() + "ne-sock-\(getpid()).sock"
     let srv = RemoteServer(editor: e, path: path)
@@ -2001,7 +2016,7 @@ do {
         wait({ !got.isEmpty }, 5)
         check(got.contains("\"ok\":true") && got.contains("*scratch*"), "socket round trip (\(got.prefix(80)))")
         // 二つ目の nem は、生きている口を奪わない
-        let srv2 = RemoteServer(editor: Editor(), path: path)
+        let srv2 = RemoteServer(editor: makeEditor(), path: path)
         check((try? srv2.start()) == nil && RemoteServer.isListening(path), "second server does not steal a live socket")
         srv.stop()
         check(!FileManager.default.fileExists(atPath: path), "socket removed on stop")
@@ -2071,7 +2086,7 @@ do {
 
 // MARK: 外から・AI から sleep-for しても、待つあいだタイマーが動く（nem を止めない）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     let path = NSTemporaryDirectory() + "ne-sleep-\(getpid()).sock"
     let srv = RemoteServer(editor: e, path: path)
@@ -2116,7 +2131,7 @@ do {
 
 // MARK: M-x grep（*grep* に出して C-x ` で飛ぶ・構造化の呼び出しは結果を返す）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }   // 結果の行の読み方（compilation-error-regexp）は同梱の JS
     let root = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-grep-\(getpid())") as NSString).standardizingPath
@@ -2129,7 +2144,7 @@ do {
     _ = try? e.call("cd", ["directory": .string(root)])
     // 構造化（AI・MCP）
     if case .string(let out)? = try? e.call("grep", ["pattern": "target"]) {
-        check(out.contains("./src/a.js:2:function target() {}") && out.contains("./b.txt:3:call target() here") && !out.contains(".git")
+        check(out.contains("src/a.js:2:function target() {}") && out.contains("b.txt:3:call target() here") && !out.contains(".git")
               && out.contains("（2 件）"), "grep returns matches, skips .git (\(out))")
     } else { check(false, "grep structured") }
     let gb = e.buffer(named: "*grep*")
@@ -2166,7 +2181,7 @@ do {
 // MARK: ミニバッファの履歴を残す（savehist）
 do {
     let state = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ne-hist-\(getpid())")
-    let e = Editor()
+    let e = makeEditor()
     e.stateDirectory = state
     e.currentBuffer.setText("abc"); e.point = 0
     e.feedKeys("M-x"); e.insertText("forward-char"); e.feedKeys("RET")
@@ -2174,14 +2189,14 @@ do {
     e.insertText("s3cret-value"); e.feedKeys("RET")
     let saved = (try? String(contentsOf: state.appendingPathComponent("history.json"), encoding: .utf8)) ?? ""
     check(saved.contains("forward-char") && !saved.contains("s3cret"), "history saved, secret never saved")
-    let e2 = Editor(); e2.stateDirectory = state
+    let e2 = makeEditor(); e2.stateDirectory = state
     e2.feedKeys("M-x"); e2.insertText("end-of-line-x"); e2.feedKeys("C-g")   // この起動の分（確定していないので入らない）
     _ = e2.loadPersistentState()
     check(e2.history("command") == ["forward-char"], "history restored on start")
     e2.feedKeys("M-x M-p")
     check(e2.minibufferBuffer.string == "forward-char", "M-p uses restored history"); e2.feedKeys("C-g")
     _ = try? e2.call("clear-minibuffer-history", ["name": "command"])
-    let e3 = Editor(); e3.stateDirectory = state; _ = e3.loadPersistentState()
+    let e3 = makeEditor(); e3.stateDirectory = state; _ = e3.loadPersistentState()
     check(e3.history("command").isEmpty, "clear-minibuffer-history removes from file")
     _ = try? e3.call("set-option", ["name": "savehist-mode", "value": false])
     e3.feedKeys("M-x"); e3.insertText("forward-char"); e3.feedKeys("RET")
@@ -2192,7 +2207,7 @@ do {
 
 // MARK: 名前を nem に（旧い ne. の口も別名で動く）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     _ = js.evaluate("ne.defineCommand('old-api-cmd', function(){ return 'old ok'; })")
     check(js.evaluate("nem === ne") == "true" && (try? e.call("old-api-cmd")) == .string("old ok"), "ne. alias still works")
@@ -2205,7 +2220,7 @@ terminalFixTests()
 // MARK: JS の API を nem.win と揃える（同じファイルのまま動くように・2026-11-29 docs/spec/js-api.md §9）
 do {
     // 1. 同梱のファイルは何度読み直しても動く（トップレベルの const を即時関数で包んだ）
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     let dir = Scripting.bundledModesDirectory
     let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir?.path ?? "")) ?? []).filter { $0.hasSuffix(".js") }.sorted()
@@ -2257,14 +2272,16 @@ do {
     // 4. init.js の誤りも同梱の誤りと一緒にまとめて出る
     let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nem-startup-\(getpid())")
     try? FileManager.default.createDirectory(at: tmp.appendingPathComponent("modes"), withIntermediateDirectories: true)
+    try? "// empty bindings\n".write(to: tmp.appendingPathComponent("modes/bindings.js"), atomically: true, encoding: .utf8)
+    try? "// empty faces\n".write(to: tmp.appendingPathComponent("modes/faces.js"), atomically: true, encoding: .utf8)
     try? "nem.defineCommand('ok-mode-cmd', function(){});\nthrow new Error('mode bad');".write(to: tmp.appendingPathComponent("modes/a.js"), atomically: true, encoding: .utf8)
     try? "var x = 1;\nnem.nope();".write(to: tmp.appendingPathComponent("init.js"), atomically: true, encoding: .utf8)
-    let e4 = Editor()
+    let e4 = makeEditor()
     let js4 = Scripting(editor: e4)
     js4.loadStartup(modes: tmp.appendingPathComponent("modes"), initFile: tmp.appendingPathComponent("init.js"), notices: ["前の知らせ"])
     check(e4.echo.hasPrefix("前の知らせ／JS の読み込みで誤り: a.js: Error: mode bad / init.js: ") && e4.echo.contains("nope"),
           "init.js errors are reported with bundled errors (\(e4.echo))")
-    let e4b = Editor()
+    let e4b = makeEditor()
     Scripting(editor: e4b).loadStartup(modes: nil, initFile: tmp.appendingPathComponent("missing.js"))
     check(e4b.echo == "", "no report when nothing went wrong (\(e4b.echo))")
     try? FileManager.default.removeItem(at: tmp)
@@ -2315,7 +2332,7 @@ do {
     // 10. nem.platform。同梱のファイルは "win" でも読める（mac の振る舞いは変えない）
     check(js.evaluate("nem.platform") == "mac" && js.evaluate("nem.platform = 'x'; nem.platform") == "mac", "nem.platform is mac and read-only")
     check(e.projectTypes.contains { $0.name == "xcode" }, "xcode project type on mac")
-    let ew = Editor()
+    let ew = makeEditor()
     let jw = Scripting(editor: ew, platform: "win")
     if let d = Scripting.bundledModesDirectory { jw.loadDirectory(d) }
     check(jw.loadErrors.isEmpty && jw.evaluate("nem.platform") == "win", "bundled files load as win (\(jw.loadErrors))")
@@ -2331,7 +2348,7 @@ do {
     // 11. custom.json の宣言前の値は、宣言の時点で型を検め、合わなければ捨てて知らせる
     let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nem-custom11-\(getpid()).json")
     try? "{\"my-later-int\": \"abc\", \"my-later-ok\": 7}".write(to: url, atomically: true, encoding: .utf8)
-    let e11 = Editor()
+    let e11 = makeEditor()
     check(e11.loadCustomOptions(from: url).isEmpty, "undeclared values kept on load")
     let j11 = Scripting(editor: e11)
     _ = j11.evaluate("nem.defineOption({name: 'my-later-int', type: 'integer', default: 1}); nem.defineOption({name: 'my-later-ok', type: 'integer', default: 1})")
@@ -2345,7 +2362,7 @@ do {
     try? FileManager.default.removeItem(at: url); try? FileManager.default.removeItem(at: out)
 
     // grep.js は grep-command の「既定値」を変える（全体の値にしない）: 保存しても custom.json に OS のパスが入らない
-    let eg = Editor()
+    let eg = makeEditor()
     let jg = Scripting(editor: eg)
     if let d = Scripting.bundledModesDirectory { jg.load(d.appendingPathComponent("grep.js")) }
     _ = jg.evaluate("var o = nem.call('list-options').filter(function(x){ return x.name === 'grep-command'; })[0];" +
@@ -2364,7 +2381,7 @@ do {
 // MARK: 2026-11-29 に直したもの（共通仕様の洗い出しで見つかった不具合）
 do {
     // 1. apply-patch: 塊の中の「--- x」「+++ x」は中身（-- で始まる行を消す・++ で始まる行を足す）。ファイルの見出しは塊の外でだけ飛ばす
-    let e = Editor()
+    let e = makeEditor()
     let fixJS = Scripting(editor: e)   // grep の結果の行の読み方は同梱の JS
     if let d = Scripting.bundledModesDirectory { fixJS.loadDirectory(d) }
     let b = e.currentBuffer
@@ -2430,7 +2447,7 @@ do {
 
 // MARK: 2026-11-29 に直したもの（文字コードの名前の往復・revert-buffer・list-buffers・fill-paragraph）
 do {
-    let e = Editor()
+    let e = makeEditor()
     let dir = NSTemporaryDirectory() + "nem-coding-fix-\(getpid())/"
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     try? "abc\n".write(toFile: dir + "u.txt", atomically: true, encoding: .utf8)
@@ -2516,6 +2533,9 @@ bundledTetrisTests()
 
 // パッケージ（PackagesTests.swift）
 packagesTests()
+
+// 2026-12-03 spec-sync 追従（SpecSyncTests.swift）
+specSyncTests()
 
 print("selftest: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

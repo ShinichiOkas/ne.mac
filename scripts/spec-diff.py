@@ -33,14 +33,19 @@ def by_name(items):
 
 
 def main(argv):
-    args = [a for a in argv[1:] if not a.startswith("--")]
+    allow = {}
+    skip = set()
+    if "--allow" in argv:
+        idx = argv.index("--allow")
+        if idx + 1 >= len(argv):
+            print(__doc__)
+            return 2
+        allow = load(argv[idx + 1])
+        skip = {idx, idx + 1}
+    args = [a for i, a in enumerate(argv[1:], start=1) if i not in skip and not a.startswith("--")]
     if len(args) != 2:
         print(__doc__)
         return 2
-    allow = {}
-    if "--allow" in argv:
-        allow = load(argv[argv.index("--allow") + 1])
-        args = [a for a in args if a != argv[argv.index("--allow") + 1]]
     base, other = load(args[0]), load(args[1])
     must, info = [], []
 

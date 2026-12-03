@@ -12,8 +12,12 @@ public struct EditorError: Error, CustomStringConvertible {
 public final class Editor {
     public private(set) var buffers: [Buffer] = []
     /// フレーム（macOS の窓）。窓の並びと選んでいる窓はいまのフレームのもの（C-x 5）
+    private var nextFrameID = 1
+    func allocateFrameID() -> Int { defer { nextFrameID += 1 }; return nextFrameID }
     public internal(set) var frames: [Frame] = []
     public internal(set) var currentFrame: Frame
+    /// コマンド本体に入ったときの通知（台本カバレッジ計測用）
+    public var onCommandEntered: ((String) -> Void)?
     public internal(set) var layout: Layout {
         get { currentFrame.layout }
         set { currentFrame.layout = newValue }
@@ -30,6 +34,15 @@ public final class Editor {
     public var frameRaised: ((Frame) -> Void)?
     /// プレビューの窓を開く（表示側。preview-buffer）
     public var previewHandler: ((Buffer) -> Void)?
+    /// OS の入力ソース操作（表示側が TIS へつなぐ。toggle-input-method 系）
+    public var inputMethodList: (() -> [String])?
+    public var inputMethodCurrent: (() -> String?)?
+    public var inputMethodSelect: ((String?) -> String?)?
+    /// isearch の履歴（文字列・正規表現それぞれ最大 16）
+    var searchRing: [String] = []
+    var regexpSearchRing: [String] = []
+    /// C-q の引用読み取り（8 進の連続読み取り）
+    var isearchQuoteState: ISearchQuoteState? = nil
     /// C-g のときに呼ぶ（走っている AI を止めるなど）
     public var keyboardQuitHandler: (() -> Void)?
     /// JS のファイルを読み込む（拡張言語が与える。誤りの文言を返す。load-file）
@@ -49,6 +62,7 @@ public final class Editor {
     /// 入力を伏せ字で表示する（API キーなど）
     public internal(set) var minibufferSecret = false
     var minibufferCallback: ((String) -> Void)?
+    var minibufferOnCancel: (() -> Void)?
     public internal(set) var minibufferReturnWindow: Window?
     public var minibufferActive: Bool { minibufferPrompt != nil }
     /// ミニバッファの補完の表（nil なら補完なし）
@@ -64,10 +78,22 @@ public final class Editor {
     var minibufferHistoryStash = ""
     /// 前置きキー（ESC・C-x など）や前置引数の途中か。表示側はこの間 IME を通さずにキーを受ける
     public var keySequencePending: Bool { !pendingKeys.isEmpty }
-    /// 英字だけを打つ入力の最中か（M-x）。表示側は入力ソースを英字に切り替える
+    /// 英字だけを打つ入力の最中か（M-x・y-or-n-p・yes-or-no-p・supersession-threat）。表示側は入力ソースを英字に切り替える
     public var wantsASCIIInput: Bool {
-        minibufferActive && selectedWindow === minibufferWindow && (minibufferCompletion?.asciiOnly ?? false)
+        if let st = keyStates.last, st.wantsASCIIInput { return true }
+        return minibufferActive && selectedWindow === minibufferWindow && ((minibufferCompletion?.asciiOnly ?? false) || minibufferIsYesOrNo)
     }
+    var minibufferIsYesOrNo = false
+    /// AD-1 キー状態のスタック（最上位が有効）
+    public internal(set) var keyStates: [KeyState] = []
+    /// 直近のコマンドを呼んだキー列（kmacro-repeat の <repeat-key> 用）
+    var lastCommandKeys: [String] = []
+    /// 直前に消費した前置引数の生の形（isearch-yank-pop-only 等の C-u 1 回判定用）
+    var lastConsumedPrefixState: PrefixState? = nil
+    /// 連続入力の結合カウント（20 文字で取り消し境界。S-90 項目 4）
+    var amalgamateCount = 0
+    /// *Messages* の直前の文言と繰り返し回数（[N times] 用。S-88）
+    var lastLoggedMessage: (text: String, count: Int)? = nil
     var completionsRestore: CompletionsRestore?
 
     /// エコー領域の文言
@@ -77,6 +103,60 @@ public final class Editor {
     public let minibufferMap = Keymap()
     /// 端末のバッファで、全体の割り当てより先に引く割り当て（C-c C-j など）
     public let terminalMap = Keymap()
+    /// 名前付きキーマップの登録簿（global・minibuffer・terminal・isearch・query-replace など。AD-1・S-92）
+    public internal(set) var namedKeymaps: [String: Keymap] = [:]
+    /// built-in の faces.js を評価中か（true の間の setFace は既定 Faces.builtin にも入る）
+    public var definingBuiltinFaces = false
+    /// faces.js の読み込みが終わったか（custom.json の @faces を当てるタイミングに使う）
+    public internal(set) var facesLoaded = false
+    /// faces.js より前に custom.json から読んだ @faces
+    var pendingCustomFaces: [String: CellStyle] = [:]
+    /// キーマップを名前で引く（名前付き登録簿 → メジャーモードのキーマップ）
+    public func findKeymap(_ name: String) -> Keymap? {
+        namedKeymaps[name] ?? majorModes[name]?.keymap
+    }
+    /// キーマップを作り、割り当てを足す（nem.defineKeymap。js-api §3.2・S-92・S-95）。command が nil は下位へ譲る印（null）
+    public func defineKeymap(name: String, parent: String?, keys: [(String, String?)], source: String? = nil) throws {
+        guard !name.isEmpty else { throw EditorError("defineKeymap: name が要ります") }
+        if let m = majorModes[name] {
+            if parent != nil {
+                throw EditorError("defineKeymap: モード \(name) には parent を付けられません（モードの親を使います）")
+            }
+            for (k, c) in keys {
+                if let c { m.keymap.bind(k, c, source: source) } else { m.keymap.bindPassThrough(k) }
+            }
+            return
+        }
+        let map = namedKeymaps[name] ?? Keymap()
+        if let pName = parent {
+            guard pName != name else { throw EditorError("defineKeymap: parent に自分自身は指定できません: \(name)") }
+            guard let pMap = namedKeymaps[pName] else {
+                throw EditorError("defineKeymap: 親のキーマップがありません: \(pName)")
+            }
+            // 循環チェック
+            var cur: Keymap? = pMap
+            while let c = cur {
+                if c === map { throw EditorError("defineKeymap: 親のキーマップが輪になります: \(name) -> \(pName)") }
+                cur = c.parent
+            }
+            map.parent = pMap
+        }
+        namedKeymaps[name] = map
+        for (k, c) in keys {
+            if let c { map.bind(k, c, source: source) } else { map.bindPassThrough(k) }
+        }
+    }
+    /// キーを割り当てる（nem.bindKey。js-api §3.2・S-92・S-95）
+    public func bindKey(sequence: String, command: String, keymap: String? = nil, when: String? = nil, source: String? = nil) throws {
+        let kmName = keymap ?? "global"
+        guard let map = findKeymap(kmName) else {
+            throw EditorError("bindKey: キーマップ \(kmName) がありません（nem.defineKeymap で作る）")
+        }
+        if let w = when, w != "prefix-not-integer" {
+            throw EditorError("bindKey: when は prefix-not-integer だけです: \(w)")
+        }
+        map.bind(sequence, command, when: when, source: source)
+    }
     public internal(set) var commands: [String: Command] = [:]
     /// 設定項目の登録簿と全体の値（AD-5 の界面 1）
     public internal(set) var options: [String: Option] = [:]
@@ -126,6 +206,7 @@ public final class Editor {
     var definingMacro: [Invocation]?
     public internal(set) var lastMacro: [Invocation] = []
     var namedMacros: [String: [Invocation]] = [:]
+    public func hasNamedMacro(_ name: String) -> Bool { namedMacros[name] != nil }
     var executingMacro = false
     var macroRepeatArmed = false
     public internal(set) var lastCommand: String?
@@ -154,6 +235,8 @@ public final class Editor {
     /// 置換の対話（M-%）
     public internal(set) var queryReplace: QueryReplaceState?
     var lastQueryReplaceCount = 0
+    /// save-buffer の対話確認で上書き承認済み（1 回限り）
+    var saveOverwriteConfirmed = false
     /// M-x compile: プロジェクトの種類・プロジェクトごとのコマンド・走っているもの・いまのエラーの行
     public internal(set) var projectTypes: [ProjectType] = []
     var compileCommands: [String: String] = [:]
@@ -187,6 +270,14 @@ public final class Editor {
     public var terminalColors: (() -> (fg: (UInt8, UInt8, UInt8), bg: (UInt8, UInt8, UInt8)))?
     /// 非同期の処理が終わったときに再描画を頼む口
     public var redisplayHandler: (() -> Void)?
+    /// OS の共有シートへ送る口（share-region）
+    public var shareHandler: ((String) -> Void)?
+    /// OS のドラッグで外へ出す口（drag-region）
+    public var dragRegionHandler: ((String) -> Void)?
+    /// 活性領域の中を左押ししたときのドラッグ保留（mouse-drag-and-drop-region 用）
+    var pendingRegionDrag: (window: Window, range: Range<Int>, downPos: Int)?
+    /// いま処理中のイベント名（<drag-motion-mouse-1> か <drag-mouse-1> かの区別に使う）
+    var lastEventName: String?
 
     public init() {
         let scratch = Buffer(name: "*scratch*",
@@ -196,12 +287,13 @@ public final class Editor {
         buffers = [scratch]
         let w = Window(buffer: scratch)
         w.goto(scratch.count)
-        let f = Frame(window: w)
+        let f = Frame(id: 1, window: w)
+        nextFrameID = 2
         frames = [f]
         currentFrame = f
-        minibufferWindow = Window(buffer: minibufferBuffer)
+        minibufferWindow = Window(buffer: minibufferBuffer, id: 0)
+        namedKeymaps = ["global": globalMap, "minibuffer": minibufferMap, "terminal": terminalMap]
         registerBuiltinCommands()
-        installDefaultKeymap()
     }
 
     public var currentBuffer: Buffer { selectedWindow.buffer }
@@ -296,6 +388,8 @@ public final class Editor {
         let b = createBuffer(url.lastPathComponent, text: text)
         b.coding = coding
         b.setFile(url)
+        b.visitedModTime = exists ? Editor.fileModTime(url) : nil
+        b.confirmedDiskModTime = nil
         display?(b)
         setModeFromFileName(b)
         runHooks("find-file-hook", b)
@@ -307,6 +401,8 @@ public final class Editor {
         guard let url = b.fileURL else { throw EditorError("Buffer has no file") }
         try b.coding.encode(b.string).write(to: url, options: .atomic)
         b.modified = false
+        b.visitedModTime = Editor.fileModTime(url)
+        b.confirmedDiskModTime = nil
         message("Wrote \(url.path)")
         runHooks("after-save-hook", b)
     }
@@ -358,7 +454,56 @@ public final class Editor {
 
     // MARK: - 文言
 
-    public func message(_ s: String) { echo = s }
+    public func message(_ s: String, log: Bool = true) {
+        echo = s
+        if log && !s.isEmpty { logMessage(s) }
+    }
+
+    /// *Messages* バッファにメッセージを追記する（concepts §10・S-88: 同じ文言は [N times]、最大 1000 行）
+    private func logMessage(_ s: String) {
+        let mb: Buffer
+        if let existing = buffer(named: "*Messages*") {
+            mb = existing
+        } else {
+            let b = Buffer(name: "*Messages*")
+            b.majorMode = "special-mode"
+            b.readOnly = true
+            b.undoEnabled = false
+            // 最も古いバッファとして先頭に置く（concepts §2.3）
+            buffers.insert(b, at: 0)
+            mb = b
+        }
+        let wasAtEnd = mb.point.position == mb.count
+        let ro = mb.readOnly
+        mb.readOnly = false
+        let prevUndo = mb.undoEnabled
+        mb.undoEnabled = false
+        if let last = lastLoggedMessage, last.text == s, mb.count > 0 {
+            let newCount = last.count + 1
+            lastLoggedMessage = (s, newCount)
+            // 最後の非空行を書き換える（末尾の \n の直前の行）
+            let lineIdx = max(0, mb.lineCount - 2)
+            let ls = mb.lineStart(lineIdx)
+            let le = mb.lineEnd(lineIdx)
+            mb.delete(ls..<le)
+            mb.insert("\(s) [\(newCount) times]", at: ls)
+        } else {
+            lastLoggedMessage = (s, 1)
+            mb.insert("\(s)\n", at: mb.count)
+            // 最大 1000 行（末尾の空行を含めて 1001 行超なら先頭から削る）
+            while mb.lineCount > 1001 {
+                let firstEnd = mb.lineStart(1)
+                mb.delete(0..<firstEnd)
+            }
+        }
+        mb.modified = false
+        mb.undoEnabled = prevUndo
+        mb.readOnly = ro
+        if wasAtEnd {
+            mb.point.position = mb.count
+            for w in allWindows where w.buffer === mb { w.goto(mb.count) }
+        }
+    }
 
     func notImplemented(_ name: String) {
         message("未実装: \(name)")
@@ -376,27 +521,139 @@ public final class Editor {
     /// 修飾つきのキー・特殊キー（"C-f", "RET" など）を 1 つ処理する
     public func handleKey(_ rawKey: String) {
         // 修飾の順をそろえる（Ctrl+Option も M-C- も C-M- に。割り当ての側も同じ。Keymap.normalize）
-        var key = Keymap.normalize(rawKey)
+        let key = Keymap.normalize(rawKey)
         minibufferNote = ""
         if pendingKeys.isEmpty && !minibufferActive && !prefixPending { echo = "" }
 
-        if macroRepeatArmed {
-            macroRepeatArmed = false
-            if key == "e" && pendingKeys.isEmpty { run("call-last-kbd-macro"); return }
-        }
+        // 1 打読み取り（KeyValueReader: read-char / describe-key / isearch-quote-char）はキー状態より常に先（S-82・S-83）
+        if isearchQuoteState != nil && feedISearchQuote(key) { return }
         if charReader != nil && feedCharReader(key) { return }
         if keyDescriber != nil && feedKeyDescriber(key) { return }
-        if queryReplace != nil && queryReplaceHandle(key) { return }
-        if isearch != nil {
-            if isearchHandle(key) { return }
-        }
-        if pendingKeys.isEmpty && prefixHandleDigit(key) { return }
 
-        // 端末のバッファ（char モード）: C-x・M-x・C-c 以外はすべて端末へ送る（AD-4）
+        // 最上位に KeyState があるとき（universal-argument / kmacro-repeat / y-or-n-p / isearch / query-replace 等）
+        if let st = keyStates.last, handleKeyInState(st, key: key) { return }
+
+        dispatchNormalKey(key)
+    }
+
+    /// KeyState の中で 1 打を処理する。処理し切ったら true、通常キー引きへフォールスルーするなら false
+    private func handleKeyInState(_ st: KeyState, key rawKey: String) -> Bool {
+        // 前置き途中の C-g は前置きを取り消す
+        if rawKey == "C-g" && !pendingKeys.isEmpty {
+            pendingKeys.removeAll()
+            prefixState = nil
+            message("Quit")
+            beepHandler?()
+            return true
+        }
+        // 状態のキーマップで ESC を Meta に畳むか
+        var key = rawKey
+        if pendingKeys.last == "ESC" {
+            pendingKeys.removeLast()
+            if key == "ESC" { key = "M-ESC" }
+            else if !(key.hasPrefix("M-") || key.hasPrefix("C-M-")) {
+                key = key.hasPrefix("C-") ? "C-M-" + key.dropFirst(2) : "M-" + key
+            }
+        } else if key == "ESC" && st.keymap.lookup(sequence: pendingKeys + ["ESC"], predicate: evalKeyWhen) == nil {
+            pendingKeys.append("ESC")
+            echo = (prefixPending ? prefixEcho.dropLast() + " " : "") + pendingKeys.joined(separator: " ") + "-"
+            return true
+        }
+        let seq = pendingKeys + [key]
+        if let b = st.keymap.lookup(sequence: seq, predicate: evalKeyWhen) {
+            switch b {
+            case .prefix:
+                pendingKeys = seq
+                echo = (prefixPending ? prefixEcho.dropLast() + " " : "") + pendingKeys.joined(separator: " ") + "-"
+                return true
+            case .command(let cmd):
+                lastKey = seq.last ?? key
+                lastCommandKeys = seq
+                pendingKeys.removeAll()
+                if !minibufferActive || selectedWindow === minibufferWindow { if echo.hasSuffix("-") { echo = "" } }
+                // kmacro-repeat の 1 回限りの状態は、コマンド実行後に積み直されなければ外れるように先に pop する
+                let repeatKeyPayload = (st.name == "kmacro-repeat") ? (st.payload as? String) : nil
+                if st.name == "kmacro-repeat" { _ = popKeyState(named: "kmacro-repeat") }
+                if let rk = repeatKeyPayload { lastCommandKeys = ["<repeat>", rk] }
+                run(cmd)
+                return true
+            }
+        }
+        // 文字キーの暗黙の割り当て（isearch-printing-char 等）
+        if let printing = st.printingCommand, seq.count == 1 {
+            if key.count == 1 || key == "SPC" || key == "S-SPC" {
+                lastKey = key
+                lastCommandKeys = seq
+                pendingKeys.removeAll()
+                pendingInsert = (key == "SPC" || key == "S-SPC") ? " " : key
+                run(printing)
+                pendingInsert = ""
+                return true
+            }
+        }
+        // 未割り当ての規則
+        switch st.unbound {
+        case .call(let cmd):
+            lastKey = seq.last ?? key
+            lastCommandKeys = seq
+            pendingKeys.removeAll()
+            run(cmd)
+            return true
+        case .passThrough:
+            // 状態を外さず通常のキー引きへ（seq は pendingKeys にまだ積んでいないので key を渡す）
+            if !pendingKeys.isEmpty {
+                // ESC を積んでいた場合、元の key として dispatchNormalKey に流す
+                return false
+            }
+            return false
+        case .exitAndProcess:
+            // isearch の allowPrefix: 前置引数コマンドなら状態を外さずに積む
+            if st.allowPrefix, seq.count == 1,
+               case .command(let c)? = resolveNormalBinding(seq),
+               ["universal-argument", "digit-argument", "negative-argument"].contains(c) {
+                lastKey = key
+                lastCommandKeys = seq
+                pendingKeys.removeAll()
+                run(c)
+                return true
+            }
+            // 状態を外し、後処理を呼んでからこのキー列を普通に処理する
+            _ = popKeyState(named: st.name)
+            st.onExit?(self)
+            // universal-argument 以外の状態（isearch 等）なら pendingKeys を保って再処理
+            if pendingKeys.isEmpty {
+                // まだ別の状態（例: universal-argument の下に isearch がある）が最上位ならそちらへ
+                if let next = keyStates.last { return handleKeyInState(next, key: key) }
+                dispatchNormalKey(key)
+            } else {
+                let saved = pendingKeys
+                pendingKeys.removeAll()
+                for k in saved { handleKey(k) }
+                handleKey(key)
+            }
+            return true
+        }
+    }
+
+    private func dispatchNormalKey(_ rawKey: String) {
+        var key = rawKey
+        // 端末のバッファ（char モード）: terminal-char キーマップで引く（AD-1 段 4・S-83）
         if let t = currentBuffer.terminal, t.charMode, selectedWindow !== minibufferWindow,
-           pendingKeys.isEmpty, !prefixPending, !["C-x", "M-x", "C-c"].contains(key) {
-            run("terminal-send-key", args: ["key": .string(key)])
-            return
+           pendingKeys.isEmpty, !prefixPending {
+            let tcMap = namedKeymaps["terminal-char"]
+            if let b = tcMap?.lookup(sequence: [key], predicate: evalKeyWhen) {
+                if case .command(let cmd) = b {
+                    lastKey = key
+                    lastCommandKeys = [key]
+                    run(cmd)
+                    return
+                }
+            }
+            let pass = tcMap?.passThroughKeys.contains(key) ?? ["C-x", "M-x", "C-c"].contains(key)
+            if !pass {
+                run("terminal-send-key", args: ["key": .string(key)])
+                return
+            }
         }
 
         // 前置きの途中の C-g は前置きを静かに取り消す（Emacs と同じ。以前は「… is undefined」だった。2026-11-29 に直した）
@@ -416,17 +673,19 @@ public final class Editor {
         pendingKeys.append(key)
         lastKey = key
 
-        let binding = resolveBinding(pendingKeys)
+        let binding = resolveNormalBinding(pendingKeys)
 
         switch binding {
         case .prefix?:
             echo = (prefixPending ? prefixEcho.dropLast() + " " : "") + pendingKeys.joined(separator: " ") + "-"
         case .command(let name)?:
+            lastCommandKeys = pendingKeys
             pendingKeys.removeAll()
             if !minibufferActive || selectedWindow === minibufferWindow { if echo.hasSuffix("-") { echo = "" } }
             run(name)
         case nil:
             let seq = pendingKeys.joined(separator: " ")
+            lastCommandKeys = pendingKeys
             pendingKeys.removeAll()
             if seq.count == 1 {
                 insertText(seq, fromKey: true)
@@ -463,41 +722,101 @@ public final class Editor {
         return key
     }
 
-    /// キー列に割り当てられたものを引く（ミニバッファ → 端末 → モード → 全体）。handleKey と describe-key が共に使う
+    /// キー列に割り当てられたものを引く（キー状態 → ミニバッファ → 端末 → モード → 全体）。describe-key・where-is が使う
     func resolveBinding(_ keys: [String]) -> Keymap.Binding? {
+        if let st = keyStates.last {
+            if let b = st.keymap.lookup(sequence: keys, predicate: evalKeyWhen) { return b }
+            if let printing = st.printingCommand, keys.count == 1,
+               keys[0].count == 1 || keys[0] == "SPC" || keys[0] == "S-SPC" {
+                return .command(printing)
+            }
+            switch st.unbound {
+            case .passThrough, .exitAndProcess:
+                return resolveNormalBinding(keys)
+            case .call:
+                return nil
+            }
+        }
+        return resolveNormalBinding(keys)
+    }
+
+    /// キー状態の後ろ（ミニバッファ → 端末 → モード → 全体）を引く
+    func resolveNormalBinding(_ keys: [String]) -> Keymap.Binding? {
         let inMinibuffer = minibufferActive && selectedWindow === minibufferWindow
         let inTerminal = !inMinibuffer && currentBuffer.terminal != nil
-        return (inMinibuffer ? minibufferMap.lookup(sequence: keys) : nil)
-            ?? (inTerminal ? terminalMap.lookup(sequence: keys) : nil)
+        let mbMap: Keymap = (inMinibuffer && (minibufferCompletion?.spaceCompletes == true))
+            ? (namedKeymaps["minibuffer-completion"] ?? minibufferMap)
+            : minibufferMap
+        return (inMinibuffer ? mbMap.lookup(sequence: keys, predicate: evalKeyWhen) : nil)
+            ?? (inTerminal ? terminalMap.lookup(sequence: keys, predicate: evalKeyWhen) : nil)
             ?? (inMinibuffer ? nil : modeLookup(currentBuffer, keys))
-            ?? globalMap.lookup(sequence: keys)
+            ?? globalMap.lookup(sequence: keys, predicate: evalKeyWhen)
+    }
+
+    /// キー列の定義元を引く（describe-key 用）
+    func resolveBindingSource(_ keys: [String]) -> String? {
+        if let st = keyStates.last {
+            if let s = st.keymap.lookupSource(sequence: keys, predicate: evalKeyWhen) { return s }
+            if case .passThrough = st.unbound { /* fall through */ } else { return nil }
+        }
+        let inMinibuffer = minibufferActive && selectedWindow === minibufferWindow
+        let inTerminal = !inMinibuffer && currentBuffer.terminal != nil
+        let mbMap: Keymap = (inMinibuffer && (minibufferCompletion?.spaceCompletes == true))
+            ? (namedKeymaps["minibuffer-completion"] ?? minibufferMap)
+            : minibufferMap
+        if inMinibuffer, let s = mbMap.lookupSource(sequence: keys, predicate: evalKeyWhen) { return s }
+        if inTerminal, let s = terminalMap.lookupSource(sequence: keys, predicate: evalKeyWhen) { return s }
+        if !inMinibuffer {
+            for m in activeMinorModes(currentBuffer) {
+                if let s = m.keymap.lookupSource(sequence: keys, predicate: evalKeyWhen) { return s }
+            }
+            for m in modeChain(currentBuffer.majorMode).reversed() {
+                if let s = m.keymap.lookupSource(sequence: keys, predicate: evalKeyWhen) { return s }
+            }
+        }
+        return globalMap.lookupSource(sequence: keys, predicate: evalKeyWhen)
     }
 
     /// IME・通常の文字入力
-    public func insertText(_ s: String) { insertText(s, fromKey: false) }
+    public func insertText(_ s: String) { insertText(s, fromKey: false, skipKeymap: false) }
 
-    func insertText(_ s: String, fromKey: Bool) {
+    /// JS の nem.insert から呼ぶ（キーマップを引かずに self-insert-command を走らせる。読み取り専用はエコーだけ）
+    public func insertTextFromJS(_ s: String) { insertText(s, fromKey: false, skipKeymap: true) }
+
+    func insertText(_ s: String, fromKey: Bool, skipKeymap: Bool = false) {
+        // 1 打読み取り（KeyValueReader）はキー状態より常に先（S-82 独立レビュー）
+        if isearchQuoteState != nil, s.count == 1, feedISearchQuote(s == " " ? "SPC" : s) { return }
+        if charReader != nil, s.count == 1, feedCharReader(s) { return }
+        if keyDescriber != nil, s.count == 1, feedKeyDescriber(s) { return }
+
         if !fromKey && (!pendingKeys.isEmpty || prefixPending) && s.count == 1 {
             // 前置き・前置引数の途中に文字が来たらキーとして扱う（C-x b、C-u 4 など）
             handleKey(s); return
         }
         if !pendingKeys.isEmpty { pendingKeys.removeAll() }
         minibufferNote = ""
-        if macroRepeatArmed {
-            macroRepeatArmed = false
-            if s == "e" && pendingKeys.isEmpty && !prefixPending { run("call-last-kbd-macro"); return }
+
+        // 最上位に KeyState があるとき（IME 確定列・1 文字も状態へ渡す）
+        if !fromKey, let st = keyStates.last {
+            if let printing = st.printingCommand {
+                pendingInsert = s
+                run(printing)
+                pendingInsert = ""
+                return
+            }
+            if s.count == 1 {
+                let k = s == " " ? "SPC" : s
+                if handleKeyInState(st, key: k) { return }
+            } else if case .exitAndProcess = st.unbound {
+                _ = popKeyState(named: st.name)
+                st.onExit?(self)
+            }
         }
-        if charReader != nil, s.count == 1, feedCharReader(s) { return }
-        if keyDescriber != nil, s.count == 1, feedKeyDescriber(s) { return }
-        if queryReplace != nil, s.count == 1, queryReplaceHandle(s) { return }
-        // 補完のあるミニバッファでは SPC・? を補完に使う（コマンド名など。ファイル名・バッファ名では文字のまま）
-        if minibufferActive && selectedWindow === minibufferWindow && isearch == nil,
-           let t = minibufferCompletion, t.spaceCompletes, s == " " || s == "?" {
-            run(s == " " ? "minibuffer-complete-word" : "minibuffer-completion-help")
-            return
-        }
-        if isearch != nil {
-            isearchAppend(s)
+
+        // 補完のあるミニバッファでは minibuffer-completion キーマップ（SPC・?）を引く
+        if !skipKeymap && minibufferActive && selectedWindow === minibufferWindow && isearch == nil,
+           minibufferCompletion?.spaceCompletes == true, s == " " || s == "?" {
+            handleKey(s == " " ? "SPC" : "?")
             return
         }
         if let t = currentBuffer.terminal, t.charMode, selectedWindow !== minibufferWindow {
@@ -506,9 +825,18 @@ public final class Editor {
         }
         // 修飾の無い 1 文字に、モードが割り当てを持っていればそちらを呼ぶ（Dired の d・special-mode の q など）。
         // 実機の普通の文字は IME から insertText で来るので、キーマップをここで引く
-        if !fromKey && s.count == 1 && !(minibufferActive && selectedWindow === minibufferWindow) {
+        if !fromKey && !skipKeymap && s.count == 1 && !(minibufferActive && selectedWindow === minibufferWindow) {
             let key = s == " " ? "SPC" : s
             if modeLookup(currentBuffer, [key]) != nil { handleKey(key); return }
+        }
+        if skipKeymap && currentBuffer.readOnly {
+            message("Buffer is read-only: \(currentBuffer.name)")
+            return
+        }
+        if skipKeymap {
+            do { try checkSupersessionForModify(currentBuffer) }
+            catch let err as EditorError { message(err.message); return }
+            catch { message("\(error)"); return }
         }
         if !minibufferActive && !prefixPending { echo = "" }
         pendingInsert = s
@@ -516,15 +844,23 @@ public final class Editor {
         pendingInsert = ""
     }
 
-    /// 「C-x C-f」のような列を順に流す（台本・テスト用）
+    /// 「C-x C-f」のような列を順に流す（台本・テスト用。kbd 書式）
     public func feedKeys(_ sequence: String) {
-        for k in Keymap.parse(sequence) { handleKey(k) }
+        let keys = (try? Keymap.parseKbd(sequence)) ?? Keymap.parse(sequence)
+        for k in keys { handleKey(k) }
+    }
+
+    /// kbd 書式で検証してからキー列を流す。不正な語があれば何も打たず EditorError を投げる
+    public func feedKeysChecked(_ sequence: String) throws {
+        let keys = try Keymap.parseKbd(sequence)
+        for k in keys { handleKey(k) }
     }
 
     // MARK: - ミニバッファ
 
     public func readString(_ prompt: String, initial: String = "", secret: Bool = false,
                            completion: CompletionTable? = nil, history: String? = nil,
+                           onCancel: (() -> Void)? = nil,
                            _ done: @escaping (String) -> Void) {
         guard !minibufferActive else {
             signal(EditorError("Command attempted to use minibuffer while in minibuffer"))
@@ -540,6 +876,7 @@ public final class Editor {
         minibufferHistoryIndex = nil
         minibufferHistoryStash = ""
         minibufferCallback = done
+        minibufferOnCancel = onCancel
         minibufferReturnWindow = selectedWindow
         minibufferFrame = currentFrame
         selectedWindow = minibufferWindow
@@ -551,12 +888,15 @@ public final class Editor {
         guard minibufferActive else { return }
         let text = minibufferBuffer.string
         let cb = minibufferCallback
+        let cancelCb = minibufferOnCancel
         if !abort, let h = minibufferHistoryName { addHistory(h, text) }
         minibufferHistoryName = nil
         minibufferHistoryIndex = nil
         minibufferPrompt = nil
         minibufferSecret = false
+        minibufferIsYesOrNo = false
         minibufferCallback = nil
+        minibufferOnCancel = nil
         minibufferCompletion = nil
         minibufferNote = ""
         hideCompletions()
@@ -567,6 +907,11 @@ public final class Editor {
         if mf.selectedWindow === minibufferWindow { mf.selectedWindow = mf.layout.windows[0] }
         minibufferReturnWindow = nil
         minibufferFrame = nil
-        if abort { message("Quit") } else { cb?(text) }
+        if abort {
+            cancelCb?()
+            if echo.isEmpty { message("Quit") }
+        } else {
+            cb?(text)
+        }
     }
 }

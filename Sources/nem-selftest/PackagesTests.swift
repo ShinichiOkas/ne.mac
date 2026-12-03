@@ -121,14 +121,14 @@ func packagesTests() {
         let builtin = js.evaluate("nem.packages().filter(function(p){return p.origin==='built-in'}).map(function(p){return p.name+':'+p.status}).join(',')")
         check(builtin.contains("packages:loaded") && builtin.contains("doctor:loaded") && !builtin.contains("error"), "built-in rows (\(builtin))")
         let pk = js.evaluate("JSON.stringify(nem.packages().filter(function(p){return p.name==='packages'&&p.origin==='built-in'})[0].requires)")
-        check(pk == #"[{"name":"nem","version":"0.1"},{"name":"package","version":"1"}]"#, "packages.js header requires (\(pk))")
+        check(pk == #"[{"name":"nem","version":"0.1"},{"name":"package","version":"1"},{"name":"mode","version":"1.1"}]"#, "packages.js header requires (\(pk))")
 
         // list-packages・describe-package
         _ = try? e.call("list-packages")
         let b = e.currentBuffer
         check(b.name == "*Packages*" && b.majorMode == "package-menu-mode" && b.readOnly, "list-packages opens *Packages* (\(b.name) \(b.majorMode))")
-        check(b.lineText(1).hasPrefix("名前") && b.string.contains("\nb              2.0      loaded    user      B の説明\n"), "list-packages columns (\(b.lineText(1)))")
-        check(b.line(of: e.point) == 2, "list-packages puts point on the first row")
+        check(b.lineText(2).hasPrefix("名前") && b.string.contains("\nb              2.0      loaded    user      B の説明\n"), "list-packages columns (\(b.lineText(2)))")
+        check(b.line(of: e.point) == 3, "list-packages puts point on the first row (\(b.line(of: e.point)))")
         check(e.globalMap.flatten().contains { $0.0 == "<f1> P" && $0.1 == "describe-package" }, "describe-package on <f1> P")
         var why = ""
         do { _ = try e.call("describe-package", ["name": "nope"]) } catch { why = (error as? EditorError)?.message ?? "\(error)" }
@@ -197,7 +197,7 @@ func packagesTests() {
         }
         check(out.contains("a,b,f,init C=undefined D=undefined G=undefined H=undefined TEMP=undefined"), "win default.order (\(out.prefix(80)))")
         for row in ["user:a loaded 1.2 []", "user:b loaded null []", "user:f loaded null []", "user:e error null [SyntaxError", "user:c skipped null [nosuch 1 が要る",
-                    "user:d skipped null [Package-Requires の形が読めない", "built-in:packages loaded 1.0 []", "built-in:doctor loaded null []", "user:doctor loaded null []"] {
+                    "user:d skipped null [Package-Requires の形が読めない", "built-in:packages loaded 1.2 []", "built-in:doctor loaded null []", "user:doctor loaded null []"] {
             check(out.contains(row), "win default.row \(row)")
         }
         check(!out.contains("user:#y") && !out.contains("user:s ") && !out.contains("user:w ") && !out.contains("user:z") && !out.contains(":.#x"), "win default.no-temp-files")

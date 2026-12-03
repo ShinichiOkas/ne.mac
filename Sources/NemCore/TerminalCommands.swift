@@ -84,6 +84,7 @@ extension Editor {
             let t = try e.requireTerminal()
             guard t.running else { throw EditorError("プロセスは終了しています") }
             t.charMode = true
+            e.currentBuffer.mark = nil
             e.currentBuffer.markActive = false
             t.project()
             e.message(""); return .null
@@ -100,23 +101,60 @@ extension Editor {
             ])
         }
 
-        define("terminal-mouse", doc: "端末の中のアプリへマウスの事象を送る（アプリがマウスを求めているときだけ。求めていなければ false）",
+        define("terminal-mouse", doc: "端末の中のアプリへマウスの事象を送る（アプリがマウスを求めているときだけ。求めていなければ false）。窓の事象（char モードの端末でキーマップ terminal-char に割り当ての無いマウスの事象）はこのコマンドを呼び、window・position・start を持ち物から引数に解決して渡す。そのときはアプリが求めていなければ、ホイール（代替画面は矢印・本画面は窓のスクロール）・クリック（窓を選ぶだけ）・ドラッグ（copy モードに入って領域にする）の表示側の振る舞いをする。戻り値はアプリへ送ったか",
                params: [Param("event", .string, "press・release・drag・move・wheel-up・wheel-down"),
                         Param("col", .int, "桁（0 始まり）"), Param("row", .int, "画面の行（0 始まり）"),
                         Param("button", .int, "0 左・1 中・2 右", default: .int(0)),
-                        Param("modifiers", .string, "shift・meta・control を空白で区切って", default: .string(""))],
+                        Param("modifiers", .string, "shift・meta・control を空白で区切って", default: .string("")),
+                        Param("window", .int, "事象の窓の番号（窓の事象だけ。外の口は省く）", default: .null),
+                        Param("position", .int, "押した・動いた位置（本文の位置。窓の事象だけ。window と一緒に渡すと窓の事象として扱う）", default: .null),
+                        Param("start", .int, "引き始めの位置（押した位置。ドラッグが copy モードの領域の始まりになる。窓の事象だけ）", default: .null)],
                returns: "送ったか", recordable: false) { e, a in
-            let t = try e.requireTerminal()
+            let winArg = a["window"]?.intValue
+            let targetWin: Window? = (winArg != nil) ? try e.resolveMouseWindow(winArg) : nil
+            let t: TerminalSession
+            if let w = targetWin {
+                guard let term = w.buffer.terminal else { throw EditorError("端末のバッファではありません: \(w.buffer.name)") }
+                t = term
+            } else {
+                t = try e.requireTerminal()
+            }
             guard let ev = TerminalMouseEvent(rawValue: a.string("event")) else { throw EditorError("event が読めません: \(a.string("event"))") }
             let m = a["modifiers"]?.stringValue ?? ""
-            guard let bytes = t.emulator.mouseBytes(ev, button: a["button"]?.intValue ?? 0, col: a.int("col"), row: a.int("row"),
-                                                     shift: m.contains("shift"), meta: m.contains("meta"), control: m.contains("control")) else {
-                return .bool(false)
+            if let bytes = t.emulator.mouseBytes(ev, button: a["button"]?.intValue ?? 0, col: a.int("col"), row: a.int("row"),
+                                                 shift: m.contains("shift"), meta: m.contains("meta"), control: m.contains("control")) {
+                t.send(bytes)
+                return .bool(true)
             }
-            t.send(bytes); return .bool(true)
+            // 窓の事象でアプリがマウスを求めていないときのフォールバック
+            if let w = targetWin, w !== e.minibufferWindow {
+                switch ev {
+                case .wheelUp, .wheelDown:
+                    let up = (ev == .wheelUp)
+                    if t.emulator.usingAltScreen {
+                        let key = up ? "<up>" : "<down>"
+                        if let bytes = TerminalSession.bytes(forKey: key, appCursor: t.emulator.appCursorKeys) {
+                            for _ in 0..<3 { t.send(bytes) }
+                        }
+                    } else {
+                        e.scrollWindow(w, byRows: up ? -3 : 3)
+                    }
+                case .press:
+                    e.selectWindow(w)
+                case .drag:
+                    if let start = a["start"]?.intValue, let pos = a["position"]?.intValue, start != pos {
+                        t.charMode = false
+                        e.selectWindow(w)
+                        w.buffer.mark = w.buffer.makeMarker(w.buffer.clamp(start))
+                        w.buffer.markActive = true
+                        w.goto(pos)
+                        e.message("端末: エディタ操作（C-c C-k で端末へ戻る）")
+                    }
+                default:
+                    break
+                }
+            }
+            return .bool(false)
         }
-        terminalMap.bind("C-c C-c", "terminal-interrupt")
-        terminalMap.bind("C-c C-j", "terminal-copy-mode")
-        terminalMap.bind("C-c C-k", "terminal-char-mode")
     }
 }

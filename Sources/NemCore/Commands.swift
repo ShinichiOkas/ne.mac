@@ -100,57 +100,6 @@ extension Editor {
     }
 
     // MARK: - 組み込みコマンド（Builtins.swift）
-
-    // MARK: - 既定のキー割り当て
-
-    func installDefaultKeymap() {
-        let g = globalMap
-        let pairs: [(String, String)] = [
-            ("C-f", "forward-char"), ("<right>", "forward-char"),
-            ("C-b", "backward-char"), ("<left>", "backward-char"),
-            ("C-n", "next-line"), ("<down>", "next-line"),
-            ("C-p", "previous-line"), ("<up>", "previous-line"),
-            ("C-a", "move-beginning-of-line"), ("<home>", "move-beginning-of-line"),
-            ("C-e", "move-end-of-line"), ("<end>", "move-end-of-line"),
-            ("M-<", "beginning-of-buffer"), ("M->", "end-of-buffer"),
-            ("M-f", "forward-word"), ("M-b", "backward-word"),
-            ("C-v", "scroll-up-command"), ("<next>", "scroll-up-command"),
-            ("M-v", "scroll-down-command"), ("<prior>", "scroll-down-command"),
-            ("C-l", "recenter-top-bottom"),
-            ("RET", "newline"), ("S-RET", "newline"), ("C-m", "newline"), ("C-j", "newline"), ("C-o", "open-line"),
-            ("TAB", "indent-for-tab-command"), ("C-i", "indent-for-tab-command"),
-            ("C-d", "delete-char"), ("<deletechar>", "delete-char"),
-            ("DEL", "delete-backward-char"), ("C-h", "delete-backward-char"),
-            ("C-k", "kill-line"), ("M-d", "kill-word"), ("M-DEL", "backward-kill-word"),
-            ("C-SPC", "set-mark-command"), ("C-@", "set-mark-command"),
-            ("C-w", "kill-region"), ("M-w", "kill-ring-save"), ("C-y", "yank"), ("M-y", "yank-pop"),
-            ("C-/", "undo"), ("C-_", "undo"), ("C-x u", "undo"),
-            ("C-g", "keyboard-quit"),
-            ("C-s", "isearch-forward"), ("C-r", "isearch-backward"),
-            ("C-M-s", "isearch-forward-regexp"), ("C-M-r", "isearch-backward-regexp"),
-            ("M-%", "query-replace"), ("C-t", "transpose-chars"),
-            ("M-c", "capitalize-word"), ("M-u", "upcase-word"), ("M-l", "downcase-word"),
-            ("M-q", "fill-paragraph"), ("C-u", "universal-argument"), ("M-g g", "goto-line"), ("M-g M-g", "goto-line"), ("M--", "negative-argument"),
-            ("M-x", "execute-extended-command"), ("M-:", "eval-expression"),
-            // ESC ESC は M-ESC の前置き（Emacs と同じ。2026-11-29）
-            ("M-ESC ESC", "keyboard-escape-quit"), ("M-ESC :", "eval-expression"),
-            ("C-x C-f", "find-file"), ("C-x C-s", "save-buffer"), ("C-x C-w", "write-file"),
-            ("C-x C-c", "save-buffers-kill-terminal"),
-            ("C-x b", "switch-to-buffer"), ("C-x k", "kill-buffer"), ("C-x C-b", "list-buffers"),
-            ("C-x h", "mark-whole-buffer"), ("C-x C-x", "exchange-point-and-mark"),
-            ("C-x 2", "split-window-below"), ("C-x 3", "split-window-right"),
-            ("C-x o", "other-window"), ("C-x 0", "delete-window"), ("C-x 1", "delete-other-windows"),
-            ("C-x d", "dired"),
-        ]
-        for (k, c) in pairs { g.bind(k, c) }
-        for d in 0...9 { g.bind("M-\(d)", "digit-argument") }
-
-        minibufferMap.bind("RET", "exit-minibuffer")
-        minibufferMap.bind("C-m", "exit-minibuffer")
-        minibufferMap.bind("C-j", "exit-minibuffer")
-        minibufferMap.bind("TAB", "minibuffer-complete")
-        minibufferMap.bind("C-g", "keyboard-quit")
-    }
 }
 
 extension String {

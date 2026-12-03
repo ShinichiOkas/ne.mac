@@ -137,11 +137,25 @@ extension Editor {
         if case .object(let faces)? = o["@faces"] {
             for (n, v) in faces {
                 guard let st = Editor.faceStyle(v) else { errors.append("@faces.\(n)"); continue }
-                setFace(n, st)
-                savedFaces[n] = st
+                if facesLoaded {
+                    setFace(n, st)
+                    savedFaces[n] = st
+                } else {
+                    pendingCustomFaces[n] = st
+                }
             }
         }
         return errors
+    }
+
+    /// faces.js の直後に custom.json の @faces を当てる（js-api §5・S-92 8b）
+    public func applyPendingCustomFaces() {
+        facesLoaded = true
+        for (n, st) in pendingCustomFaces {
+            setFace(n, st)
+            savedFaces[n] = st
+        }
+        pendingCustomFaces.removeAll()
     }
 
     enum CustomFileContent { case missing, unreadable, object([String: Value]) }
@@ -222,7 +236,7 @@ extension Editor {
                          "既定値: \(o.defaultValue.description)", "", o.doc, "",
                          "M-x set-option で変える（C-u をつけるとこのバッファだけ）。"]
             if o.scope == .global { lines.removeLast(); lines.append("M-x set-option で変える。") }
-            e.showHelp(lines.joined(separator: "\n"))
+            e.showHelp(lines.joined(separator: "\n") + "\n")
             return .null
         }
     }
@@ -236,6 +250,10 @@ extension Editor {
             Option("tab-width", .int, default: .int(8), doc: "タブ文字の幅（桁数）", scope: .buffer),
             Option("indent-tabs-mode", .bool, default: .bool(false),
                    doc: "字下げにタブ文字を使う（nil なら空白だけ）", scope: .buffer),
+            Option("mouse-drag-and-drop-region", .bool, default: .bool(false),
+                   doc: "選んだ範囲（領域）の文字を、押して引いて Emacs の中で動かす（Emacs の mouse-drag-and-drop-region）。nil なら範囲の中から引いても範囲を選び直す", group: "editing"),
+            Option("mouse-drag-and-drop-region-cross-program", .bool, default: .bool(false),
+                   doc: "mouse-drag-and-drop-region が真のとき、範囲を別のプログラムへ引き出せる（OS のドラッグ。Emacs の mouse-drag-and-drop-region-cross-program）。nil なら Emacs の中だけ", group: "editing"),
         ]
         for o in core { try? defineOption(o) }
     }

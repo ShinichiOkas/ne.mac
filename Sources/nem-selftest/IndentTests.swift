@@ -4,7 +4,7 @@ import NemScript
 
 // C 系のモードの字下げ（c-family.js の cIndent）。打つのと同じ口（TAB・RET・打った文字）で確かめる
 func indentTests() {
-    let e = Editor()
+    let e = makeEditor()
     let js = Scripting(editor: e)
     _ = Scripting.bundledModesDirectory.map { js.loadDirectory($0) }
 

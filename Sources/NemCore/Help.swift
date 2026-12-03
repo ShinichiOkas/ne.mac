@@ -52,18 +52,35 @@ extension Editor {
         let inMinibuffer = minibufferActive && selectedWindow === minibufferWindow
         let inTerminal = !inMinibuffer && b.terminal != nil
         var maps: [Keymap] = []
-        if inMinibuffer { maps.append(minibufferMap) }
-        if inTerminal { maps.append(terminalMap) }
+        if let st = keyStates.last {
+            maps.append(st.keymap)
+            if let printing = st.printingCommand, printing == command { return "SPC .. ~" }
+        }
+        if inMinibuffer {
+            if minibufferCompletion?.spaceCompletes == true, let mc = namedKeymaps["minibuffer-completion"] {
+                maps.append(mc)
+            }
+            maps.append(minibufferMap)
+        }
+        if inTerminal {
+            if let tc = namedKeymaps["terminal-char"], b.terminal?.charMode == true { maps.append(tc) }
+            maps.append(terminalMap)
+        }
         if !inMinibuffer {
             maps += activeMinorModes(b).map(\.keymap)
             maps += modeChain(b.majorMode).reversed().map(\.keymap)
         }
         maps.append(globalMap)
         let charMode = inTerminal && (b.terminal?.charMode ?? false)
+        let tcMap = namedKeymaps["terminal-char"]
         for map in maps {
             for k in map.allKeys(for: command) {
                 let seq = Keymap.parse(k)
-                if charMode, let first = seq.first, !["C-x", "M-x", "C-c"].contains(first) { continue }
+                if charMode && keyStates.last == nil, let first = seq.first {
+                    let allowedInTC = (tcMap?.lookup(sequence: [first], predicate: evalKeyWhen) != nil)
+                        || (tcMap?.passThroughKeys.contains(first) ?? ["C-x", "M-x", "C-c"].contains(first))
+                    if !allowedInTC { continue }
+                }
                 // handleKey は 1 打ごとに引くので、途中の各段が前置きのままでなければ届かない（上位が C-x をコマンドに取れば C-x C-f は効かない）
                 guard (1..<seq.count).allSatisfy({ i in if case .prefix? = resolveBinding(Array(seq[..<i])) { return true }; return false }) else { continue }
                 if case .command(let c)? = resolveBinding(seq), c == command { return k }
@@ -76,7 +93,12 @@ extension Editor {
         define("describe-key", doc: "キー列に割り当てられたコマンドの説明を *Help* に出す（<f1> k）", recordable: false) { e, _ in
             e.readKeySequence("Describe the following key: ") { k, c in
                 guard let c else { e.message("\(k) is undefined"); return }
-                if let t = try? e.describeCommandText(c) { e.showHelp(t) }
+                if var t = try? e.describeCommandText(c) {
+                    if let src = e.resolveBindingSource(Keymap.parse(k)) {
+                        t += "\n\n定義した場所: \(src)"
+                    }
+                    e.showHelp(t)
+                }
                 e.message("\(k) runs the command \(c)")
             }
             return .null
@@ -114,6 +136,15 @@ extension Editor {
         define("describe-bindings", doc: "いまのバッファで効くキーの一覧を *Help* に出す（<f1> b）", recordable: false) { e, _ in
             let b = e.currentBuffer
             var t = ""
+            if let st = e.keyStates.last {
+                var rows = st.keymap.flatten().map { "  \($0.0.padding(toLength: 16, withPad: " ", startingAt: 0)) \($0.1)" }
+                if let printing = st.printingCommand {
+                    rows.append("  \("SPC .. ~".padding(toLength: 16, withPad: " ", startingAt: 0)) \(printing)")
+                }
+                if !rows.isEmpty {
+                    t += "\(st.name):\n" + rows.joined(separator: "\n") + "\n\n"
+                }
+            }
             for n in b.minorModes.reversed() {
                 if let m = e.minorModes[n], !m.keymap.table.isEmpty {
                     t += "マイナーモード \(n):\n" + m.keymap.flatten().map { "  \($0.0.padding(toLength: 16, withPad: " ", startingAt: 0)) \($0.1)" }.joined(separator: "\n") + "\n\n"
@@ -154,14 +185,6 @@ extension Editor {
             e.switchTo(b)
             e.point = 0
             return .null
-        }
-
-        for (k, c) in [("<f1> k", "describe-key"), ("<f1> c", "describe-key-briefly"), ("<f1> w", "where-is"),
-                       ("<f1> x", "describe-command"), ("<f1> f", "describe-command"), ("<f1> o", "describe-option"),
-                       ("<f1> v", "describe-option"), ("<f1> a", "apropos-command"), ("<f1> m", "describe-mode"),
-                       ("<f1> b", "describe-bindings"), ("<f1> t", "help-with-tutorial"), ("<f1> <f1>", "help-for-help"),
-                       ("<f1> ?", "help-for-help"), ("<help>", "help-for-help")] {
-            globalMap.bind(k, c)
         }
     }
 }

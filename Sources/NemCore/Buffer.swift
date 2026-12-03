@@ -28,6 +28,10 @@ enum UndoRecord {
 public final class Buffer {
     public var name: String
     public var fileURL: URL?
+    /// 開いた・保存した・読み直した時点のファイルの最終更新時刻（外変更の検知用・S-37）
+    public internal(set) var visitedModTime: Date?
+    /// supersession-threat で y を答えて確認済みのディスク時刻
+    public internal(set) var confirmedDiskModTime: Date?
     /// カレントディレクトリ（Emacs の default-directory）。絶対パス・末尾の / なし。
     /// 相対パスの解決・C-x C-f の初期値・端末を開く場所に使う。M-x cd で変える
     public var defaultDirectory: String = Buffer.initialDirectory
@@ -38,9 +42,27 @@ public final class Buffer {
         let cwd = FileManager.default.currentDirectoryPath
         return cwd == "/" ? FileManager.default.homeDirectoryForCurrentUser.path : cwd
     }()
-    public var modified = false
+    public var modified = false {
+        didSet {
+            if !modified { savedEditCount = undoEditCount }
+        }
+    }
     public var mark: Marker?
+    /// マークの履歴（Emacs の mark-ring・最大 16。concepts §4.2・S-88）
+    public var markRing: [Marker] = []
     public var markActive = false
+    /// 取り消しで変更の印を下ろすための編集回数と保存時点の回数（S-90 項目 1）
+    private var undoEditCount = 0
+    private var savedEditCount: Int? = 0
+
+    /// 既存の mark を markRing の先頭に積んでから pos にマークを置く（Emacs の push-mark）
+    public func pushMark(_ pos: Int) {
+        if let m = mark {
+            markRing.insert(m, at: 0)
+            if markRing.count > 16 { markRing.removeLast() }
+        }
+        mark = makeMarker(pos)
+    }
     /// 編集コマンドを受け付けない（端末のバッファなど）
     public var readOnly = false
     /// 利用者が read-only-mode（C-x C-q）で読み取り専用にした。モードを変えても外さない
@@ -60,6 +82,10 @@ public final class Buffer {
     public internal(set) var writeCodingExplicit: FileCoding?
     /// 一覧のバッファの行（0 始まり）が指すもの（*Buffer List* の行 → バッファ名）
     public internal(set) var lineItems: [Int: String] = [:]
+    /// *Occur* の各行が指す元の場所
+    var occurLocations: [Int: OccurLocation] = [:]
+    /// hi-lock の強調規則（highlight-regexp・highlight-lines-matching-regexp）
+    public internal(set) var hiLockRules: [HiLockRule] = []
     /// モードラインのモード名の後ろに足す文字（Dired の " by date" など）
     public internal(set) var majorModeLighterSuffix = ""
     /// 見た目を自分で付けるバッファ（*Customize* など。色付けの処理は触れない）
@@ -170,7 +196,11 @@ public final class Buffer {
                 m.position += new.count
             }
         }
-        if undoEnabled { undoList.append(.inserted(at: p, text: s)) }
+        if undoEnabled {
+            if let s = savedEditCount, undoEditCount < s { savedEditCount = nil }
+            undoList.append(.inserted(at: p, text: s))
+            undoEditCount += 1
+        }
         return new.count
     }
 
@@ -195,7 +225,11 @@ public final class Buffer {
                 m.position = r.lowerBound
             }
         }
-        if undoEnabled { undoList.append(.deleted(at: r.lowerBound, text: removed)) }
+        if undoEnabled {
+            if let s = savedEditCount, undoEditCount < s { savedEditCount = nil }
+            undoList.append(.deleted(at: r.lowerBound, text: removed))
+            undoEditCount += 1
+        }
         return removed
     }
 
@@ -207,6 +241,8 @@ public final class Buffer {
         changeTick += 1
         fontChangedFrom = 0
         undoList.removeAll()
+        undoEditCount = 0
+        savedEditCount = modified ? nil : 0
         for w in markers { w.marker?.position = 0 }
     }
 
@@ -284,15 +320,19 @@ public final class Buffer {
         while let rec = undoList.popLast() {
             switch rec {
             case .boundary:
+                if let s = savedEditCount, undoEditCount == s { modified = false }
                 return pos
             case let .inserted(at, text):
                 delete(at..<(at + text.count))
+                undoEditCount -= 1
                 pos = at
             case let .deleted(at, text):
                 insert(text, at: at)
+                undoEditCount -= 1
                 pos = at + text.count
             }
         }
+        if let s = savedEditCount, undoEditCount == s { modified = false }
         return pos
     }
 
@@ -343,6 +383,10 @@ public final class Buffer {
 extension Buffer {
     /// ファイルを結び付け、カレントディレクトリをファイルのあるディレクトリにする
     public func setFile(_ url: URL) {
+        if fileURL != url {
+            visitedModTime = nil
+            confirmedDiskModTime = nil
+        }
         fileURL = url
         defaultDirectory = url.deletingLastPathComponent().path
     }

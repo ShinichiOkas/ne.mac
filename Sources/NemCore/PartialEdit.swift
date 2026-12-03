@@ -111,6 +111,7 @@ extension Editor {
     @discardableResult
     public func applyPatch(_ text: String, to b: Buffer) throws -> [String] {
         if b.readOnly { throw EditorError("Buffer is read-only: \(b.name)") }
+        try checkSupersessionForModify(b)
         let hunks = try Editor.parsePatch(text)
         let lines = Editor.lines(of: b)
         var placed: [(start: Int, hunk: PatchHunk)] = []
@@ -212,6 +213,7 @@ extension Editor {
                returns: "置き換えた数と行") { e, a in
             let b = try e.targetBuffer(a)
             if b.readOnly { throw EditorError("Buffer is read-only: \(b.name)") }
+            try e.checkSupersessionForModify(b)
             let old = Array(a.string("old")), new = a.string("new")
             guard !old.isEmpty else { throw EditorError("old が空です") }
             var found: [Int] = []
@@ -238,6 +240,7 @@ extension Editor {
                returns: "行数") { e, a in
             let b = try e.findFile(a.string("path"))
             if b.readOnly { throw EditorError("Buffer is read-only: \(b.name)") }
+            try e.checkSupersessionForModify(b)
             b.undoBoundary()
             b.delete(0..<b.count)
             b.insert(a.string("text"), at: 0)

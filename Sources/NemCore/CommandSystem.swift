@@ -11,6 +11,8 @@ public struct Command {
     public let params: [Param]
     /// 戻り値の説明（空なら戻り値なし）
     public let returns: String
+    /// 明示的な戻り値の型（JS の defineCommand {returnType} など。nil なら returnTypes テーブルか既定規則）
+    public let explicitReturnType: String?
     public let implemented: Bool
     /// キーボードマクロに記録するか（記録・ミニバッファ操作・前置引数などは記録しない）
     public let recordable: Bool
@@ -23,23 +25,26 @@ extension Editor {
 
     /// 引数の宣言を持つコマンドを定義する
     public func define(_ name: String, doc: String, params: [Param] = [], returns: String = "",
+                       returnType: String? = nil,
                        recordable: Bool = true, interactive: Interactive? = nil,
                        _ body: @escaping (Editor, Args) throws -> Value) {
-        commands[name] = Command(name: name, doc: doc, params: params, returns: returns, implemented: true,
+        commands[name] = Command(name: name, doc: doc, params: params, returns: returns,
+                                 explicitReturnType: returnType, implemented: true,
                                  recordable: recordable, interactive: interactive, body: body)
     }
 
     /// 引数も戻り値も無いコマンドを定義する（JS などからの簡易版）
     public func defineCommand(_ name: String, doc: String = "", implemented: Bool = true,
                               _ run: @escaping (Editor) -> Void) {
-        commands[name] = Command(name: name, doc: doc, params: [], returns: "", implemented: implemented,
+        commands[name] = Command(name: name, doc: doc, params: [], returns: "",
+                                 explicitReturnType: nil, implemented: implemented,
                                  recordable: true, interactive: nil, body: { e, _ in run(e); return .null })
     }
 
     /// 骨格だけ用意して「未実装」と答えるコマンド
     func defineUnimplemented(_ name: String, doc: String = "") {
         commands[name] = Command(name: name, doc: doc.isEmpty ? "未実装" : doc, params: [], returns: "",
-                                 implemented: false, recordable: false, interactive: nil,
+                                 explicitReturnType: nil, implemented: false, recordable: false, interactive: nil,
                                  body: { e, _ in throw EditorError("未実装: \(name)") })
     }
 
@@ -81,9 +86,18 @@ extension Editor {
         }
         let proceed: ([String: Value]) -> Void = { [weak self] raw in
             guard let self else { return }
-            do { _ = try self.execute(c, self.validate(c, raw), interactive: true) }
-            catch let e as EditorError { self.signal(e) }
-            catch { self.signal(EditorError("\(error)")) }
+            let runNow: () -> Void = { [weak self] in
+                guard let self else { return }
+                do { _ = try self.execute(c, self.validate(c, raw), interactive: true) }
+                catch let e as EditorError { self.signal(e) }
+                catch { self.signal(EditorError("\(error)")) }
+            }
+            let b = self.currentBuffer
+            if Editor.modifyingCommands.contains(c.name) && !b.readOnly && !self.executingMacro
+                && !(self.minibufferActive && self.selectedWindow === self.minibufferWindow) {
+                if self.askSupersessionIfNeeded(for: b, retry: runNow) { return }
+            }
+            runNow()
         }
         if let collect = c.interactive {
             collect(self, prefix, proceed)
@@ -130,20 +144,32 @@ extension Editor {
     func perform(_ c: Command, _ args: Args, interactive: Bool, called: Bool? = nil, record shouldRecord: Bool = true,
                  _ body: () throws -> Value) throws -> Value {
         if !c.implemented { throw EditorError("未実装: \(c.name)") }
+        onCommandEntered?(c.name)
         let b = currentBuffer
         if b.readOnly && Editor.modifyingCommands.contains(c.name) {
             throw EditorError("Buffer is read-only: \(b.name)")
         }
-        // 連続する文字入力・削除は 1 つの取り消し単位にまとめる（Emacs の amalgamating）
+        if (!interactive || executingMacro) && Editor.modifyingCommands.contains(c.name) {
+            try checkSupersessionForModify(b)
+        }
+        // 連続する文字入力・削除は 1 つの取り消し単位にまとめる（Emacs の amalgamating。20 コマンドごと・S-90 項目 4）
         let amalgamating = ["self-insert-command", "delete-char", "delete-backward-char"]
         // 外（MCP・JS・ツール）から読むだけのコマンドを呼んでも、利用者の操作のつながり
-        // （kill の結合・連続入力の取り消し単位・C-n の桁・yank-pop）を切らない
-        let quiet = !interactive && !c.recordable && !Editor.modifyingCommands.contains(c.name)
-        if !quiet && !(amalgamating.contains(c.name) && lastCommand == c.name) {
-            b.undoBoundary()
+        // （kill の結合・連続入力の取り消し単位・C-n の桁・yank-pop）を切らない。
+        // ただしマクロの再生（called == true）は直前のコマンドを変える（S-90 項目 6）
+        let isInteractiveOrReplay = interactive || (called == true)
+        let quiet = !isInteractiveOrReplay && !c.recordable && !Editor.modifyingCommands.contains(c.name)
+        if !quiet {
+            if amalgamating.contains(c.name) && lastCommand == c.name && amalgamateCount < 20 {
+                amalgamateCount += 1
+            } else {
+                b.undoBoundary()
+                amalgamateCount = amalgamating.contains(c.name) ? 1 : 0
+            }
         }
         // マクロの記録口: 対話で呼ばれた、記録してよいコマンドの、いちばん外側の呼び出しだけ
         let observe = shouldRecord && interactive && c.recordable && recordableDepth == 0 && !minibufferActive
+        let macroCountBefore = definingMacro?.count
         // 記録には、既定値のままの引数を入れない（マクロの中身を読みやすく・AI のツールコールと同じ形に）
         if observe {
             let given = args.values.filter { k, v in c.params.first { $0.name == k }?.defaultValue != v }
@@ -169,6 +195,14 @@ extension Editor {
             result = try body()
         } catch {
             b.readOnlyGuardDepth -= 1
+            // 誤りで終わったマクロのコマンドは記録に残さず定義も終える（commands §9.4・S-90 項目 5・Emacs の Fcancel_kbd_macro_events + end_kbd_macro）
+            if interactive && definingMacro != nil && !(minibufferActive && selectedWindow === minibufferWindow) {
+                if let before = macroCountBefore, let cur = definingMacro {
+                    let kept = Array(cur.prefix(before))
+                    if !kept.isEmpty { lastMacro = kept }
+                }
+                definingMacro = nil
+            }
             if !outerSnapshot && b.readOnlySnapshot != nil {
                 b.restoreReadOnlySnapshot()
                 throw EditorError("Buffer is read-only: \(b.name)")
@@ -181,7 +215,7 @@ extension Editor {
             throw EditorError("Buffer is read-only: \(b.name)")
         }
         // バッファを書き換えたら領域の強調をやめる（transient-mark-mode。JS のコマンドも）
-        if b.changeTick != tickBefore && b.terminal == nil && !["set-mark-command", "exchange-point-and-mark"].contains(c.name) {
+        if b.changeTick != tickBefore && b.terminal == nil && !["set-mark-command", "exchange-point-and-mark", "mouse-drag-and-drop-region", "mouse-set-region"].contains(c.name) {
             b.markActive = false
         }
         // 編集したら領域の強調をやめる（transient-mark-mode）
@@ -189,7 +223,7 @@ extension Editor {
             "kill-line", "kill-word", "backward-kill-word", "undo", "open-line", "delete-region"].contains(c.name) {
             b.markActive = false
         }
-        if saved == nil && !quiet && !["keyboard-quit", "universal-argument", "digit-argument", "negative-argument"].contains(c.name) {
+        if (saved == nil || (called == true && executingMacro)) && !quiet && !["keyboard-quit", "universal-argument", "universal-argument-more", "digit-argument", "negative-argument"].contains(c.name) {
             lastCommand = c.name
         }
         return result
@@ -206,8 +240,13 @@ extension Editor {
     public var prefixPending: Bool { prefixState != nil }
 
     func consumePrefix(for name: String) -> Int? {
-        if ["universal-argument", "digit-argument", "negative-argument"].contains(name) { return nil }
-        guard let s = prefixState else { return nil }
+        if ["universal-argument", "universal-argument-more", "digit-argument", "negative-argument"].contains(name) { return nil }
+        _ = popKeyState(named: "universal-argument")
+        guard let s = prefixState else {
+            lastConsumedPrefixState = nil
+            return nil
+        }
+        lastConsumedPrefixState = s
         prefixState = nil
         if s.digits == "-" { return -1 }
         if !s.digits.isEmpty { return Int(s.digits) }
@@ -218,21 +257,6 @@ extension Editor {
         guard let s = prefixState else { return "" }
         return s.digits.isEmpty ? Array(repeating: "C-u", count: max(1, s.universal)).joined(separator: " ") + "-"
                                 : "C-u \(s.digits)-"
-    }
-
-    /// C-u の後の数字・マイナスを受ける。受けたら true
-    func prefixHandleDigit(_ key: String) -> Bool {
-        guard var s = prefixState else { return false }
-        if key.count == 1, let c = key.first, c.isASCII, c.isNumber {
-            s.digits += key
-        } else if key == "-" && s.digits.isEmpty {
-            s.digits = "-"
-        } else {
-            return false
-        }
-        prefixState = s
-        echo = prefixEcho
-        return true
     }
 
     // MARK: - ツールの宣言
@@ -322,11 +346,12 @@ extension Editor {
         "switch-to-buffer": "string", "switch-to-buffer-other-frame": "string", "terminal": "string",
         "terminal-mouse": "boolean", "terminal-screen": "object", "where-is": "string|null", "window-list": "array",
         "buffer-menu-this-window": "string", "version": "string",
+        "package-user-directory": "string", "set-buffer-modified-p": "boolean",
     ]
 
-    /// コマンドの戻り値の型（returnTypes ＋ 既定の規則）
+    /// コマンドの戻り値の型（明示指定 → returnTypes → 既定の規則）
     public func returnType(of c: Command) -> String {
-        Editor.returnTypes[c.name] ?? (c.returns.isEmpty ? "null" : "any")
+        c.explicitReturnType ?? Editor.returnTypes[c.name] ?? (c.returns.isEmpty ? "null" : "any")
     }
 
     /// 値が戻り値の型に合うか
@@ -354,4 +379,6 @@ extension Editor {
 struct PrefixState {
     var universal = 1
     var digits = ""
+    /// 生の C-u 1 回だけ（Emacs の (equal arg '(4))）
+    var isRawSingleUniversal: Bool { universal == 1 && digits.isEmpty }
 }

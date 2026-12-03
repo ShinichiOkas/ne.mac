@@ -133,7 +133,5 @@ extension Editor {
             }
             return .object(["status": .int(Int(r.status)), "output": .string(r.output), "timedOut": .bool(r.timedOut)])
         }
-        globalMap.bind("M-!", "shell-command")
-        globalMap.bind("M-|", "shell-command-on-region")
     }
 }

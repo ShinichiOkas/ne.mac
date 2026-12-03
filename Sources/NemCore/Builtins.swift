@@ -149,11 +149,11 @@ extension Editor {
             e.point = e.currentBuffer.lineEnd(e.currentBuffer.line(of: e.point)); return .null
         }
         define("beginning-of-buffer", doc: "バッファの先頭へ（元の位置にマークを置く）") { e, _ in
-            e.currentBuffer.mark = e.currentBuffer.makeMarker(e.point)
+            e.currentBuffer.pushMark(e.point)
             e.point = 0; return .null
         }
         define("end-of-buffer", doc: "バッファの末尾へ（元の位置にマークを置く）") { e, _ in
-            e.currentBuffer.mark = e.currentBuffer.makeMarker(e.point)
+            e.currentBuffer.pushMark(e.point)
             e.point = e.currentBuffer.count; return .null
         }
         define("forward-word", doc: "count 語進める", params: [count]) { e, a in
@@ -270,9 +270,33 @@ extension Editor {
         }
 
         // MARK: マークと領域
-        define("set-mark-command", doc: "ポイントにマークを置き、領域を有効にする") { e, _ in
-            e.currentBuffer.mark = e.currentBuffer.makeMarker(e.point)
-            e.currentBuffer.markActive = true
+        define("set-mark-command", doc: "ポイントにマークを置き、領域を有効にする",
+               params: [Param("arg", .int, "前置引数（C-u）。あればマークを置かず、マークへ戻って mark ring を 1 つ戻す（pop-to-mark-command）", default: .null)],
+               interactive: { _, prefix, proceed in
+                   proceed(prefix != nil ? ["arg": .int(prefix!)] : [:])
+               }) { e, a in
+            let b = e.currentBuffer
+            if a["arg"]?.intValue != nil {
+                // C-u C-SPC: pop-to-mark-command（concepts §4.2・S-88）
+                guard let m = b.mark else { throw EditorError("No mark set in this buffer") }
+                let popped = (e.point == m.position)
+                e.point = m.position
+                if !b.markRing.isEmpty {
+                    let next = b.markRing.removeFirst()
+                    b.markRing.append(m)
+                    b.mark = next
+                }
+                if popped { e.message("Mark popped") }
+                return .null
+            }
+            // C-SPC を続けて打ったときは mark ring に積まず領域の有効・無効を切り替え（concepts §4.2・97a2eb7）
+            if e.lastCommand == "set-mark-command", b.mark != nil {
+                b.markActive.toggle()
+                e.message(b.markActive ? "Mark activated" : "Mark deactivated")
+                return .null
+            }
+            b.pushMark(e.point)
+            b.markActive = true
             e.message("Mark set"); return .null
         }
         define("set-mark", doc: "位置 position にマークを置き、領域を有効にする", params: [Param("position", .int, "0 始まりの文字位置")]) { e, a in
@@ -287,7 +311,7 @@ extension Editor {
             e.currentBuffer.markActive = true; return .null
         }
         define("mark-whole-buffer", doc: "バッファ全体を領域にする") { e, _ in
-            e.currentBuffer.mark = e.currentBuffer.makeMarker(e.currentBuffer.count)
+            e.currentBuffer.pushMark(e.currentBuffer.count)
             e.currentBuffer.markActive = true
             e.point = 0; return .null
         }
@@ -313,7 +337,7 @@ extension Editor {
             }
             guard let t = e.killRing.last else { throw EditorError("Kill ring is empty") }
             let start = e.point
-            e.currentBuffer.mark = e.currentBuffer.makeMarker(start)
+            e.currentBuffer.pushMark(start)
             e.insertAtPoint(t)
             // M-y が入れ替える範囲
             e.yankRange = start..<e.point
@@ -331,6 +355,20 @@ extension Editor {
         define("keyboard-quit", doc: "いまの操作をやめる", recordable: false) { e, _ in
             e.pendingKeys.removeAll()
             e.prefixState = nil
+            _ = e.popKeyState(named: "universal-argument")
+            _ = e.popKeyState(named: "kmacro-repeat")
+            if let st = e.topKeyState(named: "y-or-n-p") {
+                _ = e.popKeyState(named: st.name)
+                e.message("Quit")
+                e.beepHandler?()
+                return .null
+            }
+            if let st = e.topKeyState(named: "supersession-threat") {
+                _ = e.popKeyState(named: st.name)
+                e.message("Quit")
+                e.beepHandler?()
+                return .null
+            }
             e.keyboardQuitHandler?()
             e.currentBuffer.markActive = false
             if e.minibufferActive && e.selectedWindow === e.minibufferWindow {
@@ -384,17 +422,23 @@ extension Editor {
             return .object(["start": .int(r.lowerBound), "end": .int(r.upperBound), "text": .string(e.currentBuffer.text(r)),
                             "active": .bool(e.currentBuffer.markActive)])
         }
-        define("window-list", doc: "窓の一覧を返す", returns: "[{index, buffer, point, selected}]", recordable: false) { e, _ in
-            .list(e.layout.windows.enumerated().map { i, w in
+        define("window-list", doc: "窓の一覧を返す", returns: "[{index, buffer, point, selected, hscroll}]", recordable: false) { e, _ in
+            let active = e.selectedWindow === e.minibufferWindow ? (e.minibufferReturnWindow ?? e.layout.windows.first) : e.selectedWindow
+            return .list(e.layout.windows.enumerated().map { i, w in
                 .object(["index": .int(i), "buffer": .string(w.buffer.name), "point": .int(w.point.position),
-                         "selected": .bool(w === e.selectedWindow)])
+                         "selected": .bool(w === active), "hscroll": .int(w.hscroll)])
             })
         }
         define("current-message", doc: "エコー領域の文言を返す", returns: "文言", recordable: false) { e, _ in .string(e.echo) }
 
         // MARK: ファイル
         let path = Param("path", .string, "ファイルのパス（ホームの省略記法可）")
-        define("find-file", doc: "ファイルを開いて表示する（無ければ新しいバッファ）", params: [path], returns: "バッファ名",
+        define("find-file",
+               doc: "ファイルを開いて表示する（無ければ新しいバッファ）。line があればその行（column があればその桁）へ移り、窓の中央に寄せる（OS の「開く」の操作・コマンドラインの +行 もこのコマンドを呼ぶ）",
+               params: [path,
+                        Param("line", .int, "移る行（1 始まり。範囲の外は端に丸める。省略で動かさない）", default: .null),
+                        Param("column", .int, "移る桁（1 始まり。行の端に丸める。line があるときだけ。省略で 1）", default: .null)],
+               returns: "バッファ名",
                interactive: ask("path", { _ in "Find file: " }, initial: { $0.defaultDirectory() }, completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })) { e, a in
             // ディレクトリなら Dired で開く
             var isDir: ObjCBool = false
@@ -402,14 +446,47 @@ extension Editor {
                 return .string(try e.dired(a.string("path")).name)
             }
             let b = try e.findFile(a.string("path"), display: e.switchTo)
+            if let l = a["line"]?.intValue {
+                let line = max(0, min(b.lineCount - 1, l - 1))
+                let col = max(0, (a["column"]?.intValue ?? 1) - 1)
+                e.point = min(b.lineEnd(line), b.lineStart(line) + col)
+                e.selectedWindow.recenterRequested = true
+            }
             return .string(b.name)
         }
         define("save-buffer", doc: "バッファを保存する。ファイルが無ければ path に",
                params: [Param("path", .string, "保存先（ファイルの無いバッファだけ）", default: .null)],
                interactive: { e, _, proceed in
-                   if e.currentBuffer.fileURL != nil { proceed([:]); return }
-                   ask("path", { _ in "File to save in: " }, initial: { $0.defaultDirectory() }, completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })(e, nil, proceed)
+                   let b = e.currentBuffer
+                   if let url = b.fileURL {
+                       if b.modified && e.diskChangeState(of: b, checkContent: false).changed {
+                           e.readYesOrNo("\(url.lastPathComponent) has changed since visited or saved.  Save anyway? ") { ok in
+                               if ok {
+                                   e.saveOverwriteConfirmed = true
+                                   proceed([:])
+                               } else {
+                                   e.message("Save not confirmed")
+                               }
+                           }
+                           return
+                       }
+                       proceed([:])
+                       return
+                   }
+                   ask("path", { _ in "File to save in: " }, initial: { $0.defaultDirectory() }, completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })(e, nil) { raw in
+                       guard let p = raw["path"]?.stringValue else { return }
+                       let abs = URL(fileURLWithPath: e.expandPath(p)).standardizedFileURL.path
+                       if FileManager.default.fileExists(atPath: abs) {
+                           e.readYOrN("File `\(abs)' exists; overwrite? ") { ok in
+                               if ok { proceed(raw) } else { e.message("Canceled") }
+                           }
+                       } else {
+                           proceed(raw)
+                       }
+                   }
                }) { e, a in
+            let confirmed = e.saveOverwriteConfirmed
+            e.saveOverwriteConfirmed = false
             let b = e.currentBuffer
             if let p = a["path"]?.stringValue {
                 let url = URL(fileURLWithPath: e.expandPath(p)).standardizedFileURL
@@ -420,11 +497,25 @@ extension Editor {
                 throw EditorError("Buffer has no file（path を与える）")
             } else if !b.modified {
                 e.message("(No changes need to be saved)"); return .null
+            } else if !confirmed && e.diskChangeState(of: b, checkContent: false).changed {
+                throw EditorError("\(b.fileURL!.lastPathComponent) has changed since visited or saved; save not confirmed")
             }
             try e.save(b); return .null
         }
         define("write-file", doc: "バッファを path に保存し、以後そのファイルにする", params: [path],
-               interactive: ask("path", { _ in "Write file: " }, initial: { $0.defaultDirectory() }, completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })) { e, a in
+               interactive: { e, _, proceed in
+                   ask("path", { _ in "Write file: " }, initial: { $0.defaultDirectory() }, completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })(e, nil) { raw in
+                       guard let p = raw["path"]?.stringValue else { return }
+                       let abs = URL(fileURLWithPath: e.expandPath(p)).standardizedFileURL.path
+                       if FileManager.default.fileExists(atPath: abs) {
+                           e.readYOrN("File `\(abs)' exists; overwrite? ") { ok in
+                               if ok { proceed(raw) } else { e.message("Canceled") }
+                           }
+                       } else {
+                           proceed(raw)
+                       }
+                   }
+               }) { e, a in
             let b = e.currentBuffer
             let url = URL(fileURLWithPath: e.expandPath(a.string("path"))).standardizedFileURL
             b.setFile(url)
@@ -478,7 +569,44 @@ extension Editor {
                interactive: { e, _, proceed in
                    let cur = e.currentBuffer.name
                    e.readString("Kill buffer (default \(cur)): ",
-                                completion: CompletionTable.buffers(e).with { $0.requireMatch = true }) { n in proceed(["name": .string(n.isEmpty ? cur : n)]) }
+                                completion: CompletionTable.buffers(e).with { $0.requireMatch = true }) { n in
+                       let targetName = n.isEmpty ? cur : n
+                       guard let b = e.buffer(named: targetName), b.fileURL != nil && b.modified else {
+                           proceed(["name": .string(targetName)])
+                           return
+                       }
+                       let tbl = CompletionTable.list(["yes", "no", "save and then kill"])
+                           .with { $0.requireMatch = true; $0.spaceCompletes = false }
+                       e.minibufferIsYesOrNo = true
+                       e.readString("Buffer \(b.name) modified; kill anyway? (yes/no/save and then kill) ", completion: tbl) { ans in
+                           switch ans {
+                           case "yes":
+                               proceed(["name": .string(b.name)])
+                           case "no":
+                               return
+                           case "save and then kill":
+                               let doSaveAndKill: () -> Void = {
+                                   do {
+                                       try e.save(b)
+                                       proceed(["name": .string(b.name)])
+                                   } catch let err as EditorError {
+                                       e.signal(err)
+                                   } catch {
+                                       e.signal(EditorError("\(error)"))
+                                   }
+                               }
+                               if let url = b.fileURL, e.diskChangeState(of: b, checkContent: false).changed {
+                                   e.readYesOrNo("\(url.lastPathComponent) has changed since visited or saved.  Save anyway? ") { ok in
+                                       if ok { doSaveAndKill() } else { e.message("Save not confirmed") }
+                                   }
+                               } else {
+                                   doSaveAndKill()
+                               }
+                           default:
+                               return
+                           }
+                       }
+                   }
                }) { e, a in
             let n = a["name"]?.stringValue ?? e.currentBuffer.name
             guard let b = e.buffer(named: n) else { throw EditorError("No such buffer: \(n)") }
@@ -582,23 +710,44 @@ extension Editor {
             return .string(t)
         }
 
-        // MARK: 前置引数
+        // MARK: 前置引数（AD-1: universal-argument キー状態。handleKey を呼ばない）
         define("universal-argument", doc: "前置引数を始める（C-u: 4、C-u C-u: 16、C-u 数字）", recordable: false) { e, _ in
-            if var s = e.prefixState, s.digits.isEmpty { s.universal += 1; e.prefixState = s }
-            else { e.prefixState = PrefixState() }
+            e.prefixState = PrefixState(universal: 1, digits: "")
+            e.pushUniversalArgumentState()
             e.echo = e.prefixEcho; return .null
         }
-        define("digit-argument", doc: "前置引数の数字（M-0〜M-9）", recordable: false) { e, _ in
-            let d = String(e.lastKey.last ?? "0")
+        define("digit-argument", doc: "前置引数の数字（M-0〜M-9）",
+               params: [Param("digit", .int, "数字 0〜9（省略で呼んだキーの数字。キーも数字でなければ誤り）", default: .null)],
+               recordable: false) { e, a in
+            let d: Int
+            if let explicit = a["digit"]?.intValue {
+                guard (0...9).contains(explicit) else { throw EditorError("digit-argument needs a digit") }
+                d = explicit
+            } else if let last = e.lastKey.last, last.isASCII, let n = last.wholeNumberValue {
+                d = n
+            } else {
+                throw EditorError("digit-argument needs a digit")
+            }
             var s = e.prefixState ?? PrefixState(universal: 0, digits: "")
-            s.digits += d
+            s.universal = 0
+            s.digits += "\(d)"
             e.prefixState = s
+            e.pushUniversalArgumentState()
             e.echo = e.prefixEcho; return .null
         }
         define("negative-argument", doc: "前置引数を負にする（M--）", recordable: false) { e, _ in
+            if let cur = e.prefixState, cur.digits == "-" {
+                // C-u - - は符号を戻す（Emacs の negative-argument。ad1-commands §11・S-82）
+                e.prefixState = nil
+                _ = e.popKeyState(named: "universal-argument")
+                e.echo = ""
+                return .null
+            }
             var s = e.prefixState ?? PrefixState(universal: 0, digits: "")
+            s.universal = 0
             s.digits = s.digits.isEmpty ? "-" : (s.digits.hasPrefix("-") ? String(s.digits.dropFirst()) : "-" + s.digits)
             e.prefixState = s
+            e.pushUniversalArgumentState()
             e.echo = e.prefixEcho; return .null
         }
 
@@ -640,10 +789,68 @@ extension Editor {
         registerRemoteOptions()
         registerGrep()
         registerVersion()
+        registerKeyStateCommands()
+        registerISearchCommands()
+        registerOccurHiLockAndInputMethodCommands()
+        registerSupersessionCommands()
+        registerMouseCommands()
         let menu = MajorMode(name: "buffer-menu-mode", lighter: "Buffer Menu",
                              doc: "C-x C-b のバッファの一覧。RET・f でその行のバッファへ、g 作り直す、q 閉じる", parent: "special-mode")
-        menu.keymap.bind("RET", "buffer-menu-this-window")
-        menu.keymap.bind("f", "buffer-menu-this-window")
         try? defineMajorMode(menu)
+
+        // S-01: global-set-key / local-set-key
+        define("global-set-key", doc: "全体のキーマップにキー列を割り当てる",
+               params: [Param("key", .string, "キー列"), Param("command", .string, "コマンド名")],
+               recordable: false) { e, a in
+            e.globalMap.bind(a.string("key"), a.string("command"))
+            return .null
+        }
+        define("local-set-key", doc: "いまのメジャーモードのキーマップにキー列を割り当てる",
+               params: [Param("key", .string, "キー列"), Param("command", .string, "コマンド名")],
+               recordable: false) { e, a in
+            guard let m = e.majorMode(of: e.currentBuffer) else { return .null }
+            m.keymap.bind(a.string("key"), a.string("command"))
+            return .null
+        }
+        // S-85 / S-48: message / set-buffer-text / set-buffer-modified-p
+        define("message", doc: "エコー領域に text を出す（前の文言を置き換える）。nem.message の本体",
+               params: [Param("text", .string, "エコー領域に出す文字列")],
+               recordable: false) { e, a in
+            e.message(a.string("text"))
+            return .null
+        }
+        define("set-buffer-text",
+               doc: "名前 name のバッファの中身を text で丸ごと置き換える（無ければ作る。いまのバッファ・窓・ポイントの選択は変えない。読み取り専用でも書く。書いた後の変更の印は、ファイルを訪れているバッファは変更あり・ファイルの無い特殊なバッファは変更なし）。nem.setBufferText の本体",
+               params: [Param("name", .string, "バッファ名（無ければ作る）"), Param("text", .string, "新しい中身")],
+               recordable: false) { e, a in
+            let b = e.buffer(named: a.string("name")) ?? e.createBuffer(a.string("name"))
+            try e.checkSupersessionForModify(b)
+            let ro = b.readOnly
+            b.readOnly = false
+            b.delete(0..<b.count)
+            b.insert(a.string("text"), at: 0)
+            b.readOnly = ro
+            b.modified = (b.fileURL != nil)
+            return .null
+        }
+        define("set-buffer-modified-p",
+               doc: "いまのバッファの変更の印を flag にする（true で変更あり・false で変更なし）。戻り値は flag。Emacs の set-buffer-modified-p",
+               params: [Param("flag", .bool, "変更の印（true で変更あり・false で変更なし）")],
+               returns: "設定した flag", returnType: "boolean", recordable: false) { e, a in
+            let flag = a["flag"]?.boolValue ?? false
+            e.currentBuffer.modified = flag
+            return .bool(flag)
+        }
+        // S-91: package-user-directory と予約の 4 コマンド（implemented: false）
+        define("package-user-directory",
+               doc: "user package の置き場（user-scripts-directory を絶対パスにした物）を返す。フォルダは作らない",
+               returns: "user-scripts-directory を絶対パスにした文字列", returnType: "string") { e, _ in
+            let raw = e.stringOption("user-scripts-directory") ?? "~/.nem/scripts"
+            return .string(e.expandPath(raw))
+        }
+        defineUnimplemented("package-menu-mark-install", doc: "未実装（パッケージ管理は予約）: インストールの印を付ける（i）")
+        defineUnimplemented("package-menu-mark-delete", doc: "未実装（パッケージ管理は予約）: 削除の印を付ける（d）")
+        defineUnimplemented("package-menu-mark-upgrades", doc: "未実装（パッケージ管理は予約）: 更新できるものに印を付ける（U）")
+        defineUnimplemented("package-menu-execute", doc: "未実装（パッケージ管理は予約）: 印の付いた操作を実行する（x）")
     }
 }
