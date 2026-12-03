@@ -19,6 +19,9 @@
 5. **宣言の写しは置かない・マウスの `rec` は `false`（ad1-commands §5.5・§8.1）**: 決定（測定済み）。Mac に作業は無い（`rec` が `true` のマウスのコマンドがあれば `false` に）。
 6. **用語の統一（packages §1）**: 仕様の文・同梱の JS の文言から、JS の意味の「拡張」「extension」を無くした（`Resources/modes/ai-presets.js`・`survival-card.js`・`README.md`）。`extensions:`（ファイルの拡張子）は別の意味で残る。
 
+7. **後ろ向きの正規表現の探す頭は書記素の境目だけ（features §12。台本 `36-search-regex-backward` の末尾）**: `re-search-backward`・`C-M-r` で、ポイントの直前の絵文字（サロゲートペア）・結合文字つきの字・国旗・ZWJ の絵文字を `.` やその字そのもので探すと、その字の頭に着く（字の途中から始まる一致は採らない）。UTF-16 の単位で頭を戻す実装は、字の途中から始まる照合が次の字の頭へ丸められてポイントの位置になる。探す頭を書記素の境目だけにする。
+8. **kmacro の繰り返しのキーは引数なしか正の数のときだけ（ad1-commands §5.1・commands §9.5。台本 `12-macros` の末尾）**: `C-u 0 C-x e`・`C-u -1 C-x e` は繰り返しの状態を作らない（次の `e` は普通の文字）。`(Type e to repeat macro)` は、エコーにすでに文言が出ていれば出さない（`kmacro.el` の `kmacro-call-macro`）。
+
 ## 3. 登録簿 `generated/`
 
 新しい 6 コマンド（`toggle-input-method`・`isearch-toggle-input-method`・`isearch-toggle-specified-input-method`・`isearch-yank-from-kill-ring`・`isearch-yank-pop`・`query-replace-continue`）と、変わった 6 コマンド（`query-replace`・`query-replace-regexp`・`isearch-query-replace`・`isearch-query-replace-regexp`・`isearch-yank-pop-only`・`load-file` の doc）、割り当て 3 件（`C-\`）を `registry.json`・`commands.md`・`keys.md` に足した。Mac の生成の道具で作り直すと、実装との差が出る所がそこ。
