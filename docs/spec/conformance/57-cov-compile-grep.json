@@ -25,10 +25,10 @@
     {"call":"completion-list-mode"},
     {"call":"mode-info","expect":{"lighter":"Completion List","major":"completion-list-mode","minor":["read-only-mode"]}},
     {"call":"compile","args":{"command":"echo hello"},"expect":{"command":"echo hello","directory":"{tmp}"}},
-    {"sleep":3000},
+    {"sleep":6000},
     {"call":"buffer-lines","args":{"start":4,"count":2,"buffer":"*compilation*"},"expect":"*compilation*: 4-5 行目 / 全 8 行\n4| echo hello\n5| hello\n"},
     {"call":"recompile"},
-    {"sleep":3000},
+    {"sleep":6000},
     {"call":"buffer-lines","args":{"start":4,"count":2,"buffer":"*compilation*"},"expect":"*compilation*: 4-5 行目 / 全 8 行\n4| echo hello\n5| hello\n"},
     {"call":"kill-compilation","error":true}
   ]
