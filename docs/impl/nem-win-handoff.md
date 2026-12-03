@@ -28,6 +28,7 @@
 12. **`isearch-yank-pop-only` が選ぶのは、前置引数の生の形が `C-u` 1 回だけのとき（`(equal arg '(4))`。台本 `36-isearch-final` の末尾）**: `C-u 4 M-y`（数字つき）・`count` 4 の `call` は選ばず `isearch-yank-kill` と同じ。数 4 を見て判定する実装は直す（生の形を保持する）。
 13. **`nem.insert` は外で書き換わったファイルのバッファへ問わない（js-api §3.1・files-state §3.3）**: 問いを出して JS が先へ進み、後の `y` で遅れて挿入される経路を作らない。エコー `<ファイル名> changed on disk; edit not confirmed` を出して何も入れない（例外にしない。`nem.call("insert", …)` は例外）。
 14. **仕様の文の直し**: `js-api` §3.2 `defineCommand` の `doc`（省く・`null`・`undefined` なら既定の説明、文字列でない値は §3.0 の `TypeError`）・README の用語（「拡張」を package に）。台本 `38-query-replace-independent`（`answers` の y・e・r・w と `query-replace-continue`・`d`・キーボードマクロの記録と再生の一致。前の段の状態に左右されない）を足した。
+15. **`generate` の `toolCalls[].arguments` の誤りの文言に入れ子の道筋が付く（generate §2.5 の 5・js-api §3.11 の 5。nem.win #11）**: `generate: messages[<i>].toolCalls[].arguments<道筋> に JSON にできない値があります（<typeof>）`（数は `…<道筋> に JSON にできない数があります`）。`<道筋>` は `.キー`・`[番号]` を外側から続けた物で 1 つ以上付く。仕様の雛形に道筋が無く、実機の出力に現れようが無かったので、仕様を実機の文言に直した。Swift の実装が道筋を付けていれば作業は無い（付いていなければ付ける）。
 
 ## 3. 登録簿 `generated/`
 
