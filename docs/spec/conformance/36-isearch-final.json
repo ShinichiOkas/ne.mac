@@ -93,6 +93,25 @@
     {"call": "point", "expect": 1},
     {"type": "x"},
     {"call": "point", "expect": 2},
-    {"keys": "RET"}
+    {"keys": "RET"},
+
+    {"call": "erase-buffer"},
+    {"call": "insert", "args": {"text": "one two"}, "expect": 7},
+    {"call": "goto-char", "args": {"position": 4}, "expect": 4},
+    {"call": "set-mark-command"},
+    {"call": "goto-char", "args": {"position": 7}, "expect": 7},
+    {"call": "kill-ring-save"},
+    {"call": "beginning-of-buffer"},
+    {"keys": "C-s"},
+    {"call": "isearch-yank-pop"},
+    {"keys": "RET"},
+    {"call": "point", "expect": 7},
+    {"keys": "RET"},
+    {"call": "isearch-yank-from-kill-ring", "error": true},
+    {"call": "isearch-yank-pop", "error": true},
+    {"call": "isearch-toggle-input-method", "error": true},
+    {"call": "isearch-toggle-specified-input-method", "error": true},
+    {"call": "toggle-input-method", "args": {"method": "No Such Input Method"}, "error": true},
+    {"call": "query-replace-continue", "args": {"answers": "q"}, "error": true}
   ]
 }
