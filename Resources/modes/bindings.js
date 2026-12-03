@@ -7,6 +7,7 @@
 // Commentary: キーはコマンドへの割り当てにすぎない（AD-1）。コアは仕組み（キーマップの登録簿・優先順位・引き）だけを持ち、
 // 既定の割り当て（キー名とコマンド名の組）はこの宣言が持つ（AD-5。docs/spec/ad1-commands.md §5.5）。built-in の最初に 1 回だけ評価され、
 // コアのキーマップ（ハッシュ表）へ入る。打鍵のたびに JS は呼ばれない。利用者の init.js・モードの keys は、この宣言の後に読まれるので付け替えが勝つ。
+// 機能のモード（special・customize・dired・buffer-menu・compilation）のキーも同じ（キーマップの名前がモードの名前のとき、そのモードのキーマップに足す）。
 // nem.defineKeymap が無い実装（まだ追従していない実装）では何もしない（その実装のキーの表がそのまま効く）。
 // 共通仕様の nem.* だけを使う。どの実装でも同じファイル（1 バイトも違わない）。
 (function () {
@@ -386,5 +387,65 @@
   nem.defineKeymap("minibuffer-completion", {parent: "minibuffer", keys: {
     "?": "minibuffer-completion-help",
     "SPC": "minibuffer-complete-word"
+  }});
+
+  // 機能のモード（モードの定義＝名前・親・説明・フックはコア。キーの割り当てはここ＝宣言。AD-1・AD-5。ad1-commands §5.5 の 3）。
+  // キーマップの名前がメジャーモードの名前のときは、そのモードのキーマップ（登録簿 majorModes の keymap）に足す。コマンドの本体はコア
+  // （処理と一体）で、ここにあるのはキーの割り当てだけ。子のモード（help-mode・grep-mode など）は親のキーマップを引く。
+  // special-mode（モードの基本の形。読み取り専用の一覧・表示の親）
+  nem.defineKeymap("special-mode", {keys: {
+    "<": "beginning-of-buffer",
+    ">": "end-of-buffer",
+    "DEL": "scroll-down-command",
+    "SPC": "scroll-up-command",
+    "g": "revert-buffer",
+    "h": "describe-mode",
+    "q": "quit-window"
+  }});
+
+  // customize-mode（M-x customize の設定項目と顔の一覧）
+  nem.defineKeymap("customize-mode", {keys: {
+    "<backtab>": "customize-previous",
+    "C-c C-c": "customize-save",
+    "RET": "customize-set",
+    "TAB": "customize-next",
+    "n": "customize-next",
+    "p": "customize-previous",
+    "r": "customize-reset",
+    "s": "customize-save"
+  }});
+
+  // dired-mode（ファイルの一覧）
+  nem.defineKeymap("dired-mode", {keys: {
+    "<down>": "dired-next-line",
+    "<up>": "dired-previous-line",
+    "C": "dired-do-copy",
+    "C-n": "dired-next-line",
+    "C-p": "dired-previous-line",
+    "RET": "dired-find-file",
+    "SPC": "dired-next-line",
+    "^": "dired-up-directory",
+    "d": "dired-flag-file-deletion",
+    "f": "dired-find-file",
+    "n": "dired-next-line",
+    "p": "dired-previous-line",
+    "s": "dired-sort-toggle-or-edit",
+    "u": "dired-unmark",
+    "x": "dired-do-flagged-delete"
+  }});
+
+  // buffer-menu-mode（C-x C-b のバッファの一覧）
+  nem.defineKeymap("buffer-menu-mode", {keys: {
+    "RET": "buffer-menu-this-window",
+    "f": "buffer-menu-this-window"
+  }});
+
+  // compilation-mode（M-x compile の出力。grep-mode はこれを親にする）
+  nem.defineKeymap("compilation-mode", {keys: {
+    "C-c C-c": "compile-goto-error",
+    "C-c C-k": "kill-compilation",
+    "RET": "compile-goto-error",
+    "n": "compilation-next-error",
+    "p": "compilation-previous-error"
   }});
 })();

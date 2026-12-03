@@ -277,7 +277,7 @@ nem.call("forward-char", {count: "x"});     // 例外: forward-char: 引数 coun
 
 #### `nem.bindKey(sequence: string, command: string, options?: {keymap?: string, when?: string}): void`
 キー表に割り当てる。`keymap` の省略は **`global`**（全体のキー表。モードのキー表より優先が低い。優先順位はモードの章）。前置き（`C-c`）の下の表は必要なら作る。同じキーは上書き。`command` が存在するかは**検めない**（打ったときに `"<名前> は定義されていません"`）。空のキー列は何もしない。
-- `keymap`: キーマップの名前（`global`・`minibuffer`・`terminal`、`nem.defineKeymap` で作った名前）。無い名前は例外 `"bindKey: キーマップ <名前> がありません（nem.defineKeymap で作る）"`。
+- `keymap`: キーマップの名前（`global`・`minibuffer`・`terminal`、**メジャーモードの名前**〔そのモードのキーマップ〕、`nem.defineKeymap` で作った名前）。無い名前は例外 `"bindKey: キーマップ <名前> がありません（nem.defineKeymap で作る）"`。
 - `when`: 割り当ての条件（閉じた語彙。いまは `prefix-not-integer`＝前置引数がまだ整数でないとき）。偽のとき、その行は割り当てが無い物として引く。知らない語は例外 `"bindKey: when は prefix-not-integer だけです: <語>"`。
 - 第 3 引数を省いた呼び出しは今までどおり（機能 `command` 1.1 での追加。小版）。
 
@@ -288,7 +288,7 @@ nem.bindKey("C-c h", "hello", {keymap: "global"});
 
 #### `nem.defineKeymap(name: string, spec: {parent?: string, keys?: object}): void`
 キーマップを作り、割り当てを足す（AD-1・AD-5。キーの割り当てはコアでなく宣言）。同じ名前を後から呼ぶと足す・上書きする（`parent` は付け替わる）。`keys` は `{キー列: コマンド名}`。
-- `parent`: 既にあるキーマップの名前。引きは、このキーマップに無ければ親へ続く。無い親・自分自身・輪になる親は例外。
+- `parent`: 既にあるキーマップの名前。引きは、このキーマップに無ければ親へ続く。無い親・自分自身・輪になる親は例外。**`name` がメジャーモードの名前のときは、そのモードのキーマップ**（登録簿 `majorModes` の `keymap`）に足し、`parent` は付けられない（例外。モードの親を使う）。モードの定義（名前・親・説明・フック）は実装が持ち、キーの割り当てはこの宣言（AD-1・AD-5。ad1-commands §5.5 の 3）。モードの `defineMajorMode` を後から呼ぶとキーマップは作り直される（`keys` の指定が勝つ）
 - `keys` の値が文字列でない・`name` が空・どれか 1 つでも読めないときは例外で、キーは何も足さない。
 - 起動時、同梱の `bindings.js`（§7.11）が `global`・`minibuffer`・`terminal` の既定の割り当てをこれで宣言する。宣言は起動時に 1 回評価されて本体のキーマップに入り、打鍵のたびに JS は呼ばれない。利用者の `init.js` は同じ API で付け替える（宣言の後に読まれるので勝つ）。
 - 機能 `command` 1.1（小版）。
@@ -857,7 +857,7 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 - `package-describe`（`describe-package` の表示）: `*Help*` に `パッケージ <名前>（<由来>・<状態>）`・版・説明・ファイル・状態・理由・要求（満たすかを `✓`・`✗`）・Keywords・URL・Author・注記。同名（built-in と user）は両方。`<f1> P` を `describe-package` に割り当てる。
 
 ### 7.11 `bindings.js`（2026-12-03・S-92。標準のキーの割り当て）
-- `// Package-Requires: nem 0.1`。`nem.defineKeymap` で `global`（140 件）・`minibuffer`（10）・`terminal`（3）を宣言する。**最初に読む**（ほかの同梱の JS・利用者の JS より前。`nem.packages()` の先頭）。
+- `// Package-Requires: nem 0.1`。`nem.defineKeymap` で `global`・`minibuffer`・`terminal` と、検索中などのキー状態のキーマップ、機能のモード（`special-mode`・`customize-mode`・`dired-mode`・`buffer-menu-mode`・`compilation-mode`。キーマップの名前がモードの名前のとき、そのモードのキーマップに足す。37 件）を宣言する。**最初に読む**（ほかの同梱の JS・利用者の JS より前。`nem.packages()` の先頭）。
 - **`nem.defineKeymap` が無い実装（追従前）では何もしない**（`typeof nem.defineKeymap !== "function"` なら戻る）。その実装のキーの表がそのまま効く。
 - 宣言が読めない（`global` が空のまま）のは起動の誤り（インストールの破損）。メニューと窓の閉じるは動く。
 

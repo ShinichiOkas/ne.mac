@@ -69,7 +69,7 @@
 
 - JS へ移した: `siri`（`llm {provider: "apple"}` の派生。同梱の `ai-presets.js`）・`M-x llm` の指示（`llm-instructions`）・提供元ごとの既定モデル（`llm-default-models`）・compile と grep の出力の読み方と色付け・Survival Card の一覧（`nem.setSurvivalCard`）
 - **保留**（利用者「実装を現状の仕様で作り始めてしまったので今変更すると混乱する D・E は後でやる」）: D 全体のキー割り当て・E 顔の既定（テーマ）
-- コアのままでよいと判断: Dired・compilation・grep・help などの機能のモードとそのキー（処理の本体と一体）、外の口・端末・文字コード・資格情報の保管庫・LLM の API の形
+- コアのままでよいと判断: Dired・compilation・grep・help などの機能の処理の本体（名前付きコマンド）、外の口・端末・文字コード・資格情報の保管庫・LLM の API の形。機能のモードのキーの割り当てはコアに置かず JS の宣言（`bindings.js`。2026-12-03 に改めた。AD-1）
 - AD-5 の界面 11 の ES modules、界面 6 の引数の宣言付き `defineCommand`、界面 12 の時間の上限は、現状では未実装（js-api の仕様の章の既知の問題を見る）
 
 ## 決定の原文（利用者の言葉）
