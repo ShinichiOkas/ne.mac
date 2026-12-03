@@ -51,5 +51,5 @@ nem.mac は基準の実装なので、W-1〜W-23 のうち nem.mac 側で決め�
 - W-9: 同梱の JS `Resources/modes/*.js` は nem.mac が持つ正。OS で違う中身は `nem.platform` の分岐としてこのファイルの中に置く
 - W-13: ICU と Unicode の版は OS のものを使い、版は揃えない
 - W-14: CP932 の変換表は `CFStringEncoding` の windows-31j。実装間の食い違う字は台本 16 に足して確かめる
-- W-16: 既知の「現状」（取り消しで modified を下ろさない・位置のレジスタがバッファを名前で覚える・`kill-buffer` が確かめない ほか）は、すべて Emacs に寄せて nem.mac を直す。直すまでは nem.mac の現状が基準で、ほかの実装もそれに合わせる
+- W-16: 既知の「現状」（取り消しで modified を下ろさない・位置のレジスタがバッファを名前で覚える・`kill-buffer` が確かめない ほか）は、すべて Emacs に寄せて nem.mac を直す。仕様は共通仕様（`docs/spec/`）で、nem.mac の現状は基準ではない（nem.mac の実装も逸脱でありうる。2026-12-03 に「直すまでは nem.mac の現状が基準」を撤回）
 - W-20・W-21・W-22: 細かい取り決めは仕様の各章と台本が正（Ctrl+Shift+文字は mac では Shift を文字に畳む）
