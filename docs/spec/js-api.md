@@ -379,8 +379,9 @@ nem.defineOption({name: "c-basic-offset", type: "integer", default: 4, scope: "b
 | `indent` | function(line) → number | 行 `line`（0 始まり）の字下げの**桁**を返す。TAB・RET・electric のときだけ呼ぶ。数以外を返せば字下げを変えない。空白の書き換え（`tab-width`・`indent-tabs-mode` に従う）は nem がする |
 | `syntax` | object | 色付けの規則（下記）。読めない正規表現などは例外 `"<name>: <文言>"`（そのときモードは登録しない） |
 | `preview` | function(text, directory) → string | プレビュー（`M-x preview-buffer`）の HTML を返す。`text` はバッファの全文、`directory` はバッファのディレクトリ。文字列以外を返せば誤り `"<name>: preview は文字列（HTML）を返す"` |
+| `revert` | function(buffer) → void | `revert-buffer` が呼ぶ読み直し（引数はバッファの名前。Emacs の `revert-buffer-function`）。バッファが自分の読み直し（Dired・`*compilation*` など）を持たなければ、モードの列（子→親）の最初の `revert` を呼ぶ（packages.md §6.2。機能 `mode` 1.1） |
 
-- 親子で受け継ぐもの（**必須**）: キー表（子が先に引かれる）、`options`（親から順に入れ、子が上書き）、フック（`<親>-hook` → `<子>-hook` の順に走る）、`indent`・`syntax`・`preview`（子から親へたどって最初にあるもの）。
+- 親子で受け継ぐもの（**必須**）: キー表（子が先に引かれる）、`options`（親から順に入れ、子が上書き）、フック（`<親>-hook` → `<子>-hook` の順に走る）、`indent`・`syntax`・`preview`・`revert`（子から親へたどって最初にあるもの）。
 - 同じ名前で定義し直すと、そのモードのバッファに新しい定義を当て直す（`options` の入れ直し・フックも走る）。ファイル名の表は、そのモードの古い項目を消して新しい項目を足す。
 - ファイル名からモードを選ぶとき、**後から登録した表の項目が先**に当たる（**必須**: `init.js` で同じ拡張子を別のモードに向けられる）。
 - `keys` の値に文字列でないものがあれば例外 `"<name>: keys の値はコマンド名（文字列）: <キー> = <JSON>"`、`keys` がオブジェクトでなければ例外 `"<name>: keys はオブジェクト（キー → コマンド名）"`。どちらもモードを登録しない（**必須**。2026-11-29 に直した。以前は `keys` 全体を黙って無視した）。`defineMinorMode` の `keys` も同じ。
@@ -465,7 +466,7 @@ nem.addHook("c-mode-hook", "my-c", function (name) { nem.setOption("c-basic-offs
 |---|---|---|
 | `fg` | 0〜255 の整数・`"#rrggbb"`・`"@名前"` | 文字の色。0〜15 は外観（明暗）に合わせた 16 色、16〜255 は xterm の 256 色。`"@名前"` はシステムの色（`@link`・`@secondary`・`@code-bg` など。名前の一覧と実装での対応は見た目の章）。数字の文字列（`"12"`）は受けない |
 | `bg` | 同上 | 背景の色 |
-| `bold`・`italic`・`underline`・`strike` | boolean | 省けば false。`strike` は打ち消し線（2026-11-29 に足した） |
+| `bold`・`italic`・`underline`・`strike`・`dim`・`inverse` | boolean | 省けば false。`strike` は打ち消し線（2026-11-29 に足した）。`dim` は薄く（淡い文字）、`inverse` は前景と背景の入れ替え（端末の画面の SGR 2・7 と同じ。conformance.md の `faces.style` にも載る） |
 
 - 誤り（例外・**必須**）: `fg`・`bg` が上のどれでもない（`null`・省略は「なし」） → `'setFace: <fg|bg> は 0〜255 の整数・"#rrggbb"・"@名前" のどれか（<JSON>）'`。例外のときは顔を変えない（2026-11-29 に直した。以前は `bg` の誤りを黙って無視した）。
 - 顔の名前の一覧（組み込み）: `comment`・`string`・`keyword`・`type`・`constant`・`number`・`function-name`・`preprocessor`・`builtin`・`variable`・`error`・`warning`・`error-location`・`bold`・`italic`・`strike`・`markup`・`code`・`code-block`・`link`・`url`・`heading-1`〜`heading-4`・`quote`・`list-marker`・`checkbox`・`checkbox-done`・`table`・`hr`。知らない名前を `setFace` すると新しい顔になる（`syntax` で使える）。
