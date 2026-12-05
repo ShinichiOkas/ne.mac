@@ -519,7 +519,7 @@ public final class FakeLLM {
         let result: Result<[String: Any], Error> = (200..<300).contains(status) ? .success(obj)
             : .failure(LLMError("HTTP \(status): \(LLMClient.errorMessage(obj, nil))"))
         var cancelled = false
-        let delay = (r["delay"] as? Double) ?? 0
+        let delay = (r["delay"] as? Double) ?? (r["delay"] as? Int).map(Double.init) ?? 0
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { if !cancelled { done(result) } }
         return { cancelled = true }
     }

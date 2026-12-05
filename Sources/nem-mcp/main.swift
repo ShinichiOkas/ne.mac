@@ -87,7 +87,7 @@ while let line = readLine(strippingNewline: true) {
         send(["jsonrpc": "2.0", "id": id, "result": [
             "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
             "capabilities": ["tools": ["listChanged": false]],
-            "serverInfo": ["name": "nem", "version": "0.1.1"],
+            "serverInfo": ["name": "nem", "version": "0.1.2"],
             "instructions": instructions,
         ]])
     case "ping":

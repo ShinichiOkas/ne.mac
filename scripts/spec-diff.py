@@ -144,8 +144,8 @@ def main(argv):
     for k, cmd in sorted(bk.items()):
         if allowed("keys", k):
             continue
-        if ok.get(k) != cmd:
-            must.append(f"key {k}: {cmd} != {ok.get(k)}")
+        if k not in ok or ok[k] != cmd:
+            must.append(f"key {k}: {cmd} != {ok.get(k, '<missing>')}")
     for k in sorted(ok.keys() - bk.keys()):
         info.append(f"key extra: {k} -> {ok[k]}")
 

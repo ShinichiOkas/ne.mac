@@ -42,9 +42,12 @@ func style(_ s: CellStyle) -> [String: Any] {
                     ("inverse", s.inverse), ("strike", s.strike)] where on { o[k] = true }
     return o
 }
-func keymap(_ k: Keymap) -> [[String: String]] {
-    k.flattenEntries().map { e in
-        var row = ["key": e.key, "command": e.command]
+func keymap(_ k: Keymap) -> [[String: Any]] {
+    var rows: [(key: String, command: Any, when: String?)] = k.flattenEntries().map { ($0.key, $0.command, $0.when) }
+    for pk in k.passThroughKeys { rows.append((pk, NSNull(), nil)) }
+    rows.sort { $0.key < $1.key }
+    return rows.map { e in
+        var row: [String: Any] = ["key": e.key, "command": e.command]
         if let w = e.when { row["when"] = w }
         return row
     }

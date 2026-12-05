@@ -7,7 +7,7 @@ import Foundation
 public enum NemVersion {
     /// 版の番号（大版.小版.修正番号）。version.txt・Resources/Info.plist・nem-mcp の serverInfo.version と同じ値（selftest が確かめる）。
     /// 大版.小版は対応している共通仕様の版。修正番号は実行ファイルを作り直して配るときだけ上げる（JS だけの追加・更新では上げない）
-    public static let number = "0.1.1"
+    public static let number = "0.1.2"
 
     /// ビルドの識別
     public struct Stamp: Equatable {
