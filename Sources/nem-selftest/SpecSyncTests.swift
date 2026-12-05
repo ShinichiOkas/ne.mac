@@ -194,4 +194,111 @@ func specSyncTests() {
         e.feedKeys("C-x 4 0"); e.insertText("yes"); e.feedKeys("RET")
         check(e.layout.windows.count == 1 && e.buffer(named: "cx4-dirty.txt") == nil, "C-x 4 0 yes kills buffer and window")
     }
+
+    // 10. S-59 (2): 端末で 2 セル以上が 1 書記素になる字（国旗・ZWJ 絵文字）の幅と桁対応
+    do {
+        // 国旗 🇯🇵 は 2 つの絵文字スカラー（各 2 マス）が 1 書記素になるため、端末上で使ったマスの数 = 4
+        check(TerminalEmulator.width(of: Character("🇯🇵")) == 4, "S-59 flag grapheme width is 4 cells (\(TerminalEmulator.width(of: Character("🇯🇵"))))")
+        check(TerminalEmulator.width(of: Character("👨‍👩‍👧")) == 6, "S-59 ZWJ emoji width is sum of base cells (\(TerminalEmulator.width(of: Character("👨‍👩‍👧"))))")
+        check(TerminalEmulator.charIndex(in: "🇯🇵a", column: 0) == 0 &&
+              TerminalEmulator.charIndex(in: "🇯🇵a", column: 3) == 0 &&
+              TerminalEmulator.charIndex(in: "🇯🇵a", column: 4) == 1, "S-59 charIndex handles flag width 4")
+        let em = TerminalEmulator(rows: 2, cols: 10)
+        em.feed(Array("🇯🇵x".utf8))
+        let lines = em.screenLines
+        check(lines[0] == "🇯🇵x" && lines[0].count == 2 && em.cursorCol == 5, "S-59 emulator renders flag + x as 2 graphemes in 5 cols (\(lines[0]), col=\(em.cursorCol))")
+    }
+
+    // 11. S-28: JS 実行時間上限・try/catch 逃れ不可・C-g 中断・環境回復・非列挙
+    do {
+        let e = Editor()
+        let js = Scripting(editor: e)
+        if let d = Scripting.bundledScriptsDirectory {
+            js.loadStartup(scripts: d, initFile: nil)
+        }
+        let keys = js.evaluate("Object.keys(globalThis).join(',')")
+        check(!keys.contains("__nemTick") && !keys.contains("__nemCheckNow"), "S-28 internal tick helpers are non-enumerable")
+
+        js.timeoutMsOverride = 80
+        let r1 = js.evaluate("while (true) {}")
+        check(r1.hasPrefix("JS error:") && js.recoveryCount == 1, "S-28 infinite while loop times out and recovers (\(r1), rec=\(js.recoveryCount))")
+        check(js.evaluate("1 + 2") == "3", "S-28 JS works normally after recovery")
+        let r2 = js.evaluate("try { for (;;) {} } catch (e) { while (true) {} }")
+        check(r2.hasPrefix("JS error:") && js.recoveryCount == 2, "S-28 cannot escape timeout via try/catch (\(r2), rec=\(js.recoveryCount))")
+        check(js.evaluate("nem.platform") == "mac", "S-28 built-in environment restored after recovery")
+
+        // C-g 中断ハンドラによる打ち切りと回復
+        js.timeoutMsOverride = 5000
+        var polls = 0
+        js.checkInterruptHandler = {
+            polls += 1
+            return polls >= 1
+        }
+        let r3 = js.evaluate("while (true) {}")
+        js.checkInterruptHandler = nil
+        js.timeoutMsOverride = nil
+        check(r3.contains("C-g") && js.recoveryCount == 3, "S-28 C-g interrupts loop and recovers (\(r3))")
+        check(js.evaluate("2 * 3") == "6", "S-28 JS works after C-g recovery")
+    }
+
+    // 12. S-29: 非同期 grep（callAsync の非ブロッキング・C-g 取り消し）
+    do {
+        let e = Editor()
+        let js = Scripting(editor: e)
+        if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
+        let f = root.appendingPathComponent("async-grep.txt")
+        try? "alpha\nNEEDLE_S29\nbeta\n".write(to: f, atomically: true, encoding: .utf8)
+        var asyncRes: Result<Value, Error>?
+        e.callAsync("grep", ["pattern": .string("NEEDLE_S29"), "directory": .string(root.path)]) { r in asyncRes = r }
+        // 待機中に同期コマンドが即実行できること
+        let curName = (try? e.call("buffer-name"))?.stringValue ?? ""
+        check(!curName.isEmpty, "S-29 editor remains responsive while async grep runs")
+        let end1 = Date().addingTimeInterval(5)
+        while asyncRes == nil && Date() < end1 { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        if case .success(.string(let s))? = asyncRes {
+            check(s.contains("async-grep.txt:2:NEEDLE_S29"), "S-29 async grep returns matched line (\(s))")
+        } else {
+            check(false, "S-29 async grep succeeded (\(String(describing: asyncRes)))")
+        }
+
+        // 遅い grep を C-g で即取り消せること
+        try? e.setOption("grep-command", .string("sleep 5 && echo"))
+        var cancelRes: Result<Value, Error>?
+        e.callAsync("grep", ["pattern": .string("x"), "directory": .string(root.path)]) { r in cancelRes = r }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        e.feedKeys("C-g")
+        let end2 = Date().addingTimeInterval(2)
+        while cancelRes == nil && Date() < end2 { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        if case .failure(let err)? = cancelRes {
+            let msg = (err as? EditorError)?.message ?? "\(err)"
+            check(msg == "grep: 取り消されました", "S-29 C-g cancels pending grep (\(msg))")
+        } else {
+            check(false, "S-29 C-g produces cancel error (\(String(describing: cancelRes)))")
+        }
+        check(e.buffer(named: "*grep*")?.string.contains("Grep interrupted") == true, "S-29 *grep* records Grep interrupted")
+    }
+
+    // 13. S-32 / S-34: cross-program drag 判定と完了通知コールバック
+    do {
+        let e = fresh()
+        e.currentBuffer.setText("hello world")
+        e.currentBuffer.mark = e.currentBuffer.makeMarker(0)
+        e.currentBuffer.markActive = true
+        e.point = 5
+        try? e.setOption("mouse-drag-and-drop-region", .bool(true))
+        try? e.setOption("mouse-drag-and-drop-region-cross-program", .bool(true))
+        e.handleEvent("<down-mouse-1>", context: ["window": .int(e.selectedWindow.id), "position": .int(2), "click-count": .int(1)])
+        check(e.isPendingCrossProgramRegionDrag, "S-32 isPendingCrossProgramRegionDrag true inside active region")
+        var dragged = ""
+        e.dragRegionHandler = { dragged = $0 }
+        _ = try? e.call("drag-region")
+        check(dragged == "hello" && !e.isPendingCrossProgramRegionDrag, "S-32 drag-region invokes dragRegionHandler and clears pending state")
+
+        var notified: (String, String)?
+        e.notificationHandler = { notified = ($0, $1) }
+        try? e.compile("echo ok", in: root.path)
+        let end = Date().addingTimeInterval(5)
+        while notified == nil && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        check(notified?.0 == "nem: Compilation", "S-34 compile completion triggers notificationHandler (\(String(describing: notified)))")
+    }
 }

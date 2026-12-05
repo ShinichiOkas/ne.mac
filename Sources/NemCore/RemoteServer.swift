@@ -95,16 +95,7 @@ public final class RemoteServer {
                 reply.append(0x0A)
                 _ = reply.withUnsafeBytes { Darwin.write(c, $0.baseAddress, reply.count) }
             }
-            // sleep-for は nem を止めずに待ち、時間が来てから返す（待つあいだもタイマー・アニメーションが動くように）
-            if let req = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any], req["command"] as? String == "sleep-for" {
-                let s = Double(max(0, min(10, ((req["args"] as? [String: Any])?["seconds"] as? Int) ?? 1)))
-                let id = req["id"] ?? NSNull()
-                DispatchQueue.main.asyncAfter(deadline: .now() + s) {
-                    send((try? JSONSerialization.data(withJSONObject: ["id": id, "ok": true, "result": NSNull()])) ?? Data())
-                }
-                continue
-            }
-            send(handle(Data(line)))
+            handleAsync(Data(line), send: send)
         }
     }
 
@@ -127,7 +118,55 @@ public final class RemoteServer {
 
     // MARK: - 1 件を処理する
 
-    /// 1 行の要求を処理して、1 行の応答（JSON）を返す
+    /// 1 行の要求を処理して、応答（JSON）を send で返す。非同期のコマンド（grep {pattern}・sleep-for）は主ループを止めずに完了で返す（S-29）
+    public func handleAsync(_ line: Data, send: @escaping (Data) -> Void) {
+        func reply(_ o: [String: Any]) -> Data {
+            (try? JSONSerialization.data(withJSONObject: o, options: [.withoutEscapingSlashes])) ?? Data("{\"ok\":false}".utf8)
+        }
+        guard let req = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else {
+            send(reply(["ok": false, "error": "JSON が読めません"])); return
+        }
+        let id = req["id"] ?? NSNull()
+        if req["method"] as? String == "tools" {
+            let list = editor.commands.values.filter { allowed($0.name) }.sorted { $0.name < $1.name }.map { editor.schema($0).any }
+            send(reply(["id": id, "ok": true, "result": list,
+                        "write": editor.boolOption("remote-allow-write")]))
+            return
+        }
+        guard let name = req["command"] as? String else { send(reply(["id": id, "ok": false, "error": "command が要ります"])); return }
+        guard editor.commands[name] != nil else { send(reply(["id": id, "ok": false, "error": "\(name) は定義されていません"])); return }
+        guard allowed(name) else {
+            send(reply(["id": id, "ok": false,
+                        "error": "\(name) は外からは呼べません（読むだけのコマンドに限っています。書き換えを許すなら nem で M-x set-option remote-allow-write t）"]))
+            return
+        }
+        var args: [String: Value] = [:]
+        if let a = req["args"], !(a is NSNull) {
+            guard case .object(let o)? = Value(any: a) else {
+                send(reply(["id": id, "ok": false, "error": "\(name): args が読めません（オブジェクトで、数は整数だけ）"]))
+                return
+            }
+            args = o
+        }
+        if name == "call-command" {
+            let inner = args["name"]?.stringValue ?? ""
+            guard allowed(inner) else {
+                send(reply(["id": id, "ok": false, "error": "\(inner) は外からは呼べません"]))
+                return
+            }
+        }
+        editor.callAsync(name, args) { [weak self] result in
+            switch result {
+            case .success(let v):
+                self?.editor.redisplayHandler?()
+                send(reply(["id": id, "ok": true, "result": v.any]))
+            case .failure(let error):
+                send(reply(["id": id, "ok": false, "error": (error as? EditorError)?.message ?? "\(error)"]))
+            }
+        }
+    }
+
+    /// 1 行の要求を処理して、1 行の応答（JSON）を返す（同期版・台本/テスト用）
     public func handle(_ line: Data) -> Data {
         func reply(_ o: [String: Any]) -> Data {
             (try? JSONSerialization.data(withJSONObject: o, options: [.withoutEscapingSlashes])) ?? Data("{\"ok\":false}".utf8)

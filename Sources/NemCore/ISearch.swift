@@ -584,30 +584,14 @@ extension Editor {
             if !ch.isEmpty {
                 isearchAppend(String(repeating: ch, count: max(1, qs.count)), chunked: false, laxEnd: true)
             }
-            // 終わりが RET / C-m なら捨てる。ほかの打は字を足してから普通に処理する
-            if key == "RET" || key == "C-m" {
+            // 終わりが RET / C-m なら捨てる。ほかの打は字を足してから普通に処理する（false で通常経路へ）
+            if Keymap.isReturnKey(key) {
                 return true
             }
-            handleKey(key)
-            return true
+            return false
         }
         // 8 進でない 1 打を字として足す
-        let ch: String
-        switch key {
-        case "C-j": ch = "\n"
-        case "TAB", "C-i": ch = "\t"
-        case "RET", "C-m": ch = "\r"
-        case "SPC", "S-SPC": ch = " "
-        default:
-            if key.hasPrefix("C-"), key.count == 3, let a = key.last?.asciiValue {
-                let lower = (a >= 65 && a <= 90) ? a - 64 : (a >= 97 && a <= 122 ? a - 96 : a & 0x1F)
-                ch = UnicodeScalar(UInt32(lower)).map { String($0) } ?? ""
-            } else if key.count == 1 {
-                ch = key
-            } else {
-                ch = ""
-            }
-        }
+        let ch = Keymap.quotedChar(for: key)
         if !ch.isEmpty {
             isearchAppend(String(repeating: ch, count: max(1, qs.count)), chunked: false, laxEnd: true)
         }
@@ -815,16 +799,8 @@ extension Editor {
                 t = explicit
             } else if !e.pendingInsert.isEmpty {
                 t = e.pendingInsert
-            } else if e.lastKey == "C-j" {
-                t = "\n"
-            } else if e.lastKey == "TAB" || e.lastKey == "C-i" {
-                t = "\t"
-            } else if e.lastKey == "SPC" || e.lastKey == "S-SPC" {
-                t = " "
-            } else if e.lastKey.count == 1 {
-                t = e.lastKey
             } else {
-                t = ""
+                t = Keymap.isearchText(for: e.lastKey)
             }
             let rep = max(1, a.count)
             e.isearchAppend(String(repeating: t, count: rep), chunked: false, laxEnd: true)
@@ -987,7 +963,7 @@ extension Editor {
                 runWith(ch)
             } else {
                 e.readChar("Yank until char: ") { k in
-                    let c: Character = (k == "SPC") ? " " : (k.first ?? " ")
+                    let c: Character = Keymap.insertedText(for: k)?.first ?? (k.first ?? " ")
                     runWith(c)
                 }
             }

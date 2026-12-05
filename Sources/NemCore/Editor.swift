@@ -280,9 +280,16 @@ public final class Editor {
     var lastEventName: String?
     /// auto-revert-buffer-mode 用の監視タイマー
     var autoRevertTimer: Timer?
+    /// 実行中の非同期 grep（pattern 付き。S-29）
+    var activeAsyncGreps: [AsyncGrepRun] = []
+    /// 同期呼び出しの grep（JS / call-command）の完了を主ループで待っている深さ（S-29）
+    var waitingForSyncGrep = 0
+    /// 長い処理（compile・grep・AI）の完了通知コールバック（タイトル, 本文。S-34）
+    public var notificationHandler: ((String, String) -> Void)?
 
     deinit {
         autoRevertTimer?.invalidate()
+        for r in activeAsyncGreps { r.abortOnDeinit() }
     }
 
     public init() {
@@ -550,6 +557,11 @@ public final class Editor {
     public func handleKey(_ rawKey: String) {
         // 修飾の順をそろえる（Ctrl+Option も M-C- も C-M- に。割り当ての側も同じ。Keymap.normalize）
         let key = Keymap.normalize(rawKey)
+        // 同期の grep（JS / call-command）を主ループで待っている間は C-g だけ受け付ける（features.md §3・S-29）
+        if waitingForSyncGrep > 0 {
+            if Keymap.isQuitKey(key) { run("keyboard-quit") }
+            return
+        }
         minibufferNote = ""
         if pendingKeys.isEmpty && !minibufferActive && !prefixPending { echo = "" }
 
@@ -567,7 +579,7 @@ public final class Editor {
     /// KeyState の中で 1 打を処理する。処理し切ったら true、通常キー引きへフォールスルーするなら false
     private func handleKeyInState(_ st: KeyState, key rawKey: String) -> Bool {
         // 前置き途中の C-g は前置きを取り消す
-        if rawKey == "C-g" && !pendingKeys.isEmpty {
+        if Keymap.isQuitKey(rawKey) && !pendingKeys.isEmpty {
             pendingKeys.removeAll()
             prefixState = nil
             message("Quit")
@@ -576,14 +588,11 @@ public final class Editor {
         }
         // 状態のキーマップで ESC を Meta に畳むか
         var key = rawKey
-        if pendingKeys.last == "ESC" {
+        if let last = pendingKeys.last, Keymap.isEscKey(last) {
             pendingKeys.removeLast()
-            if key == "ESC" { key = "M-ESC" }
-            else if !(key.hasPrefix("M-") || key.hasPrefix("C-M-")) {
-                key = key.hasPrefix("C-") ? "C-M-" + key.dropFirst(2) : "M-" + key
-            }
-        } else if key == "ESC" && st.keymap.lookup(sequence: pendingKeys + ["ESC"], predicate: evalKeyWhen) == nil {
-            pendingKeys.append("ESC")
+            key = Keymap.applyMetaPrefix(to: key)
+        } else if Keymap.isEscKey(key) && st.keymap.lookup(sequence: pendingKeys + [key], predicate: evalKeyWhen) == nil {
+            pendingKeys.append(key)
             echo = (prefixPending ? prefixEcho.dropLast() + " " : "") + pendingKeys.joined(separator: " ") + "-"
             return true
         }
@@ -608,16 +617,14 @@ public final class Editor {
             }
         }
         // 文字キーの暗黙の割り当て（isearch-printing-char 等）
-        if let printing = st.printingCommand, seq.count == 1 {
-            if key.count == 1 || key == "SPC" || key == "S-SPC" {
-                lastKey = key
-                lastCommandKeys = seq
-                pendingKeys.removeAll()
-                pendingInsert = (key == "SPC" || key == "S-SPC") ? " " : key
-                run(printing)
-                pendingInsert = ""
-                return true
-            }
+        if let printing = st.printingCommand, seq.count == 1, let txt = Keymap.insertedText(for: key) {
+            lastKey = key
+            lastCommandKeys = seq
+            pendingKeys.removeAll()
+            pendingInsert = txt
+            run(printing)
+            pendingInsert = ""
+            return true
         }
         // 未割り当ての規則
         switch st.unbound {
@@ -677,7 +684,7 @@ public final class Editor {
                     return
                 }
             }
-            let pass = tcMap?.passThroughKeys.contains(key) ?? ["C-x", "M-x", "C-c"].contains(key)
+            let pass = tcMap?.passThroughKeys.contains(key) ?? Keymap.defaultTerminalPassThroughKeys.contains(key)
             if !pass {
                 run("terminal-send-key", args: ["key": .string(key)])
                 return
@@ -685,7 +692,7 @@ public final class Editor {
         }
 
         // 前置きの途中の C-g は前置きを静かに取り消す（Emacs と同じ。以前は「… is undefined」だった。2026-11-29 に直した）
-        if key == "C-g" && !pendingKeys.isEmpty {
+        if Keymap.isQuitKey(key) && !pendingKeys.isEmpty {
             pendingKeys.removeAll()
             prefixState = nil
             message("Quit")
@@ -715,12 +722,9 @@ public final class Editor {
             let seq = pendingKeys.joined(separator: " ")
             lastCommandKeys = pendingKeys
             pendingKeys.removeAll()
-            if seq.count == 1 {
-                insertText(seq, fromKey: true)
-            } else if seq == "SPC" {
-                // 修飾の無い SPC は空白 1 文字（Emacs の (kbd "SPC") と同じ）
-                insertText(" ", fromKey: true)
-            } else if seq == "C-g" {
+            if let txt = Keymap.insertedText(for: seq) {
+                insertText(txt, fromKey: true)
+            } else if Keymap.isQuitKey(seq) {
                 run("keyboard-quit")
             } else {
                 // 割り当ての無い列は前置引数も捨てる（Emacs と同じ）
@@ -737,14 +741,12 @@ public final class Editor {
     /// - ESC ESC は M-ESC（Emacs と同じ。ESC ESC ESC が keyboard-escape-quit、ESC ESC : が eval-expression）
     /// - ESC を足した列に割り当てがあれば（M-ESC ESC など）、ESC はそのキーとして引く
     func foldEscape(_ keys: inout [String], _ key: String) -> String? {
-        if keys.last == "ESC" {
+        if let last = keys.last, Keymap.isEscKey(last) {
             keys.removeLast()
-            if key == "ESC" { return "M-ESC" }
-            if key.hasPrefix("M-") || key.hasPrefix("C-M-") { return key }
-            return key.hasPrefix("C-") ? "C-M-" + key.dropFirst(2) : "M-" + key
+            return Keymap.applyMetaPrefix(to: key)
         }
-        if key == "ESC" && resolveBinding(keys + ["ESC"]) == nil {
-            keys.append("ESC")
+        if Keymap.isEscKey(key) && resolveBinding(keys + [key]) == nil {
+            keys.append(key)
             return nil
         }
         return key
@@ -754,8 +756,7 @@ public final class Editor {
     func resolveBinding(_ keys: [String]) -> Keymap.Binding? {
         if let st = keyStates.last {
             if let b = st.keymap.lookup(sequence: keys, predicate: evalKeyWhen) { return b }
-            if let printing = st.printingCommand, keys.count == 1,
-               keys[0].count == 1 || keys[0] == "SPC" || keys[0] == "S-SPC" {
+            if let printing = st.printingCommand, keys.count == 1, Keymap.insertedText(for: keys[0]) != nil {
                 return .command(printing)
             }
             switch st.unbound {

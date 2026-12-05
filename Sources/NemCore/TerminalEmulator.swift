@@ -258,8 +258,14 @@ public final class TerminalEmulator {
         }
     }
 
-    /// 書記素の端末上の幅（先頭のスカラーで決める。写した 1 文字 = 1 セルの本体）
-    public static func width(of ch: Character) -> Int { ch.unicodeScalars.first.map { width(of: $0) } ?? 1 }
+    /// 書記素の端末上の幅（2 セル以上が 1 つの書記素になる字〈国旗・ZWJ 絵文字など〉は使ったマスの数の合計。S-59）
+    public static func width(of ch: Character) -> Int {
+        var total = 0
+        for u in ch.unicodeScalars where !isCombining(u) {
+            total += width(of: u)
+        }
+        return max(1, total)
+    }
 
     /// 写したバッファの 1 行で、桁 column（マス目・0 始まり）にある文字の位置（行頭からの文字数）。
     /// 全角の右半分を指せばその文字。行末より右なら行の長さ。マウスの当たり判定に使う（2026-11-29: 表示側の近似をやめてこれに揃えた）
@@ -600,13 +606,25 @@ public final class TerminalEmulator {
         var styles: [CellStyle] = []
         var map: [Int] = []
         var n = 0
+        var lastChar: Character?
         for i in 0..<upto {
-            map.append(n)
             let c = line[i]
-            if c.width == 0 { continue }
-            s.append(c.ch)
-            styles.append(c.style)
-            n += 1
+            if c.width == 0 {
+                map.append(max(0, n - 1))
+                continue
+            }
+            if let prev = lastChar, (String(prev) + String(c.ch)).count == 1 {
+                // 2 セル以上が 1 つの書記素に結合した（国旗・ZWJ 絵文字など・S-59）
+                s.append(c.ch)
+                lastChar = s.last
+                map.append(max(0, n - 1))
+            } else {
+                map.append(n)
+                s.append(c.ch)
+                lastChar = c.ch
+                styles.append(c.style)
+                n += 1
+            }
         }
         map.append(n)
         return (s, styles, map)

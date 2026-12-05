@@ -60,6 +60,43 @@ extension Editor {
     @discardableResult
     public func call(_ inv: Invocation) throws -> Value { try call(inv.name, inv.args) }
 
+    /// 非同期に結果を返すコマンド（pattern 付き grep・sleep-for・それらを包む call-command）は主スレッドを止めず応答を保留して返す（S-29）。
+    /// それ以外は同期に実行してすぐ completion を呼ぶ。
+    public func callAsync(_ name: String, _ args: [String: Value] = [:], completion: @escaping (Result<Value, Error>) -> Void) {
+        guard let c = commands[name] else { completion(.failure(EditorError("\(name) は定義されていません"))); return }
+        if !c.implemented { completion(.failure(EditorError("未実装: \(c.name)"))); return }
+        let validated: Args
+        do { validated = try validate(c, args) }
+        catch { completion(.failure(error)); return }
+
+        if name == "call-command" {
+            let innerName = validated.string("name")
+            var innerArgs: [String: Value] = [:]
+            if case .object(let o)? = validated["args"] { innerArgs = o }
+            callAsync(innerName, innerArgs, completion: completion)
+            return
+        }
+        if name == "grep", validated["pattern"] != nil {
+            onCommandEntered?(c.name)
+            startAsyncGrep(args: validated, completion: completion)
+            return
+        }
+        if name == "sleep-for" {
+            onCommandEntered?(c.name)
+            let s = Double(max(0, min(10, validated["seconds"]?.intValue ?? 1)))
+            DispatchQueue.main.asyncAfter(deadline: .now() + s) {
+                completion(.success(.null))
+            }
+            return
+        }
+        do {
+            let v = try execute(c, validated, interactive: false)
+            completion(.success(v))
+        } catch {
+            completion(.failure(error))
+        }
+    }
+
     /// マクロの再生: 構造化して呼ぶが、本体には対話で呼ばれたように見せる（calledInteractively）
     func callReplaying(_ inv: Invocation) throws {
         guard let c = commands[inv.name] else { throw EditorError("\(inv.name) は定義されていません") }

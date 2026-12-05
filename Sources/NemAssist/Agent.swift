@@ -214,13 +214,16 @@ public final class AIAgent {
             }
             return
         }
-        do {
-            let v = try editor.call(c.name, args)
-            record(AIAgent.resultText(v), false)
-        } catch {
-            record("ERROR: \((error as? EditorError)?.message ?? "\(error)")", true)
+        editor.callAsync(c.name, args) { [weak self] result in
+            guard let self, !self.stopped, !self.finished else { return }
+            switch result {
+            case .success(let v):
+                record(AIAgent.resultText(v), false)
+            case .failure(let error):
+                record("ERROR: \((error as? EditorError)?.message ?? "\(error)")", true)
+            }
+            self.runCalls(calls.dropFirst(), results: results)
         }
-        runCalls(calls.dropFirst(), results: results)
     }
 }
 
@@ -290,7 +293,15 @@ extension Assistant {
         ag.transport = transport
         let log = AILog(editor: e)
         log.begin(task: task, label: "\(p.rawValue):\(m)・組 \(ps.name)", tools: tools.count)
-        ag.onEvent = { ev in log.add(ev); e.redisplayHandler?() }
+        ag.onEvent = { ev in
+            log.add(ev)
+            switch ev {
+            case .done: e.notificationHandler?("nem: AI", "AI の作業が完了しました")
+            case .failed(let msg): e.notificationHandler?("nem: AI", "AI が終了しました: \(msg)")
+            default: break
+            }
+            e.redisplayHandler?()
+        }
         agent = ag
         e.message("AI: \(p.rawValue):\(m) で始めました（C-g で止める）")
         ag.start()

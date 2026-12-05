@@ -328,8 +328,17 @@ extension Editor {
             let b = e.currentBuffer
             guard b.markActive, let r = e.regionRange(), !r.isEmpty else { return .null }
             let text = b.text(r)
+            e.pendingRegionDrag = nil
             if let h = e.dragRegionHandler { h(text) } else { e.clipboardWrite?(text) }
             return .null
         }
+    }
+
+    /// 活性領域内からのドラッグ開始保留中で、かつ他プログラムへの引き出し設定が両方真か（S-32・S-33）
+    public var isPendingCrossProgramRegionDrag: Bool {
+        guard pendingRegionDrag != nil else { return false }
+        let b = currentBuffer
+        return boolOption("mouse-drag-and-drop-region", in: b)
+            && boolOption("mouse-drag-and-drop-region-cross-program", in: b)
     }
 }

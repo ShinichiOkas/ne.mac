@@ -353,6 +353,7 @@ extension Editor {
             e.message("Undo"); return .null
         }
         define("keyboard-quit", doc: "いまの操作をやめる", recordable: false) { e, _ in
+            e.cancelPendingAsyncGreps()
             e.pendingKeys.removeAll()
             e.prefixState = nil
             _ = e.popKeyState(named: "universal-argument")

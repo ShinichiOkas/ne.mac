@@ -9,12 +9,12 @@
 | Finder から開く | ダブルクリック・ドロップ・「このアプリで開く」 | CFBundleDocumentTypes・`application(_:openFiles:)` | 🟡 実装済み・未検証 |
 | 最近使った項目 | Dock の右クリック・ファイル > 最近使った項目 | NSDocumentController.noteNewRecentDocumentURL | ⬜ |
 | Dock メニュー | 開いているバッファ・新規 | `applicationDockMenu` | ⬜ |
-| ドラッグ＆ドロップ | ファイル・テキストを窓へ | NSDraggingDestination | ⬜ |
+| ドラッグ＆ドロップ | ファイル・テキストを窓へ／選択範囲を外へ | NSDraggingDestination・NSDraggingSource（`find-file`・`insert`・`drag-region`） | 🟡 実装済み・実機未検証 |
 | タイトルバーのプロキシアイコン | 書類アイコンのドラッグ・⌘クリックでパス | representedURL | ✅ |
 | 編集中の印 | 閉じるボタンの黒点 | isDocumentEdited | ✅ |
 | クリップボード | 他アプリとのコピー・ペースト | NSPasteboard | ✅ |
 | サービス | 選択範囲を他アプリのサービスへ／他アプリから nem へ | NSServices・validRequestor | ⬜ |
-| 共有 | 共有メニュー | NSSharingServicePicker | ⬜ |
+| 共有 | 共有メニュー（「編集 > 選択範囲を共有…」・`share-region`） | NSSharingServicePicker | 🟡 実装済み・実機未検証 |
 | Spotlight（検索） | nem で書いたファイルのテキストが引ける | 通常のテキストは OS が索引。独自形式なら Spotlight importer | ⬜ 調査 |
 | Spotlight（アクション） | Spotlight から nem のコマンドを実行 | App Intents（プラグイン） | ⬜ プラグイン |
 | Siri | 「nem でメモを開いて」など | App Intents ＋ App Shortcuts（プラグイン） | ⬜ プラグイン |
@@ -34,7 +34,7 @@
 | 状態の復元 | 再起動で窓・バッファを戻す | NSWindowRestoration | ⬜ |
 | iCloud Drive | iCloud 上のファイルの編集・競合 | NSFileCoordinator・NSFilePresenter | ⬜ |
 | 外部での変更の検出 | 他のアプリが書き換えたら知らせる | NSFilePresenter / DispatchSource | ⬜ |
-| 通知 | 長い処理の完了など | UserNotifications | ⬜ |
+| 通知 | 長い処理（compile・grep・AI）の完了を非前面時に知らせる | `requestUserAttention`・UserNotifications | 🟡 実装済み・実機未検証 |
 | アクセシビリティ | VoiceOver で読める | NSAccessibility（テキスト領域のロール） | ⬜ |
 | 印刷・PDF 書き出し | ⌘P | NSPrintOperation | ⬜ |
 | Quick Look | ファイルの下見 | QLPreviewPanel | ⬜ |

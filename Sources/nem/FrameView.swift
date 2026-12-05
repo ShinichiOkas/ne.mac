@@ -3,7 +3,7 @@ import CoreText
 import NemCore
 
 /// フレーム全体（窓の並び＋モードライン＋ミニバッファ）を自前で描く。IME も受ける。
-final class FrameView: NSView, NSTextInputClient {
+final class FrameView: NSView, NSTextInputClient, NSDraggingSource {
     let editor: Editor
     /// このビューが描くフレーム（C-x 5 で増える。1 フレーム = 1 つの macOS の窓）
     let neFrame: Frame
@@ -29,6 +29,7 @@ final class FrameView: NSView, NSTextInputClient {
         font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
         super.init(frame: .zero)
         setFont(font)
+        registerForDraggedTypes([.fileURL, .string])
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -625,6 +626,7 @@ final class FrameView: NSView, NSTextInputClient {
     private var dragWindow: Window?
     private var dragMoved = false
     private var dragClickCount = 1
+    private var lastDragEvent: NSEvent?
     private var mouseButtonToTerminal: Int?
     private var wheelRemainder: CGFloat = 0
     private var wheelRemainderX: CGFloat = 0
@@ -759,7 +761,17 @@ final class FrameView: NSView, NSTextInputClient {
             return
         }
         guard button == 0, let anchor = dragAnchor else { return }
-        if anchor != h.pos { dragMoved = true }
+        if anchor != h.pos {
+            dragMoved = true
+            // S-32・S-33: mouse-drag-and-drop-region と -cross-program が両方真のときは他アプリへテキストを引き出す
+            if editor.isPendingCrossProgramRegionDrag {
+                lastDragEvent = event
+                dragAnchor = nil; dragWindow = nil; dragMoved = false
+                editor.run("drag-region")
+                refresh()
+                return
+            }
+        }
         let mod = modifierPrefix(event.modifierFlags)
         let screenRow = w.buffer.terminal.map { w.buffer.line(of: w.start.position) + h.row - $0.screenStartLine } ?? h.row
         editor.handleEvent("\(mod)<drag-motion-mouse-1>", context: [
@@ -900,5 +912,53 @@ final class FrameView: NSView, NSTextInputClient {
             #selector(cancelOperation(_:)): "C-g",
         ]
         if let k = map[selector] { editor.handleKey(k) }
+    }
+
+    // MARK: - ドラッグ＆ドロップ（S-32。AD-1: コマンドを名前で呼ぶ）
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let pb = sender.draggingPasteboard
+        if pb.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+            || pb.string(forType: .string) != nil {
+            return .copy
+        }
+        return []
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        editor.selectFrame(neFrame)
+        let pb = sender.draggingPasteboard
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            for u in urls {
+                editor.run("find-file", args: ["path": .string(u.path)])
+            }
+            refresh()
+            return true
+        }
+        if let text = pb.string(forType: .string), !text.isEmpty {
+            let p = convert(sender.draggingLocation, from: nil)
+            if let (w, r, inText) = windowAt(p), inText {
+                let h = hit(w, r, p)
+                editor.handleEvent("<down-mouse-1>", context: ["window": .int(w.id), "position": .int(h.pos), "click-count": .int(1)])
+            }
+            editor.run("insert", args: ["text": .string(text)])
+            refresh()
+            return true
+        }
+        return false
+    }
+
+    func beginExternalTextDrag(_ text: String) {
+        guard let ev = lastDragEvent ?? NSApp.currentEvent else { return }
+        lastDragEvent = nil
+        let item = NSDraggingItem(pasteboardWriter: text as NSString)
+        let loc = convert(ev.locationInWindow, from: nil)
+        item.setDraggingFrame(CGRect(x: loc.x, y: loc.y, width: max(20, min(200, CGFloat(text.count) * charWidth)), height: lineHeight),
+                              contents: nil)
+        beginDraggingSession(with: [item], event: ev, source: self)
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        .copy
     }
 }

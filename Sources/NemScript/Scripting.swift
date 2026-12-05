@@ -31,12 +31,121 @@ import NemCore
 ///   nem.charCount(text)                                                     位置の単位（書記素クラスタ）で数えた文字列の長さ
 ///   nem.platform                                                            "mac"（nem.win は "win"）。同梱のファイルが OS ごとの中身を分ける
 public final class Scripting {
-    public let context: JSContext
+    public private(set) var context: JSContext
     unowned let editor: Editor
     private var lastException: JSValue?
     private var timers: [Int: DispatchWorkItem] = [:]
     private var currentKeySource: String? = nil
     private var loadingBuiltin = false
+
+    // MARK: - S-28: 実行時間上限・C-g 中断・環境回復
+
+    /// 試験用の上書き上限（ミリ秒）。nil なら環境変数 NEM_JS_TIMEOUT_MS、それも無ければ 30000ms（30 秒）
+    public var timeoutMsOverride: Int? = nil
+    /// JS 実行中に 100ms ごとに呼ばれる中断確認（GUI で C-g が来ていれば true を返す）
+    public var checkInterruptHandler: (() -> Bool)? = nil
+    /// 回復に失敗して JS が無効になったか
+    public private(set) var jsDisabled = false
+    /// 直前の実行で回復が起きた回数（テスト用）
+    public private(set) var recoveryCount = 0
+
+    private var execDepth = 0
+    private var deadline = Date.distantFuture
+    private var lastInterruptPoll = Date.distantPast
+    private var interruptRequested = false
+    private var abortedReason: String? = nil
+    private var recovering = false
+    private struct StartupConfig {
+        let scripts: URL?
+        let userScripts: URL?
+        let initFile: URL?
+        let quick: Bool
+    }
+    private var startupConfig: StartupConfig? = nil
+
+    public var effectiveTimeoutMs: Int {
+        if let o = timeoutMsOverride, o > 0 { return o }
+        if let s = ProcessInfo.processInfo.environment["NEM_JS_TIMEOUT_MS"], let n = Int(s), n > 0 { return n }
+        return 30_000
+    }
+
+    /// 実行中の JS に中断（C-g）を要求する
+    public func requestInterrupt() {
+        interruptRequested = true
+    }
+
+    private func checkExecutionLimit() -> String? {
+        if jsDisabled { return "JS は回復に失敗したため無効です" }
+        if let r = abortedReason { return r }
+        if interruptRequested {
+            abortedReason = "C-g で中断されました"
+            return abortedReason
+        }
+        let now = Date()
+        if now >= deadline {
+            abortedReason = "実行時間の上限（\(effectiveTimeoutMs)ms）を超えました"
+            return abortedReason
+        }
+        if now.timeIntervalSince(lastInterruptPoll) >= 0.1 {
+            lastInterruptPoll = now
+            if checkInterruptHandler?() == true {
+                abortedReason = "C-g で中断されました"
+                return abortedReason
+            }
+        }
+        return nil
+    }
+
+    private func withExecutionGuard<T>(_ body: () throws -> T) rethrows -> T {
+        let outermost = (execDepth == 0)
+        if outermost {
+            abortedReason = nil
+            interruptRequested = false
+            let now = Date()
+            deadline = now.addingTimeInterval(Double(effectiveTimeoutMs) / 1000.0)
+            lastInterruptPoll = now
+        }
+        execDepth += 1
+        defer {
+            execDepth -= 1
+            if outermost, let reason = abortedReason {
+                abortedReason = nil
+                recoverJs(reason: reason)
+            }
+        }
+        return try body()
+    }
+
+    /// 中断・時間切れ後に新しい JSContext を作り直し、built-in・user・init.js を読み直す（S-28）
+    private func recoverJs(reason: String) {
+        if recovering {
+            jsDisabled = true
+            editor.message("JS の回復に失敗したため無効にしました: \(reason)")
+            return
+        }
+        recovering = true
+        defer { recovering = false }
+        clearAllTimers()
+        _ = editor.generateCancel?(nil)
+        context = JSContext()!
+        configureContext()
+        install()
+        if let cfg = startupConfig {
+            loadErrors.removeAll()
+            loadStartup(scripts: cfg.scripts, userScripts: cfg.userScripts, initFile: cfg.initFile, quick: cfg.quick)
+            if jsDisabled { return }
+        }
+        recoveryCount += 1
+        editor.message("JS の実行を打ち切り、JS 環境を回復しました（\(reason)）")
+    }
+
+    private func configureContext() {
+        context.name = "nem"
+        context.exceptionHandler = { [unowned self] _, exc in
+            self.lastException = exc
+            self.editor.message("JS error: \(exc?.toString() ?? "?")")
+        }
+    }
 
     /// 予約しているタイマーをすべて止める
     public func clearAllTimers() {
@@ -52,53 +161,61 @@ public final class Scripting {
         self.editor = editor
         self.platform = platform
         context = JSContext()!
-        context.name = "nem"
-        context.exceptionHandler = { [unowned self] _, exc in
-            self.lastException = exc
-            self.editor.message("JS error: \(exc?.toString() ?? "?")")
-        }
+        configureContext()
         install()
         editor.evalHandler = { [unowned self] src in self.evaluate(src) }
         editor.loadFileHandler = { [unowned self] path in
+            if self.jsDisabled { return "JS error: JS は回復に失敗したため無効です" }
             guard let src = try? String(contentsOfFile: path, encoding: .utf8) else { return "読めません: \(path)" }
             // 読み込み直すときは、それまでのタイマー（古いアニメーションなど）を止める
             self.clearAllTimers()
             _ = self.editor.generateCancel?(nil)   // 走っている nem.generate も止める（読み直した定義に古い往復が混ざらない）
-            self.lastException = nil
-            self.context.evaluateScript(src, withSourceURL: URL(fileURLWithPath: path))
-            if let exc = self.lastException {
+            return self.withExecutionGuard {
                 self.lastException = nil
-                let line = exc.objectForKeyedSubscript("line").map { $0.isUndefined ? "" : "（\($0.toInt32()) 行目）" } ?? ""
-                return "JS error\(line): \(exc.toString() ?? "?")"
+                let code = JSExecutionGuard.safeInstrument(src, in: self.context)
+                self.context.evaluateScript(code, withSourceURL: URL(fileURLWithPath: path))
+                if let exc = self.lastException {
+                    self.lastException = nil
+                    let line = exc.objectForKeyedSubscript("line").map { $0.isUndefined ? "" : "（\($0.toInt32()) 行目）" } ?? ""
+                    return "JS error\(line): \(exc.toString() ?? "?")"
+                }
+                return nil
             }
-            return nil
         }
     }
 
     /// 評価して結果を文字列で返す（例外は "JS error: ..."）
     public func evaluate(_ src: String) -> String {
-        lastException = nil
-        let v = context.evaluateScript(src)
-        if let exc = lastException {
+        if jsDisabled { return "JS error: JS は回復に失敗したため無効です" }
+        return withExecutionGuard {
             lastException = nil
-            return "JS error: \(exc.toString() ?? "?")"
+            let code = JSExecutionGuard.safeInstrument(src, in: context)
+            let v = context.evaluateScript(code)
+            if let exc = lastException {
+                lastException = nil
+                return "JS error: \(exc.toString() ?? "?")"
+            }
+            guard let v, !v.isUndefined else { return "undefined" }
+            return v.toString() ?? ""
         }
-        guard let v, !v.isUndefined else { return "undefined" }
-        return v.toString() ?? ""
     }
 
     /// ファイルを読み込んで評価する。無ければ何もしない。
     @discardableResult
     public func load(_ url: URL) -> Bool {
+        if jsDisabled { return false }
         guard let src = try? String(contentsOf: url, encoding: .utf8) else { return false }
         let prevSource = currentKeySource
         currentKeySource = url.lastPathComponent
         defer { currentKeySource = prevSource }
-        lastException = nil
-        context.evaluateScript(src, withSourceURL: url)
-        if let exc = lastException {
+        withExecutionGuard {
             lastException = nil
-            loadErrors.append("\(url.lastPathComponent): \(exc.toString() ?? "?")")
+            let code = JSExecutionGuard.safeInstrument(src, in: context)
+            context.evaluateScript(code, withSourceURL: url)
+            if let exc = lastException {
+                lastException = nil
+                loadErrors.append("\(url.lastPathComponent): \(exc.toString() ?? "?")")
+            }
         }
         return true
     }
@@ -111,6 +228,7 @@ public final class Scripting {
     /// 誤り（init.js の分も）・読まなかったパッケージ・宣言の時点で捨てた設定の値を、最後に 1 つの文言にまとめてエコーに出す
     /// （エコーは 1 つしか出せないので、別々に出すと前の文言が消える）
     public func loadStartup(scripts: URL?, userScripts: URL? = nil, initFile: URL?, quick: Bool = false, notices: [String] = []) {
+        startupConfig = StartupConfig(scripts: scripts, userScripts: userScripts, initFile: initFile, quick: quick)
         editor.packages = []
         if let scripts {
             if Packages.listScripts(scripts, skipTemporary: false).isEmpty { loadErrors.append("同梱の JS がありません: \(scripts.path)") }
@@ -182,11 +300,15 @@ public final class Scripting {
 
     /// ファイルの中身を評価する。誤りの文言を返す
     func evaluateFile(_ src: String, _ url: URL) -> String? {
-        lastException = nil
-        context.evaluateScript(src, withSourceURL: url)
-        guard let exc = lastException else { return nil }
-        lastException = nil
-        return exc.toString() ?? "?"
+        if jsDisabled { return "JS は回復に失敗したため無効です" }
+        return withExecutionGuard {
+            lastException = nil
+            let code = JSExecutionGuard.safeInstrument(src, in: context)
+            context.evaluateScript(code, withSourceURL: url)
+            guard let exc = lastException else { return nil }
+            lastException = nil
+            return exc.toString() ?? "?"
+        }
     }
 
     /// 起動時の読み込みのまとめの文言（何も無ければ nil）
@@ -229,13 +351,16 @@ public final class Scripting {
 
     /// JS の関数を呼ぶ。例外は EditorError にして投げる
     func callJS(_ f: JSValue, _ args: [Any]) throws -> JSValue? {
-        lastException = nil
-        let r = f.call(withArguments: args)
-        if let exc = lastException {
+        if jsDisabled { throw EditorError("JS error: JS は回復に失敗したため無効です") }
+        return try withExecutionGuard {
             lastException = nil
-            throw EditorError("JS error: \(exc.toString() ?? "?")")
+            let r = f.call(withArguments: args)
+            if let exc = lastException {
+                lastException = nil
+                throw EditorError("JS error: \(exc.toString() ?? "?")")
+            }
+            return r
         }
-        return r
     }
 
     /// JS が返した値が Promise（then を持つもの）なら失敗を見張る。呼び出しが戻る前に失敗していれば理由を返す。
@@ -560,12 +685,14 @@ public final class Scripting {
             self.timerSeq += 1
             let id = self.timerSeq
             let item = DispatchWorkItem { [weak self] in
-                guard let self else { return }
+                guard let self, !self.jsDisabled else { return }
                 self.timers[id] = nil
-                self.lastException = nil
-                let r = f.call(withArguments: [])
-                if let exc = self.lastException { self.lastException = nil; e.message("JS error（setTimeout）: \(exc.toString() ?? "?")") }
-                else if let why = self.watchPromise(r) { e.message("JS error（async）: \(why)") }
+                self.withExecutionGuard {
+                    self.lastException = nil
+                    let r = f.call(withArguments: [])
+                    if let exc = self.lastException { self.lastException = nil; e.message("JS error（setTimeout）: \(exc.toString() ?? "?")") }
+                    else if let why = self.watchPromise(r) { e.message("JS error（async）: \(why)") }
+                }
                 e.redisplayHandler?()
             }
             self.timers[id] = item
@@ -660,6 +787,35 @@ public final class Scripting {
                                                     JSPropertyDescriptorWritableKey: false,
                                                     JSPropertyDescriptorEnumerableKey: true,
                                                     JSPropertyDescriptorConfigurableKey: false])
+        // S-28: ループ計装・nem.* 入口から呼ばれる非列挙の実行時間/中断チェック関数 __nemTick
+        let checkLimitNative: @convention(block) () -> Any = { [unowned self] in
+            (self.checkExecutionLimit() as Any?) ?? (NSNull() as Any)
+        }
+        context.evaluateScript("""
+        (function (checkNative) {
+          var count = 0;
+          var abortedMsg = null;
+          function tick() {
+            if (abortedMsg !== null) { throw new Error(abortedMsg); }
+            if ((++count & 1023) === 0) {
+              var err = checkNative();
+              if (err !== null && err !== undefined) { abortedMsg = String(err); throw new Error(abortedMsg); }
+            }
+          }
+          function checkNow() {
+            if (abortedMsg !== null) { throw new Error(abortedMsg); }
+            var err = checkNative();
+            if (err !== null && err !== undefined) { abortedMsg = String(err); throw new Error(abortedMsg); }
+          }
+          Object.defineProperty(globalThis, "__nemTick", {
+            value: tick, enumerable: false, writable: false, configurable: false
+          });
+          Object.defineProperty(globalThis, "__nemCheckNow", {
+            value: checkNow, enumerable: false, writable: false, configurable: false
+          });
+        })
+        """)?.call(withArguments: [unsafeBitCast(checkLimitNative, to: AnyObject.self)])
+
         // 全 nem.* 関数の引数の型検査（js-api §3.0・S-90 項目 7: 型違いは TypeError）
         context.evaluateScript(Scripting.typeCheckJS)?.call(withArguments: [nem])
         context.setObject(nem, forKeyedSubscript: "nem" as NSString)
@@ -694,6 +850,7 @@ public final class Scripting {
         var orig = nem[name];
         if (typeof orig !== "function") return;
         nem[name] = function () {
+          if (typeof __nemCheckNow === "function") __nemCheckNow();
           for (var i = 0; i < sig.length; i++) {
             var s = sig[i];
             if (s[1] === "any") continue;

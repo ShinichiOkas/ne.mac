@@ -27,8 +27,8 @@ extension Editor {
     func feedCharReader(_ key: String) -> Bool {
         guard let r = charReader else { return false }
         charReader = nil
-        if key == "C-g" { message("Quit"); beepHandler?(); return true }
-        let ch = key == "SPC" ? " " : key
+        if Keymap.isQuitKey(key) { message("Quit"); beepHandler?(); return true }
+        let ch = Keymap.insertedText(for: key) ?? key
         guard ch.count == 1 else { message("レジスタには 1 文字を使います: \(key)"); beepHandler?(); return true }
         message("")
         r(ch)

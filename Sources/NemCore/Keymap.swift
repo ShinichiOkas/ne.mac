@@ -141,6 +141,60 @@ public final class Keymap {
         return "CMSs".filter { mods.contains($0) }.map { "\($0)-" }.joined() + rest
     }
 
+    /// 中断キー（C-g）か（AD-1: 鍵の層の判定関数）
+    public static func isQuitKey(_ key: String) -> Bool { normalize(key) == "C-g" }
+
+    /// ESC キーか
+    public static func isEscKey(_ key: String) -> Bool { key == "ESC" }
+
+    /// RET / C-m キーか
+    public static func isReturnKey(_ key: String) -> Bool { key == "RET" || key == "C-m" }
+
+    /// SPC / S-SPC キーか
+    public static func isSpaceKey(_ key: String) -> Bool { key == "SPC" || key == "S-SPC" }
+
+    /// 普通の印字文字または空白キーから挿入文字列を返す（該当しなければ nil）
+    public static func insertedText(for key: String) -> String? {
+        if key == "SPC" || key == "S-SPC" { return " " }
+        return key.count == 1 ? key : nil
+    }
+
+    /// isearch-printing-char がキー名から得る文字（C-j・TAB・C-i・SPC・S-SPC・1 文字）
+    public static func isearchText(for key: String) -> String {
+        switch key {
+        case "C-j": return "\n"
+        case "TAB", "C-i": return "\t"
+        case "SPC", "S-SPC": return " "
+        default: return key.count == 1 ? key : ""
+        }
+    }
+
+    /// isearch-quote-char（C-q）が 8 進以外の 1 打から得る文字
+    public static func quotedChar(for key: String) -> String {
+        switch key {
+        case "C-j": return "\n"
+        case "TAB", "C-i": return "\t"
+        case "RET", "C-m": return "\r"
+        case "SPC", "S-SPC": return " "
+        default:
+            if key.hasPrefix("C-"), key.count == 3, let a = key.last?.asciiValue {
+                let lower = (a >= 65 && a <= 90) ? a - 64 : (a >= 97 && a <= 122 ? a - 96 : a & 0x1F)
+                return UnicodeScalar(UInt32(lower)).map { String($0) } ?? ""
+            }
+            return key.count == 1 ? key : ""
+        }
+    }
+
+    /// ESC 前置きの後ろに来たキーへ Meta を畳み込む
+    public static func applyMetaPrefix(to key: String) -> String {
+        if key == "ESC" { return "M-ESC" }
+        if key.hasPrefix("M-") || key.hasPrefix("C-M-") { return key }
+        return key.hasPrefix("C-") ? "C-M-" + key.dropFirst(2) : "M-" + key
+    }
+
+    /// terminal-char キーマップ未読時のフォールバック透過キー集合
+    public static let defaultTerminalPassThroughKeys: Set<String> = ["C-x", "M-x", "C-c"]
+
     public static func parse(_ s: String) -> [String] {
         s.split(separator: " ").map(String.init)
     }

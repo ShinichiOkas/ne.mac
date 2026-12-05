@@ -1,4 +1,5 @@
 import AppKit
+import UserNotifications
 import NemCore
 import NemScript
 import NemAssist
@@ -92,6 +93,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             guard let v = self.view else { return }
             let picker = NSSharingServicePicker(items: [text])
             picker.show(relativeTo: CGRect(x: v.bounds.midX, y: v.bounds.midY, width: 1, height: 1), of: v, preferredEdge: .minY)
+        }
+        editor.dragRegionHandler = { [unowned self] text in
+            self.view?.beginExternalTextDrag(text)
+        }
+        editor.notificationHandler = { [unowned self] title, body in
+            guard !self.snapshotMode, !NSApp.isActive else { return }
+            NSApp.requestUserAttention(.informationalRequest)
+            // UNUserNotificationCenter は .app バンドル起動時のみ安全に利用できる
+            guard Bundle.main.bundleURL.pathExtension == "app", Bundle.main.bundleIdentifier != nil else { return }
+            let center = UNUserNotificationCenter.current()
+            center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                guard granted else { return }
+                let content = UNMutableNotificationContent()
+                content.title = title
+                content.body = body
+                let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+                center.add(req)
+            }
+        }
+        // S-28: JS 実行中に 100ms ごとにキュー内の C-g を確認して中断できるようにする
+        scripting.checkInterruptHandler = {
+            guard let ev = NSApp.nextEvent(matching: .keyDown, until: nil, inMode: .default, dequeue: false) else { return false }
+            let flags = ev.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if flags == .control && ev.charactersIgnoringModifiers?.lowercased() == "g" {
+                _ = NSApp.nextEvent(matching: .keyDown, until: nil, inMode: .default, dequeue: true)
+                return true
+            }
+            return false
         }
 
         if snapshotMode {
@@ -285,7 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // フレームが複数なら、そのフレームだけを閉じる（窓は frameDeleted で閉じる）
         if editor.frames.count > 1, let f = frame(of: sender) {
             editor.endKeyInteractions()
-            try? editor.deleteFrame(f)
+            editor.run("delete-frame", args: ["frame": .int(f.id)])
             refreshAll()
             return false
         }
@@ -438,6 +467,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             item("コピー", "kill-ring-save", "c"),
             item("ペースト", "yank", "v"),
             item("すべてを選択", "mark-whole-buffer", "a"),
+            .separator(),
+            item("選択範囲を共有…", "share-region", ""),
             .separator(),
             item("検索", "isearch-forward", "f"),
         ])

@@ -12,7 +12,7 @@ extension Editor {
     /// キー列を読んでいる途中ならキーを受ける。受けたら true
     func feedKeyDescriber(_ key: String) -> Bool {
         guard var d = keyDescriber else { return false }
-        if key == "C-g" { keyDescriber = nil; message("Quit"); return true }
+        if Keymap.isQuitKey(key) { keyDescriber = nil; message("Quit"); return true }
         // handleKey と同じ引き方（ESC を Meta に畳む・ミニバッファ・端末・モード・全体。2026-11-29 に直した）
         guard let k = foldEscape(&d.keys, Keymap.normalize(key)) else {
             keyDescriber = d
@@ -78,7 +78,7 @@ extension Editor {
                 let seq = Keymap.parse(k)
                 if charMode && keyStates.last == nil, let first = seq.first {
                     let allowedInTC = (tcMap?.lookup(sequence: [first], predicate: evalKeyWhen) != nil)
-                        || (tcMap?.passThroughKeys.contains(first) ?? ["C-x", "M-x", "C-c"].contains(first))
+                        || (tcMap?.passThroughKeys.contains(first) ?? Keymap.defaultTerminalPassThroughKeys.contains(first))
                     if !allowedInTC { continue }
                 }
                 // handleKey は 1 打ごとに引くので、途中の各段が前置きのままでなければ届かない（上位が C-x をコマンドに取れば C-x C-f は効かない）

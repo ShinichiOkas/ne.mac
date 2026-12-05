@@ -183,6 +183,7 @@ extension Editor {
             b.modified = false
             let baseMsg = errs > 0 ? "Grep: \(errs) 件（C-x ` で次へ）" : "Grep: 見つかりません"
             message(missingHint.map { "\(baseMsg)\n\($0)" } ?? baseMsg)
+            if !killed { notificationHandler?("nem: Grep", baseMsg) }
             redisplayHandler?(); return
         }
         let compHint = (!killed && status != 0) ? Editor.missingCommandHint(for: run.command, in: b.defaultDirectory) : nil
@@ -193,6 +194,7 @@ extension Editor {
         b.modified = false
         let baseComp = "Compilation \(killed ? "interrupted" : status == 0 ? "finished" : "exited abnormally")\(errs > 0 ? "（エラー・警告 \(errs) 件。C-x ` で次へ）" : "")"
         message(compHint.map { "\(baseComp)\n\($0)" } ?? baseComp)
+        if !killed { notificationHandler?("nem: Compilation", baseComp) }
         redisplayHandler?()
     }
 
