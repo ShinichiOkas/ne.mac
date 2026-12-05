@@ -52,7 +52,7 @@ if (nem.platform === "mac") nem.defineProjectType({name: "xcode", markers: ["*.x
 
 ## §5 読み込みの順と場所
 
-- **同梱のファイルの置き場所**: `nem.app/Contents/Resources/modes/`（無ければソースの `Resources/modes/`）。
+- **built-in package（同梱のファイル）の置き場所**: `nem.app/Contents/Resources/scripts/`（無ければソースの `Resources/scripts/`）。
 - **`init.js` の場所**: `~/.nem/init.js`。
 - **撮影モード**（`NEM_SNAPSHOT`）では custom.json と init.js を読まない（nem.mac の検証用）。
 - **旧い `~/.ne` からの引き継ぎ**: `~/.nem` が無く `~/.ne` がディレクトリとしてあれば、`~/.nem` を作り（権限 0700）、`~/.ne` の中身を `*.sock` 以外すべて写す。写した `init.js` の中の文字列 `~/.ne/` を `~/.nem/` に置き換える。`~/.ne` は消さない。エコーに `設定を ~/.ne から ~/.nem に写しました（~/.ne はそのまま残しています）`。JS の中の `ne.` は書き換えない（`ne` は `nem` の別名なので動く）。

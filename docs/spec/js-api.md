@@ -1,7 +1,7 @@
 # JavaScript の API（共通仕様）
 
 この章は、nem の言語（JavaScript）の**実行環境**と、グローバル `nem` の**すべての関数**を定める。
-目標は「ある実装で動く JS（built-in package・user package。同梱の `modes` ディレクトリの `*.js`、利用者の `<状態の置き場>/init.js`、`load-file` で読むファイル）が、別の実装でも**同じファイルのまま**同じ意味で動く」こと。どの JS エンジンを使うかは問わない。
+目標は「ある実装で動く JS（built-in package・user package。同梱の `scripts` ディレクトリの `*.js`、利用者の `<状態の置き場>/init.js`、`load-file` で読むファイル）が、別の実装でも**同じファイルのまま**同じ意味で動く」こと。どの JS エンジンを使うかは問わない。
 
 **状態の置き場**: 利用者ごとの設定・状態を置くディレクトリ。具体の場所は実装が決める（OS 差分）。以後は `<状態の置き場>/init.js` のように書く。
 **ホームの省略記法**: パスの引数で利用者のホームを表す書き方。具体の記号は実装が決める（OS 差分）。
@@ -748,7 +748,7 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 1. （初回だけ）旧い版の状態の置き場からの引き継ぎ（実装が持つ場合だけ・**固有**。具体は osdepend）
 2. コアの設定項目の既定値
 3. `<状態の置き場>/custom.json`（customize が書く。宣言前の項目の値も保持・§3.3。**`@faces`〔顔〕は同梱の `faces.js` を読んだ直後に当てる**〔顔の既定の宣言が先・利用者の保存値が後。§3.6・§7.12〕。読めない顔の知らせは今の順のまま）
-4. **同梱の JS**: 同梱の `modes` ディレクトリの `*.js` を、**`bindings.js`・`faces.js` の順に最初に**、続けて**ファイル名の順**（バイトの順）に 1 つずつ評価する。いまは
+4. **built-in package（同梱の JS）**: 同梱の `scripts` ディレクトリの `*.js` を、**`bindings.js`・`faces.js` の順に最初に**、続けて**ファイル名の順**（バイトの順）に 1 つずつ評価する。いまは
    `bindings.js` → `faces.js` → `ai-presets.js` → `c-family.js` → `doctor.js` → `grep.js` → `markdown.js` → `occur.js` → `packages.js` → `project-types.js` → `survival-card.js` → `tetris.js`
    - 1 つのファイルの誤りで後のファイルを止めない。誤りは `init.js` の後でまとめてエコーに出す（§2.2）。
    - どの JS もヘッダの要求を評価の前に確かめ、読んだ結果を記録する（§3.12）。
@@ -756,7 +756,7 @@ const r = await nem.generate({provider: "anthropic", model: "claude-opus-5-5", s
 6. **`<状態の置き場>/init.js`**（利用者の手書き。無ければ何もしない）。同梱の定義の後なので、同じ名前のモード・コマンド・組・種類・キーを上書きできる。
 7. その後で外からの口（ローカルの通信路）を開き、コマンドラインのファイルを開く（init.js の `find-file-hook` が効く）。
 
-- **同梱のファイルの置き場所（固有）**: 実装が決める（実行ファイルに付属する `modes` ディレクトリ）。どの実装にも**同じファイル**を置く（具体は osdepend）。
+- **built-in package（同梱のファイル）の置き場所（固有）**: 実装が決める（実行ファイルに付属する `scripts` ディレクトリ）。どの実装にも**同じファイル**を置く（具体は osdepend）。
 - **`init.js` の場所（固有）**: `<状態の置き場>/init.js`。状態の置き場の具体は実装が決める（OS 差分）。
 - 文字コード: すべて UTF-8 で読む（BOM の扱いは未決）。読めなければ黙って飛ばす。
 - 検証用の撮影モードを持つ実装は、そのモードでは custom.json と init.js を読まない（**固有**。具体は osdepend）。

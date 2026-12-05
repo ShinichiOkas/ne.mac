@@ -7,7 +7,7 @@ import NemAssist
 func bundledTetrisTests() {
     let e = Editor()
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     Assistant.install(on: e)
     check(js.loadErrors.isEmpty, "bundled JS loads without errors (\(js.loadErrors))")
     for c in ["tetris", "tetris-quit", "doctor", "doctor-send", "doctor-cancel"] { check(e.commands[c] != nil, "bundled command \(c)") }
@@ -67,7 +67,7 @@ func generateTests() {
     Generate.transport = fake.transport
     let e = Editor()
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     Assistant.install(on: e)
     _ = js.evaluate("globalThis.R=[];globalThis.rec=function(l,p){return p.then(function(r){R.push(l+'='+r.text+'|'+r.stopReason);return r},function(e){R.push(l+'!'+e.message)})};1")
 

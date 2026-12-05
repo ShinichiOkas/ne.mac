@@ -12,7 +12,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/nem"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp -R Resources/modes "$APP/Contents/Resources/modes"
+cp -R Resources/scripts "$APP/Contents/Resources/scripts"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # 版の表記（docs/spec/platform.md「版の表記」）: 番号は version.txt、commit とビルドの日時（秒まで）は毎回ここで入れる。
 # M-x version が起動の時に読んだ値と、ディスクの Info.plist を比べて置き換えを知る。書くのは組んだ .app の写しだけ（Resources/Info.plist は書かない）

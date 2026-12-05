@@ -110,11 +110,11 @@ public final class Scripting {
     /// （userScripts の直下の *.js を名前の順。package-load-list で選ぶ。quick〈-q〉なら読まずに disabled で記録）→ init.js。
     /// 誤り（init.js の分も）・読まなかったパッケージ・宣言の時点で捨てた設定の値を、最後に 1 つの文言にまとめてエコーに出す
     /// （エコーは 1 つしか出せないので、別々に出すと前の文言が消える）
-    public func loadStartup(modes: URL?, userScripts: URL? = nil, initFile: URL?, quick: Bool = false, notices: [String] = []) {
+    public func loadStartup(scripts: URL?, userScripts: URL? = nil, initFile: URL?, quick: Bool = false, notices: [String] = []) {
         editor.packages = []
-        if let modes {
-            if Packages.listScripts(modes, skipTemporary: false).isEmpty { loadErrors.append("同梱の JS がありません: \(modes.path)") }
-            loadDirectory(modes)
+        if let scripts {
+            if Packages.listScripts(scripts, skipTemporary: false).isEmpty { loadErrors.append("同梱の JS がありません: \(scripts.path)") }
+            loadDirectory(scripts)
             // bindings.js・faces.js が読めなければ起動の誤り（ad1-commands §5.5・S-92）
             for req in ["bindings", "faces"] {
                 let entry = editor.packages.first { $0.origin == "built-in" && $0.name == req }
@@ -218,12 +218,12 @@ public final class Scripting {
         return ordered.count
     }
 
-    /// 同梱のモードの場所（nem.app の Contents/Resources/modes。無ければソースの Resources/modes）
-    public static var bundledModesDirectory: URL? {
+    /// 同梱の JS（built-in package）の場所（nem.app の Contents/Resources/scripts。無ければソースの Resources/scripts。旧 modes は読まない）
+    public static var bundledScriptsDirectory: URL? {
         let fm = FileManager.default
-        if let r = Bundle.main.resourceURL?.appendingPathComponent("modes"), fm.fileExists(atPath: r.path) { return r }
+        if let r = Bundle.main.resourceURL?.appendingPathComponent("scripts"), fm.fileExists(atPath: r.path) { return r }
         let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Resources/modes")
+            .deletingLastPathComponent().appendingPathComponent("Resources/scripts")
         return fm.fileExists(atPath: src.path) ? src : nil
     }
 

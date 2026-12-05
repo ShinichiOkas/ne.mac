@@ -12,7 +12,7 @@ guard args.count >= 3 else {
 }
 let e = Editor()
 let js = Scripting(editor: e)
-if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
 Assistant.install(on: e)
 _ = try? e.call("cd", ["directory": .string(args[1])])
 let provider = args.count > 3 ? args[3] : "ollama"

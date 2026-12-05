@@ -34,6 +34,11 @@ extension Editor {
         defineMinorMode(ro)
         // マイナーモード: 打ちながら fill-column で折り返す
         defineMinorMode(MinorMode(name: "auto-fill-mode", lighter: "Fill", doc: "打ちながら fill-column の幅で行を折り返す（日本語は文字の境で）"))
+        // マイナーモード: コーディングエージェント連携用の自動読み直し（files-state.md §3.7）
+        let arev = MinorMode(name: "auto-revert-buffer-mode", lighter: "ARev",
+                             doc: "読み取り専用の text-mode 派生バッファで、ディスク上のファイルの更新を自動で読み直す")
+        arev.toggled = { e, _, _ in e.updateAutoRevertTimer() }
+        defineMinorMode(arev)
 
         define("comment-line", doc: "行を行コメントにする・戻す（C-x C-;。領域があれば領域の行。モードのコメントの書き方を使う）",
                params: [Param.count]) { e, a in try e.commentLines(count: a.count); return .null }

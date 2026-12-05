@@ -16,11 +16,11 @@
 
 ## ## 3. 色付け
 
-- 根拠: Sources/NemCore/Highlight.swift、Sources/NemCore/TerminalEmulator.swift `CellStyle`・`TermColor`、Sources/nem/FrameView.swift `namedColor`・`termColor`、Resources/modes/c-family.js・markdown.js、Sources/nem-selftest/main.swift「色付け」
+- 根拠: Sources/NemCore/Highlight.swift、Sources/NemCore/TerminalEmulator.swift `CellStyle`・`TermColor`、Sources/nem/FrameView.swift `namedColor`・`termColor`、Resources/scripts/c-family.js・markdown.js、Sources/nem-selftest/main.swift「色付け」
 
 ## ## 4. モードを JS で定義する
 
-- 根拠: Sources/NemScript/Scripting.swift `defineMajorMode`、Resources/modes/c-family.js・markdown.js、Sources/nem/AppDelegate.swift〈読み込みの順〉
+- 根拠: Sources/NemScript/Scripting.swift `defineMajorMode`、Resources/scripts/c-family.js・markdown.js、Sources/nem/AppDelegate.swift〈読み込みの順〉
 
 ## 仕様から移した実装の履歴・現状・実測
 

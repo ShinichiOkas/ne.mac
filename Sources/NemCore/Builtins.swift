@@ -645,6 +645,112 @@ extension Editor {
         define("delete-window", doc: "いまの窓を閉じる") { e, _ in try e.deleteWindow(e.selectedWindow); return .null }
         define("delete-other-windows", doc: "いまの窓だけにする") { e, _ in e.deleteOtherWindows(); return .null }
 
+        // MARK: 別の窓で開く・閉じる（C-x 4。concepts.md §7.4）
+        let owPath = Param("path", .string, "ファイルのパス（ホームの省略記法可）")
+        define("find-file-other-window", doc: "ファイルを別の窓で開く（C-x 4 f）",
+               params: [owPath], returns: "バッファ名",
+               interactive: ask("path", { _ in "Find file in other window: " }, initial: { $0.defaultDirectory() },
+                                completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })) { e, a in
+            var isDir: ObjCBool = false
+            let p = e.expandPath(a.string("path"))
+            if FileManager.default.fileExists(atPath: p, isDirectory: &isDir), isDir.boolValue {
+                return .string(try e.dired(p) { e.displayInOtherWindow($0, select: true) }.name)
+            }
+            let b = try e.findFile(p) { e.displayInOtherWindow($0, select: true) }
+            return .string(b.name)
+        }
+        define("find-file-read-only-other-window", doc: "ファイルを別の窓で読み取り専用として開く（C-x 4 r）",
+               params: [owPath], returns: "バッファ名",
+               interactive: ask("path", { _ in "Find file read-only in other window: " }, initial: { $0.defaultDirectory() },
+                                completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory) })) { e, a in
+            var isDir: ObjCBool = false
+            let p = e.expandPath(a.string("path"))
+            if FileManager.default.fileExists(atPath: p, isDirectory: &isDir), isDir.boolValue {
+                return .string(try e.dired(p) { e.displayInOtherWindow($0, select: true) }.name)
+            }
+            let b = try e.findFile(p) { e.displayInOtherWindow($0, select: true) }
+            b.readOnly = true
+            b.readOnlyByUser = true
+            return .string(b.name)
+        }
+        define("switch-to-buffer-other-window", doc: "バッファを別の窓で出す（C-x 4 b）",
+               params: [Param("name", .string, "バッファ名")], returns: "バッファ名",
+               interactive: { e, _, proceed in
+                   let def = e.otherBuffer()?.name ?? "*scratch*"
+                   e.readString("Switch to buffer in other window (default \(def)): ", completion: .buffers(e)) { n in
+                       proceed(["name": .string(n.isEmpty ? def : n)])
+                   }
+               }) { e, a in
+            let n = a.string("name")
+            let b = e.buffer(named: n) ?? e.createBuffer(n)
+            e.displayInOtherWindow(b, select: true)
+            return .string(b.name)
+        }
+        define("display-buffer", doc: "バッファを別の窓に表示する（選択は変えない）（C-x 4 C-o）",
+               params: [Param("name", .string, "バッファ名")], returns: "バッファ名",
+               interactive: { e, _, proceed in
+                   let def = e.otherBuffer()?.name ?? "*scratch*"
+                   e.readString("Display buffer (default \(def)): ", completion: .buffers(e)) { n in
+                       proceed(["name": .string(n.isEmpty ? def : n)])
+                   }
+               }) { e, a in
+            let n = a.string("name")
+            let b = e.buffer(named: n) ?? e.createBuffer(n)
+            e.displayInOtherWindow(b, select: false)
+            return .string(b.name)
+        }
+        define("dired-other-window", doc: "Dired を別の窓で開く（C-x 4 d）",
+               params: [Param("directory", .string, "ディレクトリ")], returns: "バッファ名",
+               interactive: ask("directory", { _ in "Dired in other window (directory): " }, initial: { $0.defaultDirectory() },
+                                completion: { .files(relativeTo: $0.workingBuffer.defaultDirectory, directoriesOnly: true) })) { e, a in
+            .string(try e.dired(a.string("directory")) { e.displayInOtherWindow($0, select: true) }.name)
+        }
+        define("kill-buffer-and-window", doc: "いまのバッファを閉じて、その窓も閉じる（C-x 4 0）",
+               returns: "閉じたか") { e, _ in
+            guard e.layout.windows.count > 1 && e.selectedWindow !== e.minibufferWindow else {
+                throw EditorError("Attempt to delete minibuffer or sole ordinary window")
+            }
+            let w = e.selectedWindow
+            let b = w.buffer
+            if e.calledInteractively && !e.executingMacro && b.fileURL != nil && b.modified {
+                let tbl = CompletionTable.list(["yes", "no", "save and then kill"])
+                    .with { $0.requireMatch = true; $0.spaceCompletes = false }
+                e.minibufferIsYesOrNo = true
+                e.readString("Buffer \(b.name) modified; kill anyway? (yes/no/save and then kill) ", completion: tbl) { ans in
+                    switch ans {
+                    case "yes":
+                        if e.layout.contains(w) { try? e.deleteWindow(w) }
+                        e.killBuffer(b)
+                    case "save and then kill":
+                        let doSaveAndKill: () -> Void = {
+                            do {
+                                try e.save(b)
+                                if e.layout.contains(w) { try? e.deleteWindow(w) }
+                                e.killBuffer(b)
+                            } catch let err as EditorError {
+                                e.signal(err)
+                            } catch {
+                                e.signal(EditorError("\(error)"))
+                            }
+                        }
+                        if let url = b.fileURL, e.diskChangeState(of: b, checkContent: false).changed {
+                            e.readYesOrNo("\(url.lastPathComponent) has changed since visited or saved.  Save anyway? ") { ok in
+                                if ok { doSaveAndKill() } else { e.message("Save not confirmed") }
+                            }
+                        } else {
+                            doSaveAndKill()
+                        }
+                    default:
+                        return
+                    }
+                }
+                return .bool(false)
+            }
+            try e.deleteWindow(w)
+            e.killBuffer(b)
+            return .bool(true)
+        }
+
         // MARK: 検索
         let str = Param("string", .string, "探す文字列（小文字だけなら大小を区別しない）")
         define("search-forward", doc: "ポイントから後ろへ string を探し、count 個目の一致の後ろへ移る", params: [str, count],
@@ -751,7 +857,7 @@ extension Editor {
             e.echo = e.prefixEcho; return .null
         }
 
-        // MARK: AI（AD-5: 汎用の呼び出しはコア。siri などの派生は同梱の JS〈Resources/modes/ai-presets.js〉）
+        // MARK: AI（AD-5: 汎用の呼び出しはコア。siri などの派生は同梱の JS〈Resources/scripts/ai-presets.js〉）
         define("llm", doc: "領域を LLM に渡し、応答で置き換える。provider を省くと選んでいる提供元（llm.provider）",
                params: [Param("provider", .string, "提供元の名前（ollama・anthropic・openai・gemini・grok・apple）。省くと選んでいる提供元", default: .null)]) { e, a in
             var p: String? = nil

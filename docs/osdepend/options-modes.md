@@ -12,9 +12,9 @@
 
 - `customize`（全部）は `⌘,` に割り当てる。
 
-## 同梱のモードの置き場所（§4.4）
+## built-in package（同梱の JS）の置き場所（§4.4）
 
-- `nem.app/Contents/Resources/modes/*.js`。
+- `nem.app/Contents/Resources/scripts/*.js`。
 
 ## JS の実行系・コアの実装言語（§1.1・§1.5・§7）
 

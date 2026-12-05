@@ -38,7 +38,7 @@ func measure(_ label: String, _ times: Int, _ f: () -> Void) {
 do {
     let e = Editor()
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     let w = e.selectedWindow
     w.visibleLines = 50; w.visibleColumns = 120
     func screen(_ name: String, _ mode: String, _ text: String) -> Buffer {
@@ -64,7 +64,7 @@ do {
 do {
     let e = Editor()
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     if let old = ProcessInfo.processInfo.environment["NEM_BENCH_JS"] { _ = e.loadFileHandler?(old) }
     for functions in [100, 1_000] {
         let b = e.createBuffer("indent\(functions).c")

@@ -76,7 +76,7 @@
 
 ## 7. 同梱の JS ファイル
 
-- 根拠: Resources/modes/*.js、docs/spec/generated/modes.md・commands.md
+- 根拠: Resources/scripts/*.js、docs/spec/generated/modes.md・commands.md
 
 ## 8. 典型的な拡張の書き方（例）
 

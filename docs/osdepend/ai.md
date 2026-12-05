@@ -12,7 +12,7 @@
 - Siri には文章を渡して答えを受け取る公開 API が無いので、Siri と同じ Apple Intelligence の**端末内モデル**（FoundationModels の `SystemLanguageModel.default`・`LanguageModelSession(instructions:)`）を使う。**macOS 26 以降**が要る。
 - 使えないときの誤り（文言）: `Apple Intelligence が使えません（<理由>）`／`Apple Intelligence には macOS 26 以降が必要です`。
 - 表示名（§4.1）: `apple` → `Siri`。
-- `siri` コマンドは同梱の JS（`Resources/modes/ai-presets.js`）が `nem.defineCommand("siri", …)` で定義する派生で、中身は `nem.call("llm", {provider: "apple"})` だけ。コアには書かない（2026-11-30 に Swift から JS へ移した）。コマンドの説明は「領域を端末内の AI（Apple Intelligence）に渡し、応答で置き換える」。
+- `siri` コマンドは同梱の JS（`Resources/scripts/ai-presets.js`）が `nem.defineCommand("siri", …)` で定義する派生で、中身は `nem.call("llm", {provider: "apple"})` だけ。コアには書かない（2026-11-30 に Swift から JS へ移した）。コマンドの説明は「領域を端末内の AI（Apple Intelligence）に渡し、応答で置き換える」。
 
 ## §2 API キーの保管（Keychain）
 

@@ -153,4 +153,45 @@ func specSyncTests() {
             check(e.currentBuffer.string.contains("■ \(id)  ["), "S-16 section \(id) present")
         }
     }
+
+    // 7. S-79: bundledScriptsDirectory は Resources/scripts を指し、旧 modes は読まない
+    do {
+        let dir = Scripting.bundledScriptsDirectory
+        check(dir?.lastPathComponent == "scripts", "S-79 bundledScriptsDirectory ends with scripts (\(dir?.path ?? "nil"))")
+        if let dir {
+            let parent = dir.deletingLastPathComponent()
+            check(!fm.fileExists(atPath: parent.appendingPathComponent("modes").path), "S-79 old Resources/modes removed")
+        }
+    }
+
+    // 8. concepts.md §9.2: ファイル名補完のパス置換とホーム (~) 単体補完
+    do {
+        check(CompletionTable.substituteInFileName("/Users/a/b//etc/hosts") == "/etc/hosts", "substitute // resets to absolute")
+        check(CompletionTable.substituteInFileName("/Users/a/b/~") == "~", "substitute /~ resets to ~")
+        check(CompletionTable.substituteInFileName("/Users/a/b/~/work") == "~/work", "substitute /~/ resets to ~/")
+        check(CompletionTable.substituteInFileName("/Users/a/b/foo~bar") == "/Users/a/b/foo~bar", "non-slash ~ is preserved")
+        check(CompletionTable.substituteInFileName("/Users/a/b/~foo") == "/Users/a/b/~foo", "non-home ~foo is preserved")
+        let tbl = CompletionTable.files(relativeTo: root.path)
+        check(tbl.matches("/tmp/any/~") == ["~/"], "tilde completion yields ~/")
+        check(tbl.complete("/tmp/any/~") == .extended("~/", sole: true), "TAB on /tmp/any/~ replaces with ~/")
+        let tblDir = CompletionTable.files(relativeTo: root.path, directoriesOnly: true)
+        check(tblDir.matches("/tmp/any/~") == ["~/"], "directoriesOnly tilde completion yields ~/")
+    }
+
+    // 9. C-x 4 対話の kill-buffer-and-window 未保存確認
+    do {
+        let e = fresh()
+        let f = root.appendingPathComponent("cx4-dirty.txt")
+        try? "orig\n".write(to: f, atomically: true, encoding: .utf8)
+        _ = try? e.call("find-file-other-window", ["path": .string(f.path)])
+        e.insertText("X")
+        check(e.layout.windows.count == 2 && e.currentBuffer.modified, "C-x 4 opened dirty buffer in 2nd window")
+        e.feedKeys("C-x 4 0")
+        check(e.minibufferActive && e.minibufferPrompt == "Buffer cx4-dirty.txt modified; kill anyway? (yes/no/save and then kill) ",
+              "C-x 4 0 asks confirmation on modified file buffer")
+        e.insertText("no"); e.feedKeys("RET")
+        check(e.layout.windows.count == 2 && e.buffer(named: "cx4-dirty.txt") != nil, "C-x 4 0 no keeps window and buffer")
+        e.feedKeys("C-x 4 0"); e.insertText("yes"); e.feedKeys("RET")
+        check(e.layout.windows.count == 1 && e.buffer(named: "cx4-dirty.txt") == nil, "C-x 4 0 yes kills buffer and window")
+    }
 }

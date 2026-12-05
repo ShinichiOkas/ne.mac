@@ -6,7 +6,7 @@ import NemScript
 func indentTests() {
     let e = makeEditor()
     let js = Scripting(editor: e)
-    _ = Scripting.bundledModesDirectory.map { js.loadDirectory($0) }
+    _ = Scripting.bundledScriptsDirectory.map { js.loadDirectory($0) }
 
     func fresh(_ mode: String, _ text: String = "") -> Buffer {
         let b = e.createBuffer("indent-\(UUID().uuidString)")

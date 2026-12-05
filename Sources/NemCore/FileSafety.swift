@@ -18,9 +18,66 @@ final class SupersessionThreatState {
 }
 
 extension Editor {
-    /// ファイルの最終更新時刻（存在しなければ nil）
+    /// ファイルの最終更新時刻（存在しなければ nil。APFS 等のナノ秒精度を保つため POSIX stat を使う）
     static func fileModTime(_ url: URL) -> Date? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate]) as? Date
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { return nil }
+        let sec = Double(st.st_mtimespec.tv_sec)
+        let nsec = Double(st.st_mtimespec.tv_nsec) / 1_000_000_000.0
+        return Date(timeIntervalSince1970: sec + nsec)
+    }
+
+    /// auto-revert-buffer-mode（files-state.md §3.7）の対象条件を満たすか
+    func isAutoRevertEligible(_ b: Buffer) -> Bool {
+        guard minorModeEnabled(b, "auto-revert-buffer-mode") else { return false }
+        guard b.fileURL != nil else { return false }
+        guard b.readOnly else { return false }
+        guard !b.modified else { return false }
+        return modeChain(b.majorMode).contains { $0.name == "text-mode" }
+    }
+
+    /// いずれかのバッファで auto-revert-buffer-mode が有効なら監視タイマーを動かし、無ければ止める
+    func updateAutoRevertTimer() {
+        let needed = buffers.contains { minorModeEnabled($0, "auto-revert-buffer-mode") }
+        if needed {
+            guard autoRevertTimer == nil else { return }
+            let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+                self?.pollAutoRevert()
+            }
+            RunLoop.main.add(t, forMode: .common)
+            autoRevertTimer = t
+        } else {
+            autoRevertTimer?.invalidate()
+            autoRevertTimer = nil
+        }
+    }
+
+    /// 対象バッファのディスク更新を調べて自動読み直しする（files-state.md §3.7）
+    public func pollAutoRevert() {
+        var changedAny = false
+        for b in buffers where isAutoRevertEligible(b) {
+            guard let url = b.fileURL, let disk = Editor.fileModTime(url) else { continue }
+            if let visited = b.visitedModTime, disk == visited { continue }
+            // 書き込み途中などで一時的に読めない場合は誤りで止めず visitedModTime を保ったまま次回再試行する
+            guard let data = try? Data(contentsOf: url),
+                  let (decoded, coding) = try? FileCoding.decode(data, as: b.readCodingExplicit) else { continue }
+            if decoded == b.string {
+                b.visitedModTime = disk
+                continue
+            }
+            let winPoints = allWindows.filter { $0.buffer === b }.map { ($0, $0.point.position) }
+            let bufPt = b.point.position
+            b.withInhibitReadOnly { b.setText(decoded) }
+            b.coding = coding
+            b.modified = false
+            b.visitedModTime = disk
+            b.confirmedDiskModTime = nil
+            b.syntaxChanged()
+            for (w, p) in winPoints { w.goto(min(p, b.count)) }
+            b.point.position = min(bufPt, b.count)
+            changedAny = true
+        }
+        if changedAny { redisplayHandler?() }
     }
 
     /// バッファが開いた・保存した時点からファイルが外で書き換わっているか調べる。

@@ -55,13 +55,13 @@
 | # | 実装 | 場所 |
 |---|---|---|
 | 2' | モードの基本の形（Emacs と同じ・2026-11-29「その形で進めて」）: fundamental-mode（根。親を書かなければ自動で）→ special-mode（読み取り専用。q・g〈revert-buffer。一覧は自分の読み直し方〉・SPC・DEL・< >・h）／ text-mode（.txt）／ prog-mode（C-x C-; / M-; でコメント）。dired・compilation・customize・help・completion-list は special-mode の子、c-mode は prog-mode の子。フックは親 → 子、最後に after-change-major-mode-hook。マイナーモードは バッファごと・全体（global）・自分で状態を答える（read-only-mode）の 3 種。実例: read-only-mode（C-x C-q）・auto-fill-mode | `NemCore/ModeBasics.swift`・`Modes.swift` |
-| 3' | 色付けの広がり（Markdown のため・2026-11-29）: システムの色（`@link`・`@accent`・`@code-bg` など。外観に合わせる）、正規表現の組ごとの顔（`faces: {1: "markup", 2: "bold"}`）、先に当たった規則を優先（`exclusive`）、コードブロックの中を言語のモードの規則で色付けして背景を重ねる（`codeBlock`。行の状態に言語の番号を入れる）、`nem.highlight(code, lang)`（同じ規則で HTML に）。プレビューはモードの `preview`（JS で HTML を作る）を WebKit の窓に出し、打つと追従（`changeTick`） | `Highlight.swift`・`Preview.swift`・`Resources/modes/markdown.js` |
+| 3' | 色付けの広がり（Markdown のため・2026-11-29）: システムの色（`@link`・`@accent`・`@code-bg` など。外観に合わせる）、正規表現の組ごとの顔（`faces: {1: "markup", 2: "bold"}`）、先に当たった規則を優先（`exclusive`）、コードブロックの中を言語のモードの規則で色付けして背景を重ねる（`codeBlock`。行の状態に言語の番号を入れる）、`nem.highlight(code, lang)`（同じ規則で HTML に）。プレビューはモードの `preview`（JS で HTML を作る）を WebKit の窓に出し、打つと追従（`changeTick`） | `Highlight.swift`・`Preview.swift`・`Resources/scripts/markdown.js` |
 | 1' | M-x customize（*Customize* のバッファ・⌘,）: 設定項目と顔を並べて変え、custom.json（顔は "@faces"）に保存。状態（既定・変更（未保存）・保存済み）を出す | `NemCore/Customize.swift` |
 | 1 | 設定項目の登録簿（型・既定値・全体／バッファごと）。`set-option`・`get-option`・`describe-option`・`list-options`・`save-options`。読み込み順は 既定値 → `~/.nem/custom.json` → `~/.nem/init.js`。JS: `ne.defineOption`・`setOption`・`getOption`。コアの項目: `font-size`・`font-family`・`tab-width`・`indent-tabs-mode` | `NemCore/Options.swift` |
 | 2 | メジャー／マイナーモードの登録簿・親子・キーの優先順位（ミニバッファ → 端末 → マイナー → メジャー → 親 → 全体）・ファイル名の表・モードを変えるとバッファごとの値を消す・フック（誤りを出したフックは外す）・TAB/RET/electric の字下げ（字下げの桁は JS、空白の書き換えは Swift）。JS: `ne.defineMajorMode`・`defineMinorMode`・`addHook` | `NemCore/Modes.swift` |
 | 3 | 色付けの処理本体（行ごとの状態を持ち、見えている行まで付ける jit-lock。変更の行から付け直す）。規則は JS の宣言（コメント・文字列・キーワード・正規表現）で、定義の時点で正規表現を検める。顔は 16 色の番号（外観に合わせる）。JS: `ne.setFace` | `NemCore/Highlight.swift` |
-| 同梱 | C 系のモード（c・c++・java・js・swift）を JS で | `Resources/modes/c-family.js` → `nem.app/Contents/Resources/modes/` |
-| 8 | M-x compile: プロジェクトの根を探す・裏で走らせる・エラーの行へ飛ぶ処理は Swift。プロジェクトの種類と既定のコマンド（`nem.defineProjectType`）・場所の行の正規表現（compile は設定項目 `compilation-error-regexp`、grep は `grep-result-regexp`。受ける側は別）・`*compilation*`／`*grep*` の色付けの規則（`nem.setModeSyntax`）は JS（2026-11-30） | `NemCore/Compile.swift`・`Resources/modes/project-types.js` |
+| 同梱 | C 系のモード（c・c++・java・js・swift）を JS で | `Resources/scripts/c-family.js` → `nem.app/Contents/Resources/scripts/` |
+| 8 | M-x compile: プロジェクトの根を探す・裏で走らせる・エラーの行へ飛ぶ処理は Swift。プロジェクトの種類と既定のコマンド（`nem.defineProjectType`）・場所の行の正規表現（compile は設定項目 `compilation-error-regexp`、grep は `grep-result-regexp`。受ける側は別）・`*compilation*`／`*grep*` の色付けの規則（`nem.setModeSyntax`）は JS（2026-11-30） | `NemCore/Compile.swift`・`Resources/scripts/project-types.js` |
 
 速さ（release・この Mac・10,000 行の C）: 見える 60 行の初回 1.9ms、全行 63ms、1 打で 61 行を付け直して 1.3ms（1 コマ 16ms に収まる）。描画中に JS は呼ばない。
 

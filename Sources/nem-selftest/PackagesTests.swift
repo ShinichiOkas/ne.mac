@@ -96,7 +96,7 @@ func packagesTests() {
         Assistant.install(on: e)
         if let l = loadList { try? e.setOption("package-load-list", .list(l.map { .string($0) })) }
         _ = js.evaluate("globalThis.ORDER = [];")
-        js.loadStartup(modes: Scripting.bundledModesDirectory, userScripts: scripts, initFile: initFile, quick: quick)
+        js.loadStartup(scripts: Scripting.bundledScriptsDirectory, userScripts: scripts, initFile: initFile, quick: quick)
         return (e, js)
     }
     do {
@@ -176,7 +176,7 @@ func packagesTests() {
         put(s.appendingPathComponent("g.js"), "// g --- generate の大版が違う\n// Package-Requires: generate 2\nglobalThis.G_RAN = true;\n")
         put(s.appendingPathComponent("h.js"), "// h --- 小版が足りない\n// Package-Requires: generate 1.9\nglobalThis.H_RAN = true;\n")
         for n in [".#x.js", "#y.js", "z.js~", "w.txt", "sub/s.js"] { put(s.appendingPathComponent(n), "globalThis.TEMP_RAN = true;\n") }
-        if let d = Scripting.bundledModesDirectory { try? fm.copyItem(at: d.appendingPathComponent("doctor.js"), to: s.appendingPathComponent("doctor.js")) }
+        if let d = Scripting.bundledScriptsDirectory { try? fm.copyItem(at: d.appendingPathComponent("doctor.js"), to: s.appendingPathComponent("doctor.js")) }
         let ini = root.appendingPathComponent("win/init.js")
         put(ini, "globalThis.ORDER = (globalThis.ORDER || []).concat(['init']);\n")
         let report = "[globalThis.ORDER ? globalThis.ORDER.join(',') : 'none', 'C=' + globalThis.C_RAN, 'D=' + globalThis.D_RAN, 'G=' + globalThis.G_RAN, 'H=' + globalThis.H_RAN, 'TEMP=' + globalThis.TEMP_RAN].join(' ') + '\\n' + nem.packages().map(function (p) { return p.origin + ':' + p.name + ' ' + p.status + ' ' + p.version + ' [' + (p.reason || '') + ']'; }).join('\\n')"
@@ -184,7 +184,7 @@ func packagesTests() {
         func boot(quick: Bool = false, loadList: [String]? = nil) -> (Editor, String) {
             let e = Editor(); let js = Scripting(editor: e); Assistant.install(on: e)
             if let l = loadList { try? e.setOption("package-load-list", .list(l.map { .string($0) })) }
-            js.loadStartup(modes: Scripting.bundledModesDirectory, userScripts: s, initFile: ini, quick: quick)
+            js.loadStartup(scripts: Scripting.bundledScriptsDirectory, userScripts: s, initFile: ini, quick: quick)
             keep.append(js)
             return (e, js.evaluate(report))
         }

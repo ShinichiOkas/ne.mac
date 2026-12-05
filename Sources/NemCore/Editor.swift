@@ -278,6 +278,12 @@ public final class Editor {
     var pendingRegionDrag: (window: Window, range: Range<Int>, downPos: Int)?
     /// いま処理中のイベント名（<drag-motion-mouse-1> か <drag-mouse-1> かの区別に使う）
     var lastEventName: String?
+    /// auto-revert-buffer-mode 用の監視タイマー
+    var autoRevertTimer: Timer?
+
+    deinit {
+        autoRevertTimer?.invalidate()
+    }
 
     public init() {
         let scratch = Buffer(name: "*scratch*",
@@ -356,6 +362,7 @@ public final class Editor {
         for w in allWindows where w.buffer === b {
             w.show(otherBufferFor(excluding: b))
         }
+        updateAutoRevertTimer()
     }
 
     private func createBufferDetached(_ name: String) -> Buffer {
@@ -450,6 +457,27 @@ public final class Editor {
         if minibufferActive { ws.append(minibufferWindow) }
         guard let i = ws.firstIndex(where: { $0 === selectedWindow }) else { return }
         selectedWindow = ws[((i + n) % ws.count + ws.count) % ws.count]
+    }
+
+    /// concepts.md §7.4「別の窓」の選び方（いまのフレーム内）:
+    /// 1. 対象バッファが既にいま選んでいる窓以外の窓に表示されていれば、その窓を使う
+    /// 2. そうでなければ、窓が 2 つ以上あるときは、いま選んでいる窓以外の最初の窓を使う
+    /// 3. 窓が 1 つだけのときは、いまの窓を上下に分割して新しい窓を作る
+    @discardableResult
+    public func displayInOtherWindow(_ b: Buffer, select: Bool) -> Window {
+        let cur = selectedWindow === minibufferWindow ? (minibufferReturnWindow ?? layout.windows[0]) : selectedWindow
+        let target: Window
+        if let existing = layout.windows.first(where: { $0 !== cur && $0.buffer === b }) {
+            target = existing
+        } else if let other = layout.windows.first(where: { $0 !== cur }) {
+            target = other
+        } else {
+            splitWindow(sideBySide: false)
+            target = layout.windows.first(where: { $0 !== cur }) ?? cur
+        }
+        if target.buffer !== b { target.show(b) }
+        if select { selectWindow(target) }
+        return target
     }
 
     // MARK: - 文言

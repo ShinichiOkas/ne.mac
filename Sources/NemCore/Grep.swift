@@ -1,7 +1,7 @@
 import Foundation
 
 // M-x grep（人にも Coding agent にも）。走らせて結果を *grep* に出し、C-x ` / RET で結果の場所へ飛ぶ（compile の仕組みを使う）。
-// どのコマンドを走らせるかは grep-command（既定は macOS にある grep）。ripgrep などを使うかは環境次第なので JS（Resources/modes/grep.js）が決める。
+// どのコマンドを走らせるかは grep-command（既定は macOS にある grep）。ripgrep などを使うかは環境次第なので JS（Resources/scripts/grep.js）が決める。
 
 extension Editor {
     static let grepBufferName = "*grep*"

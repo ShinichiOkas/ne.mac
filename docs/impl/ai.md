@@ -24,7 +24,7 @@
 
 ## ### 4.1 M-x llm・M-x siri — 領域を応答で置き換える
 
-- 根拠: Sources/NemCore/Builtins.swift `llm`・Commands.swift `replaceRegionWithAssistant`、Resources/modes/ai-presets.js `siri`
+- 根拠: Sources/NemCore/Builtins.swift `llm`・Commands.swift `replaceRegionWithAssistant`、Resources/scripts/ai-presets.js `siri`
 
 ## ## 5. M-x ai — コマンドをツールにするエージェント
 
@@ -32,7 +32,7 @@
 
 ## ## 6. AI の組（preset）
 
-- 根拠: Sources/NemCore/AIPresets.swift、Sources/NemScript/Scripting.swift `defineAIPreset`、Resources/modes/ai-presets.js
+- 根拠: Sources/NemCore/AIPresets.swift、Sources/NemScript/Scripting.swift `defineAIPreset`、Resources/scripts/ai-presets.js
 
 ## ## 7. nem-agent（画面なしで M-x ai を走らせる）
 

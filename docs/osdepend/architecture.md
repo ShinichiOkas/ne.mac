@@ -9,7 +9,7 @@
 | ネイティブ | Swift（`NemCore`）。UI は AppKit |
 | アプリ本体 | `nem.app`（実行ファイル `Contents/MacOS/ne`） |
 | 状態の置き場 | `~/.nem/` |
-| 同梱の JS の置き場 | `nem.app/Contents/Resources/modes/` |
+| 同梱の JS の置き場 | `nem.app/Contents/Resources/scripts/` |
 | ローカルの通信路 | Unix ドメインソケット `~/.nem/nem.sock` |
 | 資格情報の保管庫 | キーチェーン |
 | OS のスクリプトの口 | AppleScript（Apple Events。`nem.sdef`） |

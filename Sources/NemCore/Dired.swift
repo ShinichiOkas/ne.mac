@@ -124,14 +124,15 @@ extension Editor {
 
     /// ディレクトリを Dired で開く（同じディレクトリのバッファがあればそれを使う）
     @discardableResult
-    public func dired(_ path: String) throws -> Buffer {
+    public func dired(_ path: String, display: ((Buffer) -> Void)? = nil) throws -> Buffer {
         let dir = (expandPath(path) as NSString).standardizingPath
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: dir, isDirectory: &isDir), isDir.boolValue else {
             throw EditorError("ディレクトリではありません: \(path)")
         }
+        let show: (Buffer) -> Void = display ?? { self.switchTo($0) }
         if let b = buffers.first(where: { diredState($0)?.directory == dir }) {
-            switchTo(b); return b
+            show(b); return b
         }
         let b = createBuffer(((dir as NSString).lastPathComponent.isEmpty ? "/" : (dir as NSString).lastPathComponent) + "/")
         let s = DiredState(directory: dir)
@@ -143,7 +144,7 @@ extension Editor {
         }
         try diredRead(s)
         try? setMajorMode(b, "dired-mode")
-        switchTo(b)
+        show(b)
         diredRender(b, s)
         return b
     }

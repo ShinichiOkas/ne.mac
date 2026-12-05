@@ -16,6 +16,8 @@ public struct CompletionTable {
     public var history = "minibuffer"
     /// 英字だけを打つ（入力の間 IME を切る）
     public var asciiOnly = false
+    /// 入力を有効な部分へ置き換える（ファイル名補完の substitute-in-file-name）
+    public var effectiveInput: ((String) -> String)? = nil
 
     public init(candidates: @escaping (String) -> [String], ignoreCase: Bool = false,
                 spaceCompletes: Bool = false, requireMatch: Bool = false) {
@@ -40,10 +42,31 @@ public struct CompletionTable {
         CompletionTable(candidates: { [unowned e] _ in e.buffers.map(\.name) }).with { $0.history = "buffer" }
     }
 
+    /// Emacs の substitute-in-file-name（concepts.md §9.2）:
+    /// 入力の途中に `/` に続いて `/`（絶対パスの始まり）や `~`（直後が末尾または `/`）が現れたら、そこから後ろだけを有効な入力とする
+    public static func substituteInFileName(_ input: String) -> String {
+        let chars = Array(input)
+        var start = 0
+        if chars.count >= 2 {
+            for i in 1..<chars.count {
+                if chars[i - 1] == "/" {
+                    if chars[i] == "/" {
+                        start = i
+                    } else if chars[i] == "~" && (i + 1 == chars.count || chars[i + 1] == "/") {
+                        start = i
+                    }
+                }
+            }
+        }
+        return start == 0 ? input : String(chars[start...])
+    }
+
     /// ファイル名（入力のディレクトリの中身。ディレクトリには / を付ける。~ はそのまま保つ）。
     /// 相対の入力は base から解く。directoriesOnly ならディレクトリだけ（M-x cd）
     public static func files(relativeTo base: String, directoriesOnly: Bool = false) -> CompletionTable {
-        CompletionTable(candidates: { input in
+        CompletionTable(candidates: { rawInput in
+            let input = substituteInFileName(rawInput)
+            if input == "~" { return ["~/"] }
             let dirPart: String
             if let slash = input.lastIndex(of: "/") { dirPart = String(input[...slash]) }
             else { dirPart = "" }
@@ -58,7 +81,11 @@ public struct CompletionTable {
                 if directoriesOnly && !isDir.boolValue { return nil }
                 return dirPart + n + (isDir.boolValue ? "/" : "")
             }
-        }, ignoreCase: true).with { $0.trimDirectory = true; $0.history = "file" }
+        }, ignoreCase: true).with {
+            $0.trimDirectory = true
+            $0.history = "file"
+            $0.effectiveInput = substituteInFileName
+        }
     }
 
     func with(_ f: (inout CompletionTable) -> Void) -> CompletionTable { var t = self; f(&t); return t }
@@ -71,7 +98,8 @@ public struct CompletionTable {
 
     /// 入力に前方一致する候補（並べて重複を除く）
     public func matches(_ input: String) -> [String] {
-        Array(Set(candidates(input).filter { hasPrefix($0, input) })).sorted {
+        let eff = effectiveInput?(input) ?? input
+        return Array(Set(candidates(input).filter { hasPrefix($0, eff) })).sorted {
             ignoreCase ? $0.lowercased() < $1.lowercased() : $0 < $1
         }
     }
@@ -109,24 +137,26 @@ public enum CompletionResult: Equatable {
 extension CompletionTable {
     /// TAB（word: true なら SPC。次の語の区切りまでしか伸ばさない）
     public func complete(_ input: String, word: Bool = false) -> CompletionResult {
+        let eff = effectiveInput?(input) ?? input
+        let substituted = (eff != input)
         let ms = matches(input)
         if ms.isEmpty { return .noMatch }
         var lcp = commonPrefix(ms)
         if word {
             // 入力の後ろで、最初の区切り（英数字でない字）までで止める
-            let head = lcp.prefix(input.count)
+            let head = lcp.prefix(eff.count)
             var tail = ""
-            for c in lcp.dropFirst(input.count) {
+            for c in lcp.dropFirst(eff.count) {
                 tail.append(c)
                 if !(c.isLetter || c.isNumber) { break }
             }
             lcp = String(head) + tail
         }
-        if lcp.count > input.count || (ms.count == 1 && lcp != input) {
+        if lcp.count > eff.count || substituted || (ms.count == 1 && lcp != eff) {
             return .extended(lcp, sole: ms.count == 1 && lcp == ms[0])
         }
         if ms.count == 1 { return .sole }
-        if exactMatch(input, in: ms) { return .completeButNotUnique(ms) }
+        if exactMatch(eff, in: ms) { return .completeButNotUnique(ms) }
         return .ambiguous(ms)
     }
 }

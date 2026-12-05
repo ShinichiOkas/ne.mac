@@ -160,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let initURL = snapshotMode ? nil : nemDirectory.appendingPathComponent("init.js")
         let userScripts = snapshotMode ? nil
             : Packages.resolveScriptsDirectory(editor.option("user-scripts-directory").stringValue ?? "~/.nem/scripts", nemDirectory: nemDirectory)
-        scripting.loadStartup(modes: Scripting.bundledModesDirectory, userScripts: userScripts, initFile: initURL,
+        scripting.loadStartup(scripts: Scripting.bundledScriptsDirectory, userScripts: userScripts, initFile: initURL,
                               quick: quickStart, notices: notices)
 
         // 外からコマンドを受ける口（~/.nem/nem.sock。撮影・検証では NEM_SOCKET で場所を指定したときだけ）

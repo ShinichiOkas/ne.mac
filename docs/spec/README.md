@@ -48,7 +48,7 @@ nem は「ネイティブの Emacs 系エディタ」である。OS ごとにネ
 | `docs/architecture.md` | アーキテクチャの決定 AD-1〜AD-6（コマンドの面・マクロと AI のツール・MCP・端末・コアと JS の境界・AI の三つの道） |
 | `docs/design-principles.md` | 設計思想（大原則と AD の原文の引用・判定の質問） |
 | `docs/survival.md` | 基本の操作（GNU Emacs Survival Card v31）の対応と、保留の一覧 |
-| **同梱の JS `Resources/modes/*.js`** | 共有物。全実装は**このファイルをそのまま読む**（書き写さない。OS で違う中身は `nem.platform` の分岐としてこのファイルの中に置く）。言語モード・プロジェクトの種類・AI の組・grep の既定を宣言する。どれがコアの宣言でどれが JS の宣言かは options-modes.md §7 |
+| **同梱の JS `Resources/scripts/*.js`** | 共有物。全実装は**このファイルをそのまま読む**（書き写さない。OS で違う中身は `nem.platform` の分岐としてこのファイルの中に置く）。言語モード・プロジェクトの種類・AI の組・grep の既定を宣言する。どれがコアの宣言でどれが JS の宣言かは options-modes.md §7 |
 
 ## 章
 
@@ -87,7 +87,7 @@ OS の差分は各実装の `docs/osdepend/<章>.md` にある。
 3. **コアと JS の境界は「何度も走るか」**（AD-5）。
    - コア: 一打ごと・描画ごとに走るもの、処理の本体、OS・秘密・プロセスに触れるもの。ネイティブで書く。
    - JS: 宣言（設定値・文法・キー割り当て・テーマ）と、たまにしか走らない処理（言語モード・プロジェクトの種類・AI の組）。
-   - 境界はどの実装でも同じにする。同梱の JS（`Resources/modes/*.js`）は仕様の一部で、**全実装が同じファイルを読む**（必須。「仕様の範囲」）。
+   - 境界はどの実装でも同じにする。同梱の JS（`Resources/scripts/*.js`）は仕様の一部で、**全実装が同じファイルを読む**（必須。「仕様の範囲」）。
 4. **JS の API**（グローバル `nem`、別名 `ne`）は名前・引数・意味を揃える。JS エンジンは何でもよい（固有）。
 5. **状態の置き場の形式**（init.js・custom.json・macros.json・compile-commands.json・history.json）を揃える。ある実装で作った設定を、別の実装へ写して使えるようにする。
 6. **外部操作の口**（AD-3）。
@@ -167,3 +167,4 @@ OS の差分は各実装の `docs/osdepend/<章>.md` にある。
 | 2026-12-05 | 1 | **ファイル名補完のパス置換とホームを指す記号の補完を明記した**（concepts.md §9.2）: 入力の途中にパスの区切りに続いて絶対パスの始まりやホームを指す記号（直後が末尾またはパスの区切り）が現れたときはそこから後ろを有効な入力として扱い（Emacs の `substitute-in-file-name`）、有効な入力がホームを指す記号のみのときは「ホームを指す記号＋パスの区切り」を候補とする。`TAB` でパス置換が起きたときは共通の頭が元の入力より短くても置換後のパスでミニバッファを置き換える |
 | 2026-12-05 | 1 | **`C-x 4` 系統（別の窓で開く・閉じる）を足した**（concepts.md §7.4・commands.md §11.2・`bindings.js`・`generated/`・台本 `61-other-window`）: `find-file-other-window`（`C-x 4 f`・`C-x 4 C-f`）・`find-file-read-only-other-window`（`C-x 4 r`）・`switch-to-buffer-other-window`（`C-x 4 b`）・`display-buffer`（`C-x 4 C-o`）・`dired-other-window`（`C-x 4 d`）・`kill-buffer-and-window`（`C-x 4 0`）の 6 コマンド・7 割り当て。**実装が追うこと**: 6 コマンドの実装と同梱 `bindings.js` の取り込み・台本 `61-other-window` の通過 |
 | 2026-12-05 | 1 | **コーディングエージェント連携用の `auto-revert-buffer-mode` を足した**（files-state.md §3.7・`generated/`・台本 `62-auto-revert-buffer-mode`）: 読み取り専用（`read-only-mode`）かつ `text-mode` 派生（`text-mode`・`markdown-mode` 等）のファイルバッファで、ディスク上の更新を自動で読み直すマイナーモード（`lighter: "ARev"`・フック `auto-revert-buffer-mode-hook`）。**実装が追うこと**: マイナーモードと自動読み直しの実装・台本 `62-auto-revert-buffer-mode` の通過 |
+| 2026-12-05 | 1 | **built-in package の置き場を `scripts` へ一本化**（packages.md §1・§2.1・S-79）: ソース・配布物の同梱 JS ディレクトリを `Resources/modes/` から `Resources/scripts/` に改名し、`modes` の名称を廃止した（`options-modes.md`・`js-api.md`・`features.md`・`platform.md`・`ai.md`・`generated/options.md`・`registry.json`）。各実装は配布物の `scripts` のみを読む |

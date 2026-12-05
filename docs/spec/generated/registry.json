@@ -9513,7 +9513,7 @@
     },
     {
       "default" : "default",
-      "doc" : "M-x ai の組（指示とツール。nem.defineAIPreset で定義。同梱は Resources\/modes\/ai-presets.js）",
+      "doc" : "M-x ai の組（指示とツール。nem.defineAIPreset で定義。同梱は Resources\/scripts\/ai-presets.js）",
       "group" : "ai",
       "name" : "ai-preset",
       "scope" : "global",

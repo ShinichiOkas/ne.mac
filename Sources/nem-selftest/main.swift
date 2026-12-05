@@ -12,7 +12,7 @@ func check(_ cond: @autoclosure () -> Bool, _ label: String, file: String = #fil
 /// built-in の bindings.js と faces.js を読み込む（AD-5: キーと顔の既定は JS 宣言）
 func loadCoreDeclarations(_ e: Editor) {
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory {
+    if let d = Scripting.bundledScriptsDirectory {
         _ = js.load(d.appendingPathComponent("bindings.js"))
         _ = js.load(d.appendingPathComponent("faces.js"))
         e.applyPendingCustomFaces()
@@ -185,7 +185,7 @@ do {
 do {
     let e = fresh()
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     var askedProvider: String?
     e.insertText("before QUESTION after")
     var pending: ((Result<String, Error>) -> Void)?
@@ -421,7 +421,7 @@ do {
 // 既定のモデルと M-x llm の指示は同梱の JS が宣言する（AD-5）。提供元を呼ぶ検査より前に用意する
 let llmEditor = makeEditor()
 let llmJS = Scripting(editor: llmEditor)
-if let d = Scripting.bundledModesDirectory { llmJS.loadDirectory(d) }
+if let d = Scripting.bundledScriptsDirectory { llmJS.loadDirectory(d) }
 Assistant.install(on: llmEditor)
 check(LLMProvider.ollama.defaultModel == "gemma4:31b-cloud" && LLMProvider.apple.defaultModel == "system", "default models come from llm-default-models (JS)")
 check(llmEditor.option("llm-instructions").stringValue?.contains("置き換える本文だけ") == true, "llm-instructions declared by ai-presets.js")
@@ -781,7 +781,7 @@ do {
 do {
     let e = makeEditor()
     let js = Scripting(editor: e)
-    let n = Scripting.bundledModesDirectory.map { js.loadDirectory($0) } ?? 0
+    let n = Scripting.bundledScriptsDirectory.map { js.loadDirectory($0) } ?? 0
     check(n >= 1 && js.loadErrors.isEmpty, "bundled modes load (\(js.loadErrors))")
     check(e.modeFor(fileName: "a.c") == "c-mode" && e.modeFor(fileName: "Main.JAVA") == "java-mode"
           && e.modeFor(fileName: "x.txt") == "text-mode" && e.modeFor(fileName: "x.zzz") == "fundamental-mode", "auto-mode by file name")
@@ -856,7 +856,7 @@ do {
     let e = makeEditor()
     check(e.errorLineRegex == nil, "no error-line rule without bundled JS")
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     check(e.grepLineRegex?.pattern == e.errorLineRegex?.pattern, "grep default reading is the same as before the split")
     func faces(_ mode: String, _ text: String) -> (Int, Int) -> UInt32 {
         let b = e.createBuffer("*\(mode)-colors*")
@@ -912,7 +912,7 @@ do {
 do {
     let e = makeEditor()
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     check(js.loadErrors.isEmpty, "modes with syntax load (\(js.loadErrors))")
     let b = e.createBuffer("h.c")
     e.switchTo(b)
@@ -1138,7 +1138,7 @@ do {
     e.feedKeys("<f1> t")
     check(e.currentBuffer.string.contains("一覧が宣言されていません"), "card is empty without bundled JS")
     let cardJS = Scripting(editor: e)   // siri などの派生と一覧の中身はアプリと同じく同梱の JS が足す
-    if let d = Scripting.bundledModesDirectory { cardJS.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { cardJS.loadDirectory(d) }
     check(cardJS.loadErrors.isEmpty, "bundled JS loads (\(cardJS.loadErrors))")
     e.feedKeys("<f1> t")
     let card = e.currentBuffer.string
@@ -1250,7 +1250,7 @@ do {
 do {
     let e = makeEditor()
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     check(js.loadErrors.isEmpty && e.projectTypes.count >= 8, "project types load (\(js.loadErrors))")
     let root = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-cc-\(getpid())") as NSString).standardizingPath
     let fm = FileManager.default
@@ -1581,7 +1581,7 @@ do {
 do {
     let e = makeEditor()
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     func chain(_ n: String) -> [String] { e.modeChain(n).map(\.name) }
     check(chain("js-mode") == ["fundamental-mode", "prog-mode", "c-mode", "js-mode"], "js-mode chain (\(chain("js-mode")))")
     check(chain("dired-mode") == ["fundamental-mode", "special-mode", "dired-mode"]
@@ -1688,7 +1688,7 @@ do {
 do {
     let e = makeEditor()
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     check(js.loadErrors.isEmpty, "markdown.js loads (\(js.loadErrors))")
     check(e.modeFor(fileName: "README.md") == "markdown-mode" && e.modeChain("markdown-mode").map(\.name) == ["fundamental-mode", "text-mode", "markdown-mode"],
           "markdown-mode is a child of text-mode")
@@ -1896,7 +1896,7 @@ do {
     let js = Scripting(editor: e)
     _ = js.evaluate("nem.setBufferText('*Draw*', 'frame 1')")
     check(e.buffer(named: "*Draw*")?.string == "frame 1" && e.currentBuffer === b, "setBufferText does not switch buffer")
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     let ps = try? e.aiPreset(nil)
     check(ps?.tools.contains("apply-patch") == true && ps?.tools.contains("buffer-string") == false
           && ((try? ps?.system(e)) ?? "")?.contains("apply-patch") == true, "default AI preset from JS")
@@ -2109,7 +2109,7 @@ do {
     check(seenAtReply == "tick 5", "timers keep running during remote sleep-for (\(seenAtReply))")
     srv.stop()
     // AI のツールの sleep-for も nem を止めない（同梱の AI の組を読む）
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     Assistant.install(on: e)
     _ = js.evaluate("var m = 0; function u(){ m++; nem.setBufferText('*Tock*', 'tock ' + m); if (m < 5) nem.setTimeout(u, 100); }")
     func call(_ name: String, _ args: [String: Any]) -> [String: Any] { ["function": ["name": name, "arguments": args]] }
@@ -2133,7 +2133,7 @@ do {
 do {
     let e = makeEditor()
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }   // 結果の行の読み方（compilation-error-regexp）は同梱の JS
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }   // 結果の行の読み方（compilation-error-regexp）は同梱の JS
     let root = ((NSTemporaryDirectory() as NSString).appendingPathComponent("ne-grep-\(getpid())") as NSString).standardizingPath
     let fm = FileManager.default
     try? fm.createDirectory(atPath: root + "/src", withIntermediateDirectories: true)
@@ -2173,7 +2173,7 @@ do {
     }
     // grep.js: 利用者が grep-command を変えていれば触らない
     _ = try? e.call("set-option", ["name": "grep-command", "value": "mygrep -n -e"])
-    if let d = Scripting.bundledModesDirectory { js.load(d.appendingPathComponent("grep.js")) }
+    if let d = Scripting.bundledScriptsDirectory { js.load(d.appendingPathComponent("grep.js")) }
     check(e.option("grep-command") == .string("mygrep -n -e"), "grep.js respects user setting")
     try? fm.removeItem(atPath: root)
 }
@@ -2222,7 +2222,7 @@ do {
     // 1. 同梱のファイルは何度読み直しても動く（トップレベルの const を即時関数で包んだ）
     let e = makeEditor()
     let js = Scripting(editor: e)
-    let dir = Scripting.bundledModesDirectory
+    let dir = Scripting.bundledScriptsDirectory
     let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir?.path ?? "")) ?? []).filter { $0.hasSuffix(".js") }.sorted()
     check(files.count >= 5, "bundled js files found (\(files))")
     var reloadErrors: [String] = []
@@ -2271,18 +2271,18 @@ do {
 
     // 4. init.js の誤りも同梱の誤りと一緒にまとめて出る
     let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nem-startup-\(getpid())")
-    try? FileManager.default.createDirectory(at: tmp.appendingPathComponent("modes"), withIntermediateDirectories: true)
-    try? "// empty bindings\n".write(to: tmp.appendingPathComponent("modes/bindings.js"), atomically: true, encoding: .utf8)
-    try? "// empty faces\n".write(to: tmp.appendingPathComponent("modes/faces.js"), atomically: true, encoding: .utf8)
-    try? "nem.defineCommand('ok-mode-cmd', function(){});\nthrow new Error('mode bad');".write(to: tmp.appendingPathComponent("modes/a.js"), atomically: true, encoding: .utf8)
+    try? FileManager.default.createDirectory(at: tmp.appendingPathComponent("scripts"), withIntermediateDirectories: true)
+    try? "// empty bindings\n".write(to: tmp.appendingPathComponent("scripts/bindings.js"), atomically: true, encoding: .utf8)
+    try? "// empty faces\n".write(to: tmp.appendingPathComponent("scripts/faces.js"), atomically: true, encoding: .utf8)
+    try? "nem.defineCommand('ok-mode-cmd', function(){});\nthrow new Error('mode bad');".write(to: tmp.appendingPathComponent("scripts/a.js"), atomically: true, encoding: .utf8)
     try? "var x = 1;\nnem.nope();".write(to: tmp.appendingPathComponent("init.js"), atomically: true, encoding: .utf8)
     let e4 = makeEditor()
     let js4 = Scripting(editor: e4)
-    js4.loadStartup(modes: tmp.appendingPathComponent("modes"), initFile: tmp.appendingPathComponent("init.js"), notices: ["前の知らせ"])
+    js4.loadStartup(scripts: tmp.appendingPathComponent("scripts"), initFile: tmp.appendingPathComponent("init.js"), notices: ["前の知らせ"])
     check(e4.echo.hasPrefix("前の知らせ／JS の読み込みで誤り: a.js: Error: mode bad / init.js: ") && e4.echo.contains("nope"),
           "init.js errors are reported with bundled errors (\(e4.echo))")
     let e4b = makeEditor()
-    Scripting(editor: e4b).loadStartup(modes: nil, initFile: tmp.appendingPathComponent("missing.js"))
+    Scripting(editor: e4b).loadStartup(scripts: nil, initFile: tmp.appendingPathComponent("missing.js"))
     check(e4b.echo == "", "no report when nothing went wrong (\(e4b.echo))")
     try? FileManager.default.removeItem(at: tmp)
 
@@ -2334,7 +2334,7 @@ do {
     check(e.projectTypes.contains { $0.name == "xcode" }, "xcode project type on mac")
     let ew = makeEditor()
     let jw = Scripting(editor: ew, platform: "win")
-    if let d = Scripting.bundledModesDirectory { jw.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { jw.loadDirectory(d) }
     check(jw.loadErrors.isEmpty && jw.evaluate("nem.platform") == "win", "bundled files load as win (\(jw.loadErrors))")
     check(!ew.projectTypes.contains { $0.name == "xcode" }
           && ew.projectTypes.first { $0.name == "gradle" }?.markers == ["gradlew.bat"], "win project types")
@@ -2364,7 +2364,7 @@ do {
     // grep.js は grep-command の「既定値」を変える（全体の値にしない）: 保存しても custom.json に OS のパスが入らない
     let eg = makeEditor()
     let jg = Scripting(editor: eg)
-    if let d = Scripting.bundledModesDirectory { jg.load(d.appendingPathComponent("grep.js")) }
+    if let d = Scripting.bundledScriptsDirectory { jg.load(d.appendingPathComponent("grep.js")) }
     _ = jg.evaluate("var o = nem.call('list-options').filter(function(x){ return x.name === 'grep-command'; })[0];" +
                     "nem.defineOption({name: o.name, type: o.type, scope: o.scope, group: o.group, doc: o.doc, default: '/x/rg -n -e'})")
     let outg = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nem-custom-grep-\(getpid()).json")
@@ -2372,7 +2372,7 @@ do {
     check(eg.option("grep-command") == .string("/x/rg -n -e") && !((try? String(contentsOf: outg, encoding: .utf8)) ?? "").contains("grep-command"),
           "grep-command default changed by JS is not saved to custom.json")
     _ = try? eg.call("set-option", ["name": "grep-command", "value": "mygrep -e"])
-    if let d = Scripting.bundledModesDirectory { jg.load(d.appendingPathComponent("grep.js")) }
+    if let d = Scripting.bundledScriptsDirectory { jg.load(d.appendingPathComponent("grep.js")) }
     check(eg.option("grep-command") == .string("mygrep -e"),
           "user grep-command wins over the default")
     try? FileManager.default.removeItem(at: outg)
@@ -2383,7 +2383,7 @@ do {
     // 1. apply-patch: 塊の中の「--- x」「+++ x」は中身（-- で始まる行を消す・++ で始まる行を足す）。ファイルの見出しは塊の外でだけ飛ばす
     let e = makeEditor()
     let fixJS = Scripting(editor: e)   // grep の結果の行の読み方は同梱の JS
-    if let d = Scripting.bundledModesDirectory { fixJS.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { fixJS.loadDirectory(d) }
     let b = e.currentBuffer
     b.setText("select 1;\n-- old comment\nselect 2;\n")
     _ = try? e.call("apply-patch", ["patch": "--- a/q.sql\n+++ b/q.sql\n@@ -1,3 +1,3 @@\n select 1;\n--- old comment\n+++ new line\n select 2;\n"])

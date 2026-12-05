@@ -16,7 +16,7 @@
 
 ### 1.4 `custom.json`（必須）
 
-- 根拠: Sources/NemCore/Options.swift `saveCustomOptions`・`loadCustomOptions`、Sources/NemCore/Customize.swift `faceValue`・`faceStyle`・`parseColor`、Resources/modes/grep.js、Sources/nem-selftest/main.swift「custom.json round trip」
+- 根拠: Sources/NemCore/Options.swift `saveCustomOptions`・`loadCustomOptions`、Sources/NemCore/Customize.swift `faceValue`・`faceStyle`・`parseColor`、Resources/scripts/grep.js、Sources/nem-selftest/main.swift「custom.json round trip」
 
 ### 1.5 `macros.json`（必須）
 

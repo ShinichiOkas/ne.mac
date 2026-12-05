@@ -20,7 +20,7 @@ let js = Scripting(editor: e)
 // コアが宣言した項目は、同梱の JS が環境に合わせて既定値を変えても（grep.js が rg を見つけたときの grep-command）、
 // コアの宣言のまま出す（機械出力が、その機械に何が入っているかで変わらないように）
 let coreOptions = e.options
-if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
 Assistant.install(on: e)
 
 // MARK: - 値を JSON に

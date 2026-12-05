@@ -145,7 +145,7 @@ func displayTests() {
     do {
         let e = makeEditor()
         let js = Scripting(editor: e)
-        if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+        if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
         let b = e.createBuffer("t.md"); e.switchTo(b)
         _ = try? e.call("markdown-mode")
         let text = "intro | not a table\n\n| 名前 | mid | num |\n|---|:---:|--:|\n| りんご | a \\| b | 3 |\n| x | yy | 1000 |\n\n```\n| a | b |\n|---|---|\n```\n"
@@ -241,7 +241,7 @@ func boxDrawingTests() {
 func previewTests() {
     let e = makeEditor()
     let js = Scripting(editor: e)
-    if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+    if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
     func html(_ md: String) -> String {
         let quoted = String(data: try! JSONSerialization.data(withJSONObject: md, options: .fragmentsAllowed), encoding: .utf8)!
         return js.evaluate("mdToHtml(\(quoted))")

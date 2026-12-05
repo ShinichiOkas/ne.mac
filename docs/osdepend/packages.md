@@ -6,7 +6,7 @@
 
 - 状態の置き場は `~/.nem/`。user package の置き場は `~/.nem/scripts/`。設定項目 `user-scripts-directory` の既定値の文字列は `"~/.nem/scripts"`。
 - 値に書ける形: 絶対のパス・`~` で始まるパス（`~` はホーム）・相対のパス（`~/.nem` からの相対）。区切りは `/`。
-- built-in package の置き場は、アプリの中の `Resources/scripts/`（同梱。署名したアプリの中なので、利用者は足せない）。`Resources/modes/` という名前は廃止し `Resources/scripts/` に一本化する（追跡表 S-79）。`install.sh`・台本・selftest・文書の `modes` の参照も追従する。
+- built-in package の置き場は、アプリの中の `Resources/scripts/`（同梱。署名したアプリの中なので、利用者は足せない）。`Resources/modes/` という名前は廃止し `Resources/scripts/` に一本化した（追跡表 S-79）。
 
 ## 起動の順（§2.2）
 

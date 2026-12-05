@@ -85,7 +85,7 @@ func runConformance(_ args: [String]) -> Int32 {
         e.clipboardWrite = { clip = $0 }
         e.clipboardRead = { clip }
         let js = Scripting(editor: e)
-        if let d = Scripting.bundledModesDirectory { js.loadDirectory(d) }
+        if let d = Scripting.bundledScriptsDirectory { js.loadDirectory(d) }
         Assistant.install(on: e)
         _ = try? e.call("cd", ["directory": .string(tmp)])
         e.currentBuffer.setText("")

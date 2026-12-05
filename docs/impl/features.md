@@ -12,11 +12,11 @@
 
 ## ## 2. M-x compile と next-error
 
-- 根拠: Sources/NemCore/Compile.swift、Sources/NemCore/Highlight.swift `setModeSyntax`、Resources/modes/project-types.js、Sources/NemScript/Scripting.swift `defineProjectType`
+- 根拠: Sources/NemCore/Compile.swift、Sources/NemCore/Highlight.swift `setModeSyntax`、Resources/scripts/project-types.js、Sources/NemScript/Scripting.swift `defineProjectType`
 
 ## ## 3. M-x grep
 
-- 根拠: Sources/NemCore/Grep.swift、Resources/modes/grep.js、Sources/NemCore/Compile.swift `compilationFinished`
+- 根拠: Sources/NemCore/Grep.swift、Resources/scripts/grep.js、Sources/NemCore/Compile.swift `compilationFinished`
 
 ## ## 4. M-! と M-|（シェルのコマンド）
 
@@ -68,7 +68,7 @@
 
 ## ## 16. Survival Card と `<f1> t`
 
-- 根拠: Resources/modes/survival-card.js、Sources/NemCore/SurvivalCard.swift、Sources/NemScript/Scripting.swift `setSurvivalCard`、Sources/NemCore/Help.swift `help-with-tutorial`、docs/survival.md
+- 根拠: Resources/scripts/survival-card.js、Sources/NemCore/SurvivalCard.swift、Sources/NemScript/Scripting.swift `setSurvivalCard`、Sources/NemCore/Help.swift `help-with-tutorial`、docs/survival.md
 
 ## ## 17. customize
 
@@ -76,7 +76,7 @@
 
 ## ## 18. Markdown モードのプレビュー
 
-- 根拠: Sources/NemCore/Modes.swift `previewHTML`・`preview-buffer`、Sources/nem/Preview.swift、Sources/NemCore/PreviewPolicy.swift、Sources/nem/AppDelegate.swift `previewHandler`、Resources/modes/markdown.js、Sources/NemCore/Highlight.swift `highlightHTML`
+- 根拠: Sources/NemCore/Modes.swift `previewHTML`・`preview-buffer`、Sources/nem/Preview.swift、Sources/NemCore/PreviewPolicy.swift、Sources/nem/AppDelegate.swift `previewHandler`、Resources/scripts/markdown.js、Sources/NemCore/Highlight.swift `highlightHTML`
 
 ## ## 19. C-x 5（フレーム）
 
