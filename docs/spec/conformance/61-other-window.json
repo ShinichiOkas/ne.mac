@@ -1,0 +1,70 @@
+{
+  "name": "61-other-window",
+  "doc": "C-x 4 系統（concepts.md §7.4）: find-file-other-window・find-file-read-only-other-window・switch-to-buffer-other-window・display-buffer・dired-other-window・kill-buffer-and-window の動作とキー割り当てを確かめる",
+  "setup": {
+    "files": {
+      "a.txt": "alpha\n",
+      "b.txt": "beta\n"
+    }
+  },
+  "steps": [
+    {"call": "kill-buffer-and-window", "error": true},
+
+    {"call": "find-file-other-window", "args": {"path": "{tmp}/a.txt"}, "expect": "a.txt", "check": [
+      {"call": "buffer-name", "expect": "a.txt"},
+      {"call": "window-list", "expect": [
+        {"buffer": "*scratch*", "index": 0, "selected": false},
+        {"buffer": "a.txt", "index": 1, "selected": true}
+      ]}
+    ]},
+
+    {"call": "find-file-read-only-other-window", "args": {"path": "{tmp}/b.txt"}, "expect": "b.txt", "check": [
+      {"call": "buffer-name", "expect": "b.txt"},
+      {"call": "window-list", "expect": [
+        {"buffer": "b.txt", "index": 0, "selected": true},
+        {"buffer": "a.txt", "index": 1, "selected": false}
+      ]},
+      {"call": "insert", "args": {"text": "x"}, "error": true}
+    ]},
+
+    {"call": "switch-to-buffer-other-window", "args": {"name": "*scratch*"}, "expect": "*scratch*", "check": [
+      {"call": "buffer-name", "expect": "*scratch*"},
+      {"call": "window-list", "expect": [
+        {"buffer": "b.txt", "index": 0, "selected": false},
+        {"buffer": "*scratch*", "index": 1, "selected": true}
+      ]}
+    ]},
+
+    {"call": "display-buffer", "args": {"name": "a.txt"}, "expect": "a.txt", "check": [
+      {"call": "buffer-name", "expect": "*scratch*"},
+      {"call": "window-list", "expect": [
+        {"buffer": "a.txt", "index": 0, "selected": false},
+        {"buffer": "*scratch*", "index": 1, "selected": true}
+      ]}
+    ]},
+
+    {"call": "dired-other-window", "args": {"directory": "{tmp}/no-such-dir"}, "error": true},
+
+    {"call": "dired-other-window", "args": {"directory": "{tmp}"}, "expect": "61-other-window/", "check": [
+      {"call": "buffer-name", "expect": "61-other-window/"},
+      {"call": "window-list", "expect": [
+        {"buffer": "61-other-window/", "index": 0, "selected": true},
+        {"buffer": "*scratch*", "index": 1, "selected": false}
+      ]}
+    ]},
+
+    {"call": "kill-buffer-and-window", "expect": true, "check": [
+      {"call": "buffer-name", "expect": "*scratch*"},
+      {"call": "window-list", "expect": [
+        {"buffer": "*scratch*", "index": 0, "selected": true}
+      ]}
+    ]},
+
+    {"call": "where-is", "args": {"command": "find-file-other-window"}, "expect": "C-x 4 C-f"},
+    {"call": "where-is", "args": {"command": "find-file-read-only-other-window"}, "expect": "C-x 4 r"},
+    {"call": "where-is", "args": {"command": "switch-to-buffer-other-window"}, "expect": "C-x 4 b"},
+    {"call": "where-is", "args": {"command": "display-buffer"}, "expect": "C-x 4 C-o"},
+    {"call": "where-is", "args": {"command": "dired-other-window"}, "expect": "C-x 4 d"},
+    {"call": "where-is", "args": {"command": "kill-buffer-and-window"}, "expect": "C-x 4 0"}
+  ]
+}
